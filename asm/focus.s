@@ -41,6 +41,12 @@ _start:
         test r12d, 8
         jz   1f
         call .Lstat
+.ifdef FOCUS_EXTRA
+        test r12d, 12
+        jz 2f
+        call .Lextra
+2:
+.endif
 1:      lock inc dword ptr [rip + DONE]
 .Lout:
         mov  rax, rbx
@@ -94,3 +100,80 @@ _start:
         pop  rax
         mov  r13, qword ptr [rbp - 0x288]
         ret
+
+# Optional matched 003 build. Called once after the statistic, never from
+# the meter tick. No current-charge writes. See tools/focus_profile.py.
+.ifdef FOCUS_EXTRA
+.Lextra:
+        push rbx
+        push r12
+        push r13
+        sub rsp, 0x60
+        mov rax, [rip + CHARTAB]
+        test rax, rax
+        jz .Lped
+        mov rbx, [rax]
+        test rbx, rbx
+        jz .Lped
+        mov r12d, [rax + 8]
+        cmp r12d, 0x138
+        jb .Lped
+        cmp r12d, 0x10000
+        ja .Lped
+        mov r13d, 2
+.Lplayer:
+        cmp qword ptr [rbx+8], 0
+        je .Lnext
+        mov rdi, [rbx+0x40]
+        call .L75
+        mov rdi, [rbx+0x130]
+        call .L75
+.Lnext:
+        add rbx, r12
+        dec r13d
+        jnz .Lplayer
+.Lped:
+        # Caminos native context: args, result, argc, padding.
+        xor eax, eax
+        mov rdi, rsp
+        mov ecx, 12
+        rep stosq
+        lea rax, [rsp+32]
+        mov [rsp], rax
+        lea rax, [rsp+64]
+        mov [rsp+8], rax
+        mov rdi, rsp
+        call GETPED
+        mov rbx, [rsp+64]
+        mov r12, [rsp+72]
+        mov rax, rbx
+        or rax, r12
+        jz .Lfinish
+        mov r13d, 0x211c1b03  # 3,27,28,33. Exclude shooting (35).
+.Lrank:
+        mov [rsp+32], rbx
+        mov [rsp+40], r12
+        movzx eax, r13b
+        mov [rsp+48], rax
+        mov qword ptr [rsp+56], 100
+        mov qword ptr [rsp+16], 4
+        mov rdi, rsp
+        call SETRANK
+        shr r13d, 8
+        jnz .Lrank
+.Lfinish:
+        add rsp, 0x60
+        pop r13
+        pop r12
+        pop rbx
+        ret
+.L75:
+        test rdi, rdi
+        jz .Lskip
+        cmp dword ptr [rdi+0x2c], 75
+        je .Lskip
+        mov esi, 75
+        jmp SETSTAT
+.Lskip:
+        ret
+.endif

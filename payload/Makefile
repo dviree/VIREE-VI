@@ -15,7 +15,7 @@ CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(patsubst v%,%,$(
 LIBS := -lSceSystemService -lSceUserService -lSceAppInstUtil
 SRCS := main.c core/ps5_sys.c core/ptwalk.c
 OBJS := $(SRCS:.c=.o)
-HDRS := patches.h patches_b3.h fg.h radio.h station.h station_code.h web.h web_ui.h tile.h snow.h rain.h stuck.h focus.h water_sun.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
+HDRS := patches.h patches_b3.h fg.h radio.h station.h station_code.h web.h web_ui.h tile.h snow.h rain.h stuck.h focus.h focus_meter.h focus_code.h water_sun.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
 
 all: $(ELF)
 
@@ -37,3 +37,12 @@ clean:
 	rm -f $(OBJS) $(ELF) dump.o GTAVI_Code_Copy.elf
 
 .PHONY: all dump clean
+
+# Isolated local build. Never modify the regular header or reuse regular objects.
+.PHONY: focus-matched
+focus-matched:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	cp -R . "$$tmp/payload"; cp -R ../asm ../tools "$$tmp/"; \
+	python3 "$$tmp/tools/focus.py" --matched "$(OLD)" "$(NEW)"; \
+	$(MAKE) -C "$$tmp/payload" clean all; \
+	cp "$$tmp/payload/$(ELF)" VIREE_VI-focus-matched.elf

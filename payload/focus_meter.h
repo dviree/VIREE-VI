@@ -143,6 +143,17 @@ static void fm_lower(uint32_t pid) {
 
 static int fm_code(uint32_t pid, uint64_t base) {
     static const uint32_t site[2] = { FM_BACK1 - 7u, FM_BACK2 - 7u }, to[2] = { FM_CAVE + 0x180u, FM_CAVE + 0x190u };
+#ifdef FM_EXTRA
+    for (unsigned i = 0; i < sizeof FM_CHECK / sizeof FM_CHECK[0]; i++) {
+        uint8_t seen[32];
+        if (rd(pid, base + FM_CHECK[i].at, seen, sizeof seen) ||
+            memcmp(seen, FM_CHECK[i].bytes, sizeof seen)) {
+            logmsg("WARN", "max_focus: matched profile mismatch at %08x", FM_CHECK[i].at);
+            return -1;
+        }
+    }
+    logmsg("INFO", "max_focus: matched 003 profile, experimental stat and attribute calls enabled");
+#endif
     uint8_t cur[sizeof FM_CODE], h[2][7], want[7];
     if (rd(pid, base + FM_CAVE, cur, sizeof cur)) return -1;
     int have = !memcmp(cur, FM_CODE, sizeof cur);
