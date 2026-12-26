@@ -201,7 +201,7 @@ static int config_save(void) {
                "# custom_radio: 1 = play it (starts 15 s after the game); set the game radio to Off while it plays\n"
                "custom_radio=%u\n# radio_volume: 0..100\nradio_volume=%u\n"
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
-               "# radio_station: 1 = your music as a station on the car radio's wheel (test; needs custom_radio=1, radio_mode is not used)\n"
+               "# radio_station: 1 = your music as a station on the car radio's wheel, always on unless you turn it off (needs custom_radio=1, radio_mode is not used)\n"
                "radio_station=%u\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_web);
@@ -226,12 +226,13 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 19, old_keys = 0, seen_wf = 0;
+    int missing = (int)XP_GROUP_COUNT + 19, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
         char *eq, *p = line;
         while (*p == ' ' || *p == '\t') p++;
+        if (strstr(p, "radio's wheel (test;")) old_st = 1; /* written up to v2.0.16 */
         if (*p == '#' || !(eq = strchr(p, '='))) continue;
         *eq = 0;
         for (char *e = eq - 1; e >= p && (*e == ' ' || *e == '\t'); e--) *e = 0;
@@ -269,6 +270,11 @@ static int config_load(void) {
     fclose(f);
     /* a config from before leonida_weather_fix: Markov was on by default there and would keep the fix resting */
     if (!seen_wf && g_markov) { g_markov = 0; logmsg("INFO", "weather_markov=0: Leonida's weather fix is the default now (set it to 1 again if you want it)"); }
+    /* up to v2.0.16 the ELF itself wrote radio_station=0 when the game ended early: on again, once */
+    if (old_st) {
+        if (!g_station) { g_station = 1; logmsg("INFO", "radio_station=1: always on by default now (turn it off in the web UI if you don't want it)"); }
+        old_keys = 1;
+    }
     if (missing > 0 || old_keys) config_save(); /* add keys of new patches */
     return 0;
 }
