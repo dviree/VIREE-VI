@@ -1159,6 +1159,7 @@ static uint32_t find_gtavi(void) {
 #include "rain.h"
 #include "stuck.h"
 #include "focus.h"
+#include "focus_meter.h"
 #include "relation.h"
 #include "water_sun.h"
 #include "update.h"
@@ -1417,6 +1418,7 @@ int main(void) {
             rain_tick(pid, base, (int)g_rain, now);
             stuck_tick(pid, base, g_stuck && !g_markov && !g_wx_lock, now);
             focus_tick(pid, base, (int)g_focus, now);
+            fm_tick(pid, base, g_focus && !fs_hold, fs.pid == pid ? fs.top : (const int[2]){ 0, 0 }, now);
             ws_tick(pid, now);
             relation_tick(pid, base, now);
         }
@@ -1428,6 +1430,7 @@ int main(void) {
     }
     if (pid && sn.active) sn_off(pid, base);
     if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
+    if (pid && fm.pid == pid) fm_off(pid, base);
     if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
