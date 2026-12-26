@@ -16,7 +16,7 @@
 #define FS_ARENA   0x100000u
 #define FS_CHUNK   0x10000u
 
-static const struct { uint32_t h; const char *name; } FS_WHO[2] = { { 0x072b3ff4u, "Lucia" }, { 0xd058819fu, "Jason" } };
+static const struct { uint32_t h; const char *name; } FS_WHO[2] = { { 0x072b3ff4u, "Jason" }, { 0xd058819fu, "Lucia" } }; /* joaat("player_jason"), joaat("player_lucia") */
 static struct {
     uint32_t pid;
     int stop, said, idx, n;         /* idx < n: a search runs, one heap per tick */
@@ -233,7 +233,7 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
             fs.at[w] = a;
         }
         if (!fs.at[0] || !fs.at[1]) {
-            if (!(fs.said & 2)) logmsg("WARN", "max_focus_save: %d record(s) for Lucia, %d for Jason in %d script heaps (1 each needed)", fs.hits[0], fs.hits[1], fs.n);
+            if (!(fs.said & 2)) logmsg("WARN", "max_focus_save: %d record(s) for Jason, %d for Lucia in %d script heaps (1 each needed)", fs.hits[0], fs.hits[1], fs.n);
             fs.said |= 2;
         }
     } else {

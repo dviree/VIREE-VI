@@ -25,6 +25,7 @@
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_MODE_DONE "/tmp/xp_host_fgmode.done"
 #define XP_FG_HZ_GUARD "/tmp/xp_host_hz.trying"
+#define XP_FOCUS_ATTR "/tmp/xp_host_focus_points.txt"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
 #define XP_SAVE_HOME "/tmp/xp_host_home"
@@ -791,39 +792,52 @@ int main(void){
     relation_tick(5,0,70000); CHECK(rl.score==70 && rl.top==80 && rl.state==0x100 && q[0]==70, "relationship log: score, ceiling and lock read, nothing written");
     memcpy(MEM+0x0c282b30u,kp,8); memcpy(MEM+0x5000178u,kb,0x20); g_build=0; }
   { /* Max Focus in play (focus_meter.h) */
-    g_build=3; unsigned long t=1000; int on=1, top[2]={0,0}; static uint8_t kc[0x400], k1[16], k2[16], k3[16], k4[16], ks[16], ko[0x3000];
-    const uint32_t S1=FM_BACK1-7u, S2=FM_BACK2-7u, OB=0x05000000u, ST=OB+0x100u, AR=OB+0x200u;
-    memcpy(kc,MEM+FM_CAVE,sizeof kc); memcpy(k1,MEM+S1,16); memcpy(k2,MEM+S2,16); memcpy(k3,MEM+FM_SITE,16); memcpy(k4,MEM+FM_RELCAVE,16); memcpy(ks,MEM+FM_METER,16); memcpy(ko,MEM+OB,sizeof ko);
-    memset(MEM+FM_CAVE,0,sizeof kc); memcpy(MEM+S1,FM_HOOK_OLD,7); memcpy(MEM+S2,FM_HOOK_OLD,7); memcpy(MEM+FM_SKILL,FM_LOOK[0].is,12); memcpy(MEM+FM_STAT,FM_LOOK[1].is,12);
-    memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5);
-    #define FSET(o,k,v,r,s) do{ *(uint32_t*)(MEM+AR+(o)+4)=(k); *(uint32_t*)(MEM+AR+(o))=fm_set(v,k,r,s); }while(0)
-    #define BAR(i,nw,mx,li,pa,nl) do{ FSET((i)*0x44+4,0x9e3779b9u*(i+3),nw,18,2); FSET((i)*0x44+0xc,0x12345677u*(i+5),mx,18,3); FSET((i)*0x44+0x14,0x31415927u+(i),li,17,4); FSET((i)*0x44+0x1c,0x27182818u^(i),pa,17,5); \
-      uint32_t *bb=(uint32_t*)(MEM+AR+(i)*0x44); while(fm_nolimit(bb)!=(nl)) MEM[AR+(i)*0x44+0x3e]++; }while(0)
-    #define SUM(m,c,v,n) do{ *(uint32_t*)(MEM+ST+4)=(n); *(uint64_t*)(MEM+ST+8)=AR; *(uint64_t*)(MEM+ST+0x10)=OB; *(uint64_t*)(MEM+OB)=FM_FCLASS; *(float*)(MEM+ST+0x44)=(m); *(float*)(MEM+ST+0x48)=(c); *(float*)(MEM+ST+0x50)=(v); }while(0)
-    #define FRUN(ms) do{ unsigned long e=t+(ms); for(;t<e;t+=200) fm_tick(77,0,on,top,t);}while(0)
+    g_build=3; unsigned long t=1000; int on=1, top[2]={0,0}; static uint8_t kc[0x400], k1[16], k2[16], k3[16], k4[16], ks[32], ko[0x3000], kt[8];
+    const uint32_t S1=FM_BACK1-7u, S2=FM_BACK2-7u, OB=0x05000000u, ST=OB+0x100u, AR=OB+0x200u, PT=OB+0x400u, EN=OB+0x500u, STR=0x200, DF=OB+0xa00u, LS=OB+0xb00u, TH=OB+0xc00u, AT=OB+0x1000u;
+    memcpy(kc,MEM+FM_CAVE,sizeof kc); memcpy(k1,MEM+S1,16); memcpy(k2,MEM+S2,16); memcpy(k3,MEM+FM_SITE,16); memcpy(k4,MEM+FM_RELCAVE,16); memcpy(ks,MEM+FM_METER,32); memcpy(ko,MEM+OB,sizeof ko); memcpy(kt,MEM+FM_CHARTAB,8);
+    memset(MEM+FM_CAVE,0,sizeof kc); memcpy(MEM+S1,FM_HOOK_OLD,7); memcpy(MEM+S2,FM_HOOK_OLD,7); for(unsigned i=0;i<4;i++) memcpy(MEM+FM_LOOK[i].at,FM_LOOK[i].is,12);
+    memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5); remove(XP_FOCUS_ATTR); memset(MEM+OB,0,sizeof ko);
+    #define FENC(o,k,v,r,s) do{ uint32_t kk=fm_ror(k,r),vv; float ff=(v); memcpy(&vv,&ff,4); *(uint32_t*)(MEM+AR+(o)+4)=(k); *(uint32_t*)(MEM+AR+(o))=fm_ror(fm_ror(~vv,16),(kk&15)+(s))^kk; }while(0)
+    #define METER(c,v) do{ FENC(4,0x9e3779b9u,v,18,2); FENC(0xc,0x12345677u,c,18,3); FENC(0x14,0x31415927u,c,17,4); FENC(0x1c,0x27182818u,1.f,17,5); while(fm_nolimit((uint32_t*)(MEM+AR))) MEM[AR+0x3e]++; \
+      *(uint32_t*)(MEM+ST+4)=1; *(uint64_t*)(MEM+ST+8)=AR; *(uint64_t*)(MEM+ST+0x10)=OB; *(uint64_t*)(MEM+OB)=FM_FCLASS; *(float*)(MEM+ST+0x44)=(c); *(float*)(MEM+ST+0x48)=(c); *(float*)(MEM+ST+0x50)=(v); *(uint64_t*)(MEM+FM_METER)=ST; }while(0)
+    static const uint8_t AN[5]={33,3,27,28,35};
+    #define AO(w,k) (AT+(w)*0x400u+(k)*0x80u)
+    #define PT_(w,k) (*(uint32_t*)(MEM+AO(w,k)+0x2c))
+    *(uint64_t*)(MEM+FM_CHARTAB)=PT; *(uint64_t*)(MEM+PT)=EN; *(uint32_t*)(MEM+PT+8)=STR; *(uint64_t*)(MEM+LS+8)=TH; *(uint16_t*)(MEM+LS+0x10)=101; for(int i=0;i<101;i++) ((uint32_t*)(MEM+TH))[i]=(uint32_t)i;
+    for(int k=0;k<5;k++){ *(uint64_t*)(MEM+DF+k*0x20+0x10)=LS; *(uint32_t*)(MEM+DF+k*0x20+0x18)=AN[k]; }
+    #define CHARS(p0,p1) do{ for(uint32_t w=0;w<2;w++){ *(uint64_t*)(MEM+EN+w*STR+8)=1; for(uint32_t k=0;k<5;k++){ *(uint64_t*)(MEM+EN+w*STR+0x28+8*AN[k])=AO(w,k); *(uint64_t*)(MEM+AO(w,k)+0x10)=DF+k*0x20; *(uint32_t*)(MEM+AO(w,k)+0x28)=100; PT_(w,k)=k?7+k:w?(p1):(p0); } } }while(0)
+    /* the game passing our place: what asm/focus.s does (tests/emulate_focus.py runs that) */
     #define CALLED() (*(uint32_t*)(MEM+FM_SITE+1)==FM_CAVE-(FM_SITE+5u))
-    memset(MEM+OB,0,sizeof ko); BAR(0,5.f,13.f,13.f,1.f,0); SUM(13.f,13.f,5.f,1); static uint8_t own[0x400]; memcpy(own,MEM+OB,sizeof own);
-    memset(&fm,0,sizeof fm); on=0; FRUN(70000); CHECK(!memcmp(MEM+S1,FM_HOOK_OLD,7) && !MEM[FM_CAVE], "focus meter: off: nothing in the game");
-    on=1; FRUN(2000); CHECK(!memcmp(MEM+FM_CAVE,FM_CODE,sizeof FM_CODE) && MEM[S1]==0xe9 && MEM[S2]==0xe9 && *(uint32_t*)(MEM+S1+1)==FM_CAVE+0x180u-(S1+5u) && *(uint32_t*)(MEM+S2+1)==FM_CAVE+0x190u-(S2+5u), "focus meter: on: both meter places lead to our code");
-    CHECK(!CALLED(), "focus meter: no call before the story's data is at 4/4");
-    top[1]=1; FRUN(400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==2, "focus meter: Jason's level asked for");
-    *(uint64_t*)(MEM+FM_METER)=ST; FRUN(2000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: the game's own way first: meter only read");
-    *(uint32_t*)(MEM+FM_ASK)=0; *(uint32_t*)(MEM+FM_DONE)=1; FRUN(400); CHECK(!memcmp(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5) && fm.phase==2, "focus meter: call done: the game's own code back");
-    FRUN(10400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==8 && !*(uint32_t*)(MEM+FM_DONE), "focus meter: then the statistic");
-    *(uint32_t*)(MEM+FM_ASK)=0; *(uint32_t*)(MEM+FM_DONE)=1; FRUN(400); CHECK(!CALLED() && fm.phase==4, "focus meter: both done");
-    FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR); CHECK(fm_near(FM_MAX(b),26.f) && fm_near(FM_LIM(b),26.f) && fm_near(FM_NOW(b),5.f), "focus meter: the game left it at 13 -> raised to 26, what is left is untouched"); }
-    on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: off while playing -> every byte as before");
-    on=1; FRUN(3000); BAR(0,5.f,30.f,30.f,1.f,0); SUM(30.f,30.f,5.f,1); memcpy(own,MEM+OB,sizeof own); FRUN(3000); on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: the game's own bigger size is left alone, by the undo too");
-    on=1; BAR(0,5.f,40.f,10.f,.5f,0); BAR(1,3.f,6.f,1.f,.5f,1); SUM(46.f,13.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR), *d=(uint32_t*)(MEM+AR+0x44); CHECK(fm_near(FM_LIM(b),20.f) && fm_near(FM_MAX(b),40.f) && fm_near(FM_MAX(d),12.f) && fm_near(FM_LIM(d),1.f), "focus meter: two parts, one held by its limit and one without: 26 together"); }
-    on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: two parts undone");
-    on=1; SUM(46.f,14.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: sums that do not add up: nothing written");
-    SUM(46.f,13.f,8.f,2); *(uint64_t*)(MEM+OB)=FM_FCLASS+8; memcpy(own,MEM+OB,sizeof own); FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: another class: nothing written");
-    top[0]=1; FRUN(1400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==3, "focus meter: Lucia later: asked again"); on=0; FRUN(1200); CHECK(!CALLED() && !*(uint32_t*)(MEM+FM_ASK), "focus meter: off while asked: taken back");
-    memcpy(MEM+FM_SITE,"\xe9\x40\x05\xb8\x04",5); MEM[FM_RELCAVE]=0xe8; put32(MEM+FM_RELCAVE+1,FM_REL-(FM_RELCAVE+5u)); memcpy(own,MEM+FM_RELCAVE,16); on=1; FRUN(1400);
-    CHECK(*(uint32_t*)(MEM+FM_RELCAVE+1)==FM_CAVE-(FM_RELCAVE+5u) && MEM[FM_SITE]==0xe9, "focus meter: beside Max Relationship: its first call is used"); FRUN(301000); CHECK(!memcmp(own,MEM+FM_RELCAVE,16) && fm.phase==4, "focus meter: never passed there: given back after 5 minutes");
-    MEM[FM_SITE]=0x90; memset(&fm,0,sizeof fm); FRUN(62000); CHECK(fm.phase==4 && !fm.site && fm.in, "focus meter: other code at the call: only the meter");
-    MEM[S1]=0x90; memset(&fm,0,sizeof fm); FRUN(62000); CHECK(fm.stop && MEM[S1]==0x90, "focus meter: other code at the meter: nothing written");
-    fs_hold=0; fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0;
-    memcpy(MEM+FM_CAVE,kc,sizeof kc); memcpy(MEM+S1,k1,16); memcpy(MEM+S2,k2,16); memcpy(MEM+FM_SITE,k3,16); memcpy(MEM+FM_RELCAVE,k4,16); memcpy(MEM+FM_METER,ks,16); memcpy(MEM+OB,ko,sizeof ko); }
+    unsigned seen=0; int deaf=0;
+    #define GAME() do{ uint32_t *q=(uint32_t*)(MEM+FM_ASK); if(CALLED()&&*q){ seen|=*q; if(!deaf) for(int w=0;w<2;w++) if(*q&(16u<<w)) PT_(w,0)=q[2+w]; *q=0; q[1]=1; } }while(0)
+    #define FRUN(ms) do{ unsigned long e=t+(ms); for(;t<e;t+=200) fm_tick(77,0,on,top,t);}while(0)
+    #define PLAY(ms) do{ unsigned long e=t+(ms); for(;t<e;t+=200){ fm_tick(77,0,on,top,t); GAME(); } }while(0)
+    CHARS(53,75); METER(15.f,5.f); static uint8_t own[0x400]; memcpy(own,MEM+OB,sizeof own);
+    memset(&fm,0,sizeof fm); memset(&fm_bk,0,sizeof fm_bk); on=0; PLAY(70000); CHECK(!memcmp(MEM+S1,FM_HOOK_OLD,7) && !MEM[FM_CAVE], "max focus: off: nothing in the game");
+    on=1; PLAY(5000); CHECK(!memcmp(MEM+FM_CAVE,FM_CODE,sizeof FM_CODE) && MEM[S1]==0xe9 && *(uint32_t*)(MEM+S1+1)==FM_CAVE+0x1c0u-(S1+5u) && *(uint32_t*)(MEM+S2+1)==FM_CAVE+0x1d0u-(S2+5u), "max focus: on: code in, both meter places lead to it");
+    CHECK(!seen && PT_(0,0)==53, "max focus: nothing asked before the story's data is at 4/4");
+    METER(15.f,5.f); top[1]=1; FRUN(1200); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==2, "max focus: Lucia's level asked for first");
+    GAME(); FRUN(1400); CHECK(!CALLED() && !memcmp(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5) && fm.phase==2, "max focus: call done: the game's own code back");
+    seen=0; PLAY(11200); CHECK(seen==8 && PT_(0,0)==53, "max focus: then the statistic"); PLAY(6000);
+    CHECK(seen==(8|48) && PT_(0,0)==100 && PT_(1,0)==100, "max focus: then attribute 33 of both to its limit, 100");
+    { int same=1; for(int w=0;w<2;w++) for(int k=1;k<5;k++) same&=PT_(w,k)==7u+k; CHECK(same, "max focus: what is left, regeneration, #28 and shooting are not touched"); }
+    CHECK(!memcmp(own,MEM+OB,0x100) && !memcmp(own+0x200,MEM+AR,0x44), "max focus: the meter itself is never written");
+    { char b2[300]={0}; FILE *f=fopen(XP_FOCUS_ATTR,"r"); if(f){ fread(b2,1,299,f); fclose(f); } CHECK(strstr(b2,"\n1 53\n2 75\n")!=NULL, "max focus: own points kept in the file first"); }
+    seen=0; METER(20.f,5.f); PLAY(300000); CHECK(!seen, "max focus: at the limit: nothing more is asked for, for 5 minutes");
+    PT_(0,0)=53; PLAY(7000); CHECK(seen==16 && PT_(0,0)==100, "max focus: a save loaded or a new character: raised again"); seen=0; PT_(0,0)=53; PLAY(20000); CHECK(!seen, "max focus: at most once a minute"); PLAY(45000); CHECK(seen==16 && PT_(0,0)==100, "max focus: then again");
+    *(uint64_t*)(MEM+EN+8)=0; PLAY(5000); *(uint64_t*)(MEM+EN+8)=1; PLAY(5000); CHECK(PT_(0,0)==100, "max focus: a character away for a while is fine");
+    PLAY(60000); seen=0; on=0; PLAY(8000); CHECK(seen==48 && PT_(0,0)==53 && PT_(1,0)==75, "max focus: off: both get their own points back"); seen=0; PLAY(120000); CHECK(!seen, "max focus: off: once");
+    memset(&fm,0,sizeof fm); PT_(1,0)=100; PLAY(75000); CHECK(seen==32 && PT_(1,0)==75 && PT_(0,0)==53, "max focus: off, next start, not saved before: put back then");
+    memset(&fm,0,sizeof fm); on=1; deaf=1; seen=0; PLAY(400000); CHECK(fm.a[0].bad==3 && PT_(0,0)==53, "max focus: the game does not take it: three tries, then left alone"); deaf=0;
+    memset(&fm,0,sizeof fm); *(uint32_t*)(MEM+DF+0x18)=34; seen=0; PLAY(300000); CHECK(!(seen&48) && fm.blind<0 && PT_(0,0)==53, "max focus: the table says another attribute: nothing asked"); *(uint32_t*)(MEM+DF+0x18)=33;
+    memset(&fm,0,sizeof fm); fs_hold=1; seen=0; PT_(1,0)=100; on=0; PLAY(200000); CHECK(!seen && PT_(1,0)==100, "max focus: resting after a crash: neither up nor back"); fs_hold=0; on=1;
+    memcpy(MEM+FM_SITE,"\xe9\x40\x05\xb8\x04",5); MEM[FM_RELCAVE]=0xe8; put32(MEM+FM_RELCAVE+1,FM_REL-(FM_RELCAVE+5u)); memcpy(own,MEM+FM_RELCAVE,16); memset(&fm,0,sizeof fm); FRUN(63000);
+    CHECK(*(uint32_t*)(MEM+FM_RELCAVE+1)==FM_CAVE-(FM_RELCAVE+5u) && MEM[FM_SITE]==0xe9, "max focus: beside Max Relationship: its first call is used"); FRUN(300200); CHECK(!memcmp(own,MEM+FM_RELCAVE,16) && fm.phase==4, "max focus: never passed there: given back after 5 minutes");
+    memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5); MEM[S1]=0x90; memset(&fm,0,sizeof fm); PT_(0,0)=53; PLAY(90000); CHECK(!fm.stop && fm.meter_off && MEM[S1]==0x90 && PT_(0,0)==100, "max focus: other code at the meter: only the log is without it");
+    MEM[FM_SITE]=0x90; memset(&fm,0,sizeof fm); PT_(0,0)=53; PLAY(90000); CHECK(fm.stop && PT_(0,0)==53, "max focus: other code at the call: left alone"); memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5);
+    MEM[FM_SETATTR+20]^=1; memset(&fm,0,sizeof fm); PLAY(90000); CHECK(fm.stop && PT_(0,0)==53, "max focus: another setter: left alone");
+    g_build=2; memset(&fm,0,sizeof fm); seen=0; PLAY(90000); CHECK(!seen && !fm.in, "max focus: older build: story data only, as before");
+    fs_hold=0; fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0; remove(XP_FOCUS_ATTR);
+    memcpy(MEM+FM_CAVE,kc,sizeof kc); memcpy(MEM+S1,k1,16); memcpy(MEM+S2,k2,16); memcpy(MEM+FM_SITE,k3,16); memcpy(MEM+FM_RELCAVE,k4,16); memcpy(MEM+FM_METER,ks,32); memcpy(MEM+OB,ko,sizeof ko); memcpy(MEM+FM_CHARTAB,kt,8); }
   printf("FAILS: %d\n",fails); return fails;
 }
