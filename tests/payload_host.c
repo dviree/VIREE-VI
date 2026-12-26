@@ -809,10 +809,10 @@ int main(void){
     *(uint32_t*)(MEM+FM_ASK)=0; *(uint32_t*)(MEM+FM_DONE)=1; FRUN(400); CHECK(!memcmp(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5) && fm.phase==2, "focus meter: call done: the game's own code back");
     FRUN(10400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==8 && !*(uint32_t*)(MEM+FM_DONE), "focus meter: then the statistic");
     *(uint32_t*)(MEM+FM_ASK)=0; *(uint32_t*)(MEM+FM_DONE)=1; FRUN(400); CHECK(!CALLED() && fm.phase==4, "focus meter: both done");
-    FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR); CHECK(fm_near(FM_MAX(b),26.f) && fm_near(FM_LIM(b),26.f) && fm_near(FM_NOW(b),5.f), "focus meter: the game left it at 13 -> raised to 26, what is left is untouched"); }
+    FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR); CHECK(fm_near(FM_MAX(b),50.f) && fm_near(FM_LIM(b),50.f) && fm_near(FM_NOW(b),5.f), "focus meter: the game left it at 13 -> raised to 50, what is left is untouched"); }
     on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: off while playing -> every byte as before");
-    on=1; FRUN(3000); BAR(0,5.f,30.f,30.f,1.f,0); SUM(30.f,30.f,5.f,1); memcpy(own,MEM+OB,sizeof own); FRUN(3000); on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: the game's own bigger size is left alone, by the undo too");
-    on=1; BAR(0,5.f,40.f,10.f,.5f,0); BAR(1,3.f,6.f,1.f,.5f,1); SUM(46.f,13.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR), *d=(uint32_t*)(MEM+AR+0x44); CHECK(fm_near(FM_LIM(b),20.f) && fm_near(FM_MAX(b),40.f) && fm_near(FM_MAX(d),12.f) && fm_near(FM_LIM(d),1.f), "focus meter: two parts, one held by its limit and one without: 26 together"); }
+    on=1; FRUN(3000); BAR(0,5.f,60.f,60.f,1.f,0); SUM(60.f,60.f,5.f,1); memcpy(own,MEM+OB,sizeof own); FRUN(3000); on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: the game's own bigger size is left alone, by the undo too");
+    on=1; BAR(0,5.f,40.f,10.f,.5f,0); BAR(1,3.f,6.f,1.f,.5f,1); SUM(46.f,13.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR), *d=(uint32_t*)(MEM+AR+0x44); CHECK(fm_near(FM_LIM(b),38.4615f) && fm_near(FM_MAX(b),76.9231f) && fm_near(FM_MAX(d),23.0769f) && fm_near(FM_LIM(d),1.f), "focus meter: two parts, one held by its limit and one without: 50 together"); }
     on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: two parts undone");
     on=1; SUM(46.f,14.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: sums that do not add up: nothing written");
     SUM(46.f,13.f,8.f,2); *(uint64_t*)(MEM+OB)=FM_FCLASS+8; memcpy(own,MEM+OB,sizeof own); FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: another class: nothing written");
