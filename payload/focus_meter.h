@@ -5,12 +5,10 @@
  *     own code back right after.
  *  2. The meter itself: if the game still gives it less than FM_FULL, its limit is raised to that. Full at level 1 is 13
  *     (Kerosene's notes). Undone when the option is switched off.
- * The game shows us the meter only while it changes, so the raise comes in the middle of using Focus with little left:
- * it is filled at the same time (console log 2026-12-26: 50 with 7.7 in it was no longer than before).
  * Functions and the meter's layout: read from the game's code; the class: Pouya's Infinite Focus (CustomPatch 2.0.0),
  * matched between both builds. Written only when everything read there adds up. */
 #include "focus_code.h"
-#define FM_FULL  50.0f            /* our choice; the game gave 15 (console log 2026-12-26) */
+#define FM_FULL  26.0f
 #define FM_SITE  0x0434a7dbu            /* call REL, or our jmp to the Max Relationship cave */
 #define FM_RELCAVE 0x08ecad20u
 #define FM_BARS  8
@@ -22,11 +20,11 @@ static const uint8_t FM_HOOK_OLD[7] = { 0x4c,0x8b,0xad,0x78,0xfd,0xff,0xff }; /*
 struct fm_bar { uint64_t at; uint32_t key[2], was[2], now[2]; }; /* maximum, limit */
 static struct {
     uint32_t pid;
-    int in, stop, phase, raised, fill;        /* phase 0 wait, 1 level asked, 2 pause, 3 statistic asked, 4 done */
+    int in, stop, phase, raised;        /* phase 0 wait, 1 level asked, 2 pause, 3 statistic asked, 4 done */
     unsigned who;                       /* bit 0 Lucia, bit 1 Jason */
     uint32_t site, site_is;             /* where the call is swapped, 0 = not now */
     unsigned long start, t, next, note;
-    uint64_t meter, fill_at;
+    uint64_t meter;
     float cap;
     struct { uint64_t meter; uint32_t n; struct fm_bar b[FM_BARS]; } own[4]; /* what was raised, for undo */
     unsigned own_n;
@@ -88,12 +86,6 @@ static int fm_word(uint32_t pid, uint64_t at, uint32_t v, uint32_t key) {
     return 0;
 }
 
-/* what one part can hold */
-static float fm_room(const uint32_t *b) {
-    float u = FM_MAX(b) * FM_PART(b), li = FM_LIM(b);
-    return !fm_nolimit(b) && li < u ? li : u;
-}
-
 static void fm_raise(uint32_t pid, uint64_t base, unsigned long now) {
     uint32_t b[FM_BARS][17];
     uint64_t at = 0, arr;
@@ -109,18 +101,6 @@ static void fm_raise(uint32_t pid, uint64_t base, unsigned long now) {
                    (int)FM_LIM(b[0]), (int)(FM_LIM(b[0]) * 100) % 100, fm_nolimit(b[0]) ? " not used" : "");
         }
         fm.meter = at; fm.cap = cap;
-    }
-    if (fm.fill && at == fm.fill_at) {  /* only while it is the one we raised: the game makes a new one now and then */
-        unsigned o = 0;
-        while (o < fm.own_n && fm.own[o].meter != at) o++;
-        if (o == fm.own_n || fm.own[o].b[0].at != arr || fm.own[o].b[0].key[0] != b[0][4] || fm.own[o].b[0].now[0] != b[0][3]) fm.fill = 0;
-    }
-    if (fm.fill && at == fm.fill_at) {  /* the game counts down meanwhile and may win: a few tries */
-        if (left >= cap * 0.9f) { logmsg("OK", "max_focus: meter filled"); fm.fill = 0; }
-        else {
-            for (int i = 0; i < n; i++) fm_word(pid, arr + (uint32_t)i * 0x44u + 4, fm_set(fm_room(b[i]), b[i][2], 18, 2), b[i][2]);
-            if (!--fm.fill) logmsg("INFO", "max_focus: the meter was not filled: it fills as you play");
-        }
     }
     if (cap >= FM_FULL - 0.02f || cap < 0.5f || (fm.phase != 4 && now - fm.start < 180000ul)) return; /* the game's own way first */
     float k = FM_FULL / cap;
@@ -142,11 +122,6 @@ static void fm_raise(uint32_t pid, uint64_t base, unsigned long now) {
         if (q->now[1] != q->was[1]) bad |= fm_word(pid, p + 0x14, q->now[1], q->key[1]);
     }
     if (bad) { logmsg("INFO", "max_focus: the meter changed while it was raised: again in a moment"); return; }
-    fm.fill = 10; fm.fill_at = at;
-    for (int i = 0; i < n; i++) { /* at once too, for a meter at rest */
-        b[i][3] = fm.own[o].b[i].now[0]; b[i][5] = fm.own[o].b[i].now[1];
-        fm_word(pid, arr + (uint32_t)i * 0x44u + 4, fm_set(fm_room(b[i]), b[i][2], 18, 2), b[i][2]);
-    }
     if (fm.raised++ < 5) logmsg("OK", "max_focus: meter raised from %d.%02d to %d", (int)cap, (int)(cap * 100) % 100, (int)FM_FULL);
     if (fm.raised == 1) notify_raw("VIREE VI | Max Focus: the meter is raised");
 }
@@ -162,14 +137,8 @@ static void fm_lower(uint32_t pid) {
                 if (q->now[j] == q->was[j] || rd(pid, q->at + off[j], w, 8) || w[0] != q->now[j] || w[1] != q->key[j]) continue;
                 proc_write(pid, q->at + off[j], (const uint8_t *)&q->was[j], 4);
             }
-    for (unsigned o = 0; o < fm.own_n; o++)
-        for (uint32_t i = 0; i < fm.own[o].n; i++) { /* not more in it than it holds */
-            uint32_t b[17];
-            if (rd(pid, fm.own[o].b[i].at, b, sizeof b) || b[4] != fm.own[o].b[i].key[0] || b[3] != fm.own[o].b[i].was[0] || b[5] != fm.own[o].b[i].was[1]) continue;
-            if (FM_NOW(b) > fm_room(b)) fm_word(pid, fm.own[o].b[i].at + 4, fm_set(fm_room(b), b[2], 18, 2), b[2]);
-        }
     if (fm.own_n) logmsg("OK", "max_focus: off: the meter has its own size back");
-    fm.own_n = 0; fm.raised = 0; fm.meter = 0; fm.fill = 0;
+    fm.own_n = 0; fm.raised = 0; fm.meter = 0;
 }
 
 static int fm_code(uint32_t pid, uint64_t base) {
@@ -233,7 +202,7 @@ static void fm_tick(uint32_t pid, uint64_t base, int on, const int top[2], unsig
     uint32_t done = 0;
     if (fm.pid != pid) { memset(&fm, 0, sizeof fm); fm.pid = pid; fm.start = now; fm.next = now + 60000ul; return; }
     if (!B3 || fm.stop || (long)(now - fm.next) < 0) return;
-    fm.next = now + 200ul;
+    fm.next = now + (fm.phase == 4 ? 1000ul : 200ul);
     if (!on) { if (fm.site || fm.own_n) fm_off(pid, base); return; }
     if (!fm.in) {
         if (fm_code(pid, base)) { fm.stop = 1; logmsg("WARN", "max_focus: the meter is left alone until the next start"); return; }
