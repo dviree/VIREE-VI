@@ -267,12 +267,8 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
         st.sid = 0xffff;
         if (!access(XP_ST_GUARD_PATH, F_OK)) {
             remove(XP_ST_GUARD_PATH);
-            if (g_station) {
-                g_station = 0;
-                config_save();
-                logmsg("WARN", "radio station: the game ended within 60 s of its start or first song last time -> radio_station=0 (set it to 1 to try again)");
-                notify_raw("VIREE VI | the game closed right after the radio station came on: station turned off");
-            }
+            /* only noted: the station stays on (asked for by the user; closing the game by hand looked the same) */
+            if (g_station) logmsg("WARN", "radio station: the game ended within 60 s of its start or first song last time; it stays on (radio_station=0 turns it off)");
         }
     }
     if (!g_build) return 0;

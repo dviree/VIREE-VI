@@ -85,7 +85,9 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define H64(a) (*(uint64_t*)(HI+((a)-HIB)))
 static int station_tests(void){ int fails=0;
     /* ---- the station on the radio wheel (station.h), both builds ---- */
-    { config_defaults(); CHECK(g_station==1, "station: on by default"); config_save(); cfg_update("radio_station=0\n"); config_load(); CHECK(g_station==0, "station: radio_station read back"); }
+    { config_defaults(); CHECK(g_station==1, "station: on by default"); config_save(); cfg_update("radio_station=0\n"); config_load(); CHECK(g_station==0, "station: radio_station read back");
+      { FILE *o=fopen(XP_CONFIG_PATH,"w"); fputs("# radio_station: 1 = your music as a station on the car radio's wheel (test; needs custom_radio=1, radio_mode is not used)\nradio_station=0\n",o); fclose(o); config_load(); CHECK(g_station==1, "station: turned off by an older version -> on again");
+        g_station=0; config_load(); CHECK(g_station==1, "station: that is saved"); cfg_update("radio_station=0\n"); config_load(); CHECK(g_station==0, "station: turned off by the user after that -> stays off"); } }
     { uint8_t *pl=malloc(vi_radio_elf_len); memcpy(pl,vi_radio_elf,vi_radio_elf_len); int d=0;
       CHECK(!st_player3(pl,vi_radio_elf_len), "station: the player has the 22 known addresses"); for(size_t i=0;i<vi_radio_elf_len;i++) d+=pl[i]!=vi_radio_elf[i];
       CHECK(d>40 && d<=88 && st_player3(pl,vi_radio_elf_len), "station: only those are changed, and only once"); free(pl); }
@@ -131,7 +133,7 @@ static int station_tests(void){ int fails=0;
       MEM[ST_HOOKS[0].at[i3]]^=0x55; memset(&st,0,sizeof st); g_station=1; int r1=0; for(int q=0;q<13;q++) r1|=st_tick(pid,0,T+=1000); CHECK(r1==1 && st.state==ST_FAIL && !st_wanted() && !st.in && access(XP_ST_GUARD_PATH,F_OK) && MEM[ST_HOOKS[1].at[i3]]==og[1][0], SAY("the wave player is another mod's: nothing written, usual player")); memcpy(MEM+ST_HOOKS[0].at[i3],og[0],8);
       memset(MEM+ST_PAD_LO,0x90,ST_PAD_HI-ST_PAD_LO); memset(&st,0,sizeof st); RUN(13); CHECK(st.state==ST_FAIL && ORIG(), SAY("no free place: nothing written"));
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); HU(mas+8)=1; memset(&st,0,sizeof st); RUN(120); CHECK(st.state==ST_WAIT && ORIG(), SAY("not in the list yet after 2 min (long loading): still waiting")); HU(mas+8)=ST_HASH; RUN(12); CHECK(st.state==ST_ON, SAY("the list got complete: on")); g_station=0; RUN(1); g_station=1; HU(mas+8)=1; memset(&st,0,sizeof st); RUN(320); CHECK(st.state==ST_FAIL && ORIG(), SAY("no such station: given up after 5 min")); HU(mas+8)=ST_HASH;
-      { FILE *gf=fopen(XP_ST_GUARD_PATH,"w"); fclose(gf); memset(&st,0,sizeof st); RUN(20); CHECK(g_station==0 && ORIG() && access(XP_ST_GUARD_PATH,F_OK), SAY("game died last time: station turned off")); config_load(); CHECK(g_station==0, SAY("also in config.txt")); }
+      { FILE *gf=fopen(XP_ST_GUARD_PATH,"w"); fclose(gf); memset(&st,0,sizeof st); RUN(20); CHECK(g_station==1 && st.state==ST_ON, SAY("game ended early last time: the station stays on")); g_station=0; RUN(1); CHECK(ORIG(), SAY("and can be turned off")); remove(XP_ST_GUARD_PATH); }
       g_build=0; g_station=1; memset(&st,0,sizeof st); RUN(20); CHECK(ORIG(), SAY("unknown build: nothing")); g_station=0;
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO);
     }
