@@ -8,7 +8,7 @@
  * Functions and the meter's layout: read from the game's code; the class: Pouya's Infinite Focus (CustomPatch 2.0.0),
  * matched between both builds. Written only when everything read there adds up. */
 #include "focus_code.h"
-#define FM_FULL  26.0f
+#define FM_FULL  50.0f            /* our choice; the game gave 15 (console log 2026-12-26) */
 #define FM_SITE  0x0434a7dbu            /* call REL, or our jmp to the Max Relationship cave */
 #define FM_RELCAVE 0x08ecad20u
 #define FM_BARS  8
