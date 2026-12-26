@@ -1,10 +1,11 @@
 /* rain.h -- Rain fix, ported from Leonida Enhanced Edition (lowbit, github.com/lowbit/leonida-enhanced-edition,
- * GPL-3.0), src/weather_runtime.h at 976b991; the addresses for the older build are from its version 1.2.0.
+ * GPL-3.0), src/weather_runtime.h at 976b991, the one sky for all rain from 33b309f (3.1.0); the addresses for the older build are from its version 1.2.0.
  *
  * The seasons' rain types have a rain level (in their modifier), but they point at a cloud record without clouds,
- * and without clouds the game gives no rain. Each such type gets the cloud record of RAIN (rain level 0.8 or more)
- * or OVERCAST (below). Data writes only: that one pointer in each type. Nothing is written until RAIN and OVERCAST
- * are found by name, with the right clouds and a real rain level. Turned off, every pointer gets its own value back.
+ * and without clouds the game gives no rain. Each such type gets the cloud record of the game's own RAIN,
+ * however light its rain is: under OVERCAST (used for light rain before) it rains too, but the sun still shines.
+ * Data writes only: that one pointer in each type. Nothing is written until RAIN is found by name, with the right
+ * clouds and a real rain level. Turned off, every pointer gets its own value back.
  * Included by main.c after snow.h. */
 #define RF_BLK        (B3 ? 0x0d6b2440u : 0x0d796a00u) /* u32 weather types, u32 cloud records at +4 */
 #define RF_TYPES      (RF_BLK + 0x38u)                 /* ptr: weather types, 56 B each */
@@ -15,9 +16,7 @@
 #define RF_DICT       (B3 ? 0x0d6b2bd8u : 0x0d797188u) /* ptr: {u32 name, u32, u64 modifier}, sorted; u16 count at +8 */
 #define RF_RAIN_VAR   (B3 ? 504u : 500u)               /* the modifier variable that holds the rain level */
 #define RF_RAIN_NAME      0x54a69840u
-#define RF_OVERCAST_NAME  0xbb898d2du
 #define RF_RAIN_CLOUD     0xd1171f87u
-#define RF_OVERCAST_CLOUD 0x147a144fu
 #define RF_MAXT 512u
 
 struct rf_name { uint32_t from, to; };
@@ -49,10 +48,7 @@ static int rf_wr8(uint64_t a, uint64_t v) {
 static int rf_dry(uint32_t cloud) {
     return cloud == 0xa2db479fu || cloud == 0x6c98f28eu || cloud == 0x40ef5bd1u || cloud == 0x591dc3dau;
 }
-static uint32_t rf_cloud(uint32_t from, float rain) {
-    if (!rf_dry(from) || !(rain > 0 && rain <= 1)) return from;
-    return rain >= 0.8f ? RF_RAIN_CLOUD : RF_OVERCAST_CLOUD;
-}
+static int rf_moves(uint32_t from, float rain) { return rf_dry(from) && rain > 0 && rain <= 1; }
 
 /* Every pointer that still holds our record gets its own value back. */
 static int rf_undo(uint32_t pid) {
@@ -125,12 +121,12 @@ static int rf_index(const struct rf_key *k, uint64_t p) {
     return p >= k->clouds && rel < k->nc * 0x170ull && !(rel % 0x170u) ? (int)(rel / 0x170u) : -1;
 }
 
-/* Cloud record of the type a base name stands for, or -1 when anything about it is not as expected. */
+/* Cloud record of the game's own rain, or -1 when anything about it is not as expected. */
 static int rf_donor(const struct rf_key *k, const struct rf_name *names, const struct rf_type *t,
-                    const uint32_t *cloud, uint32_t name, uint32_t expected) {
+                    const uint32_t *cloud) {
     uint32_t key = 0;
     int donor = -1;
-    for (uint32_t i = 0; i < k->nn; i++) if (names[i].from == name) {
+    for (uint32_t i = 0; i < k->nn; i++) if (names[i].from == RF_RAIN_NAME) {
         if (key || !names[i].to) return -1;
         key = names[i].to;
     }
@@ -138,8 +134,8 @@ static int rf_donor(const struct rf_key *k, const struct rf_name *names, const s
     for (uint32_t i = 0; i < k->nt; i++) if (t[i].name == key) {
         int r = rf_index(k, t[i].cloud);
         float level;
-        if (donor >= 0 || r < 0 || cloud[r] != expected) return -1;
-        if (name == RF_RAIN_NAME && (rf_level(k, t[i].modifier, &level) || level < 0.8f)) return -1;
+        if (donor >= 0 || r < 0 || cloud[r] != RF_RAIN_CLOUD) return -1;
+        if (rf_level(k, t[i].modifier, &level) || level < 0.8f) return -1;
         donor = r;
     }
     return donor;
@@ -147,7 +143,7 @@ static int rf_donor(const struct rf_key *k, const struct rf_name *names, const s
 
 static void rain_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
     static struct rf_type t[RF_MAXT];
-    static int target[RF_MAXT];
+    static uint8_t moves[RF_MAXT];
     struct rf_key k, check;
     struct rf_name names[64];
     uint32_t cloud[64];
@@ -173,10 +169,9 @@ static void rain_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
     if (rf_rd(k.names, names, k.nn * (uint32_t)sizeof(*names))) return;
     for (uint32_t i = 0; i < k.nc; i++) if (rf_rd(k.clouds + i * 0x170ull, &cloud[i], 4)) return;
 
-    int rr = rf_donor(&k, names, t, cloud, RF_RAIN_NAME, RF_RAIN_CLOUD);
-    int ro = rf_donor(&k, names, t, cloud, RF_OVERCAST_NAME, RF_OVERCAST_CLOUD);
-    if (rr < 0 || ro < 0 || rr == ro) {
-        if (rf.reported != 2) logmsg("INFO", "rain_fix: waiting: the game's RAIN / OVERCAST not verified (%d/%d)", rr, ro);
+    int donor = rf_donor(&k, names, t, cloud);
+    if (donor < 0) {
+        if (rf.reported != 2) logmsg("INFO", "rain_fix: waiting: the game's own rain and its clouds not verified");
         rf.reported = 2;
         return;
     }
@@ -184,15 +179,13 @@ static void rain_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
     if (g_snow_live) { rf_rd(base + SN_WCUR0, &cur[0], 4); rf_rd(base + SN_WCUR1, &cur[1], 4); rf_rd(base + SN_WCUR2, &cur[2], 4); }
     for (uint32_t i = 0; i < k.nt; i++) {
         float rain;
-        uint32_t want;
         int from = rf_index(&k, t[i].cloud);
-        target[i] = -1;
+        moves[i] = 0;
         if (from < 0 || !rf_dry(cloud[from]) || !t[i].name) continue;
         if (rf_level(&k, t[i].modifier, &rain)) { missing++; continue; }
-        want = rf_cloud(cloud[from], rain);
-        if (want == cloud[from]) continue;
+        if (!rf_moves(cloud[from], rain)) continue;
         if ((int32_t)i == cur[0] || (int32_t)i == cur[1] || (int32_t)i == cur[2]) { held++; continue; }
-        target[i] = want == RF_RAIN_CLOUD ? rr : ro;
+        moves[i] = 1;
         planned++;
     }
     if (rf_tables(base, &check) || memcmp(&check, &k, sizeof(k))) { memset(&rf.key, 0, sizeof(rf.key)); return; }
@@ -201,11 +194,11 @@ static void rain_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         uint64_t at = k.types + i * sizeof(*t) + 0x28u, to;
         uint32_t after = 0;
         unsigned u = 0;
-        if (target[i] < 0) continue;
-        to = k.clouds + (uint64_t)target[i] * 0x170u;
+        if (!moves[i]) continue;
+        to = k.clouds + (uint64_t)donor * 0x170u;
         while (u < rf.nundo && rf.undo[u].at != at) u++;
         if (u == RF_MAXT || rf_rd(at - 0x28u, &c, sizeof(c)) || c.name != t[i].name || c.modifier != t[i].modifier ||
-            c.cloud != t[i].cloud || rf_rd(to, &after, 4) || after != cloud[target[i]]) { failed++; continue; }
+            c.cloud != t[i].cloud || rf_rd(to, &after, 4) || after != RF_RAIN_CLOUD) { failed++; continue; }
         /* noted before the write, so that a half failed one is put back too */
         rf.undo[u].at = at; rf.undo[u].orig = c.cloud; rf.undo[u].ours = to;
         if (u == rf.nundo) rf.nundo++;
@@ -214,7 +207,7 @@ static void rain_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         changed++;
     }
     if (rf.reported != 3 || changed || failed)
-        logmsg(failed ? "WARN" : "OK", "rain_fix: %u weather types, %d dry rain types: %d changed, %d failed, %d not readable yet, %d in use under snow",
+        logmsg(failed ? "WARN" : "OK", "rain_fix: %u weather types, %d rain types without rain clouds: %d got the dark ones, %d failed, %d not readable yet, %d in use under snow",
                k.nt, planned, changed, failed, missing, held);
     rf.reported = 3;
     rf.on = !failed;

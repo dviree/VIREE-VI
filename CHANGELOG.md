@@ -2,6 +2,8 @@
 
 What each release said when it came out.
 
+**New in v2.0.23:** **Rain fix** gives every kind of rain the dark clouds of the game's own rain, as Leonida Enhanced Edition 3.1.0 does. Before, light rain got the overcast sky, where the sun still came through. Not confirmed on a console with this ELF yet.
+
 **New in v2.0.22:** shorter release text; the full history is in this file. Nothing changed in the patches.
 
 **New in v2.0.21:** **Max Focus** looked for the maximum one place too early in the game's list: the console log said that place is number 32 (melee stamina), not 33 (Focus). Fixed. HEN Cheats' and Pouya's Max Focus (75), which this pack had before, use that same place. Not unlimited. Confirmed working on a console.
