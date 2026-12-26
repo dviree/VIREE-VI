@@ -1,11 +1,12 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Rain fix**: dark clouds when it rains, for all kinds of rain. No more rain under a sunny sky. From [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) 3.1.0 by lowbit. Not confirmed on a console with this ELF yet.
 - **Max Focus works** (`max_focus_save=1`, off by default; in play on the newer game update): Focus 4/4 for Jason and Lucia, and the character's own maximum raised to the game's limit of 100. Not unlimited: it runs out and comes back as usual. Turning it off puts your own values back; save the game after that. Raising it is confirmed on a console, putting it back is not yet.
 - **Max Relationship** raises the relationship as soon as it falls, within what the story allows. Confirmed on a console.
 - **The radio station in the car** stays on by default when there are songs in the radio folder.
 
-v2.0.22 itself only shortens this text. Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
+Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
 ## Download
 Use **one** of them, not both:
@@ -15,7 +16,7 @@ Use **one** of them, not both:
 ## Patches
 | Patch | Version | By |
 |---|---|---|
-| Weather fix and Rain fix (ELF only) | 3.0.0 | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
+| Weather fix (3.0.0) and Rain fix (3.1.0), ELF only | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Full weather fix (181 days) | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)), cycle by ZiZc3 |
 | Remove Regional Censorship | 1.3 | exploitizm |
 | Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |

@@ -352,21 +352,21 @@ int main(void){
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 #define CL(i) U64(tt+(i)*0x38+0x28)
     U32(RF_BLK)=6; U32(RF_BLK+4)=3; U64(RF_TYPES)=tt; U64(RF_RECS)=cc;
-    U32(cc)=RF_OVERCAST_CLOUD; U32(cc+0x170)=RF_RAIN_CLOUD; U32(cc+0x2e0)=0x6c98f28e;
+    U32(cc)=0x147a144fu; U32(cc+0x170)=RF_RAIN_CLOUD; U32(cc+0x2e0)=0x6c98f28e;
     uint32_t tm[6]={0,100,100,101,0,555}; uint64_t tc[6]={cc,cc+0x170,cc+0x2e0,cc+0x2e0,cc+0x2e0,cc+0x2e0};
     for(int i=0;i<6;i++){ U32(tt+i*0x38)=11+i; U32(tt+i*0x38+12)=tm[i]; CL(i)=tc[i]; }
-    U32(RF_REMAP)=2; *(uint64_t*)(MEM+RF_REMAP+4)=nn; U32(nn)=RF_OVERCAST_NAME; U32(nn+4)=11; U32(nn+8)=RF_RAIN_NAME; U32(nn+12)=12;
+    U32(RF_REMAP)=2; *(uint64_t*)(MEM+RF_REMAP+4)=nn; U32(nn)=0xbb898d2du; U32(nn+4)=11; U32(nn+8)=RF_RAIN_NAME; U32(nn+12)=12;
     U64(RF_DICT)=dd; U32(RF_DICT+8)=2; U32(RF_MOD_N)=1; U32(RF_MOD_MAP)=101; U32(RF_MOD_MAP+4)=102;
     for(int i=0;i<2;i++){ U32(dd+i*16)=100+i*2; U64(dd+i*16+8)=oo+i*256; U32(oo+i*256+4)=1; U64(oo+i*256+8)=vv+i*256;
       U32(vv+i*256)= b==3?500:504; *(float*)(MEM+vv+i*256+4)= i?0.4f:1.0f; }
     rain_tick(4,0,1,T); rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0 && !rf.on, "rain: the other build's rain variable: nothing written");
-    U32(vv)=U32(vv+256)=RF_RAIN_VAR; U32(cc+0x170)=RF_OVERCAST_CLOUD; rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0, "rain: RAIN with the wrong clouds: nothing written");
+    U32(vv)=U32(vv+256)=RF_RAIN_VAR; U32(cc+0x170)=0x147a144fu; rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0, "rain: RAIN with the wrong clouds: nothing written");
     U32(cc+0x170)=RF_RAIN_CLOUD; g_snow_live=1; *(int32_t*)(MEM+SN_WCUR0)=2; *(int32_t*)(MEM+SN_WCUR1)=0; *(int32_t*)(MEM+SN_WCUR2)=-1;
-    rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==cc, "rain: under snow the type in use waits, the others are changed");
+    rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==cc+0x170, "rain: under snow the type in use waits, the others are changed");
     g_snow_live=0; rain_tick(4,0,1,T+=16000);
-    CHECK(rf.on && CL(2)==cc+0x170 && CL(3)==cc && CL(4)==cc+0x2e0 && CL(5)==cc+0x2e0 && CL(0)==cc, "rain: heavy -> RAIN clouds, light -> OVERCAST, dry / unknown untouched");
+    CHECK(rf.on && CL(2)==cc+0x170 && CL(3)==cc+0x170 && CL(4)==cc+0x2e0 && CL(5)==cc+0x2e0 && CL(0)==cc, "rain: heavy and light -> the dark RAIN clouds, dry / unknown / overcast untouched");
     CL(2)=cc+0x2e0; rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x170 && rf.nundo==2, "rain: written again after a save load");
-    sn.pid=4; sn.vs[0].ent=tt+3*0x38; sn.vs[0].has_p40=1; sn.vs[0].p40=cc; CL(3)=0x1234;
+    sn.pid=4; sn.vs[0].ent=tt+3*0x38; sn.vs[0].has_p40=1; sn.vs[0].p40=cc+0x170; CL(3)=0x1234;
     rain_tick(4,0,0,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==0x1234 && sn.vs[0].p40==cc+0x2e0 && !rf.on, "rain: off puts back, also what snow saved");
     memset(MEM+tt,0,0x6000); U32(RF_BLK)=U32(RF_BLK+4)=0; U64(RF_TYPES)=U64(RF_RECS)=0; *(int32_t*)(MEM+SN_WCUR0)=*(int32_t*)(MEM+SN_WCUR1)=0; memset(&sn,0,sizeof sn); memset(&rf,0,sizeof rf);
     rain_tick(4,0,1,T+=5000); rain_tick(4,0,1,T+=5000); CHECK(!rf.on, "rain: no tables: waits"); memset(&rf,0,sizeof rf); }
