@@ -94,15 +94,23 @@ _start:
         add  rcx, qword ptr [rax]
         cmp  qword ptr [rcx + 8], 0
         je   1f
-        mov  rdi, qword ptr [rcx + 0x130] # 0x28 + 8 * 33
+        lea  rdx, [rcx + 0x130]
+.Lread_attr:
+        mov  rdi, qword ptr [rdx]
         test rdi, rdi
         jz   1f
         mov  rax, qword ptr [rdi + 0x10]
         test rax, rax
         jz   1f
         cmp  dword ptr [rax + 0x18], 33
+        je   SETATTR
+        cmp  dword ptr [rax + 0x18], 32
         jne  1f
-        jmp  SETATTR
+        lea  rax, [rcx + 0x130]
+        cmp  rax, rdx
+        jne  1f
+        add  rdx, 8
+        jmp  .Lread_attr
 1:      ret
         .org 0x1c0, 0xcc
         call .Lmeter

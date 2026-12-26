@@ -44,7 +44,7 @@ c, st, keep, ax = once(12)
 check(c[1:] == [('stat', (0x29bf0dee, FOC, w, 0xffffffff), 3, 8, 0) for w in (0x25350e5c, 0xb3634b85)] and st == (0, 1) and keep and ax == 1, 'the statistic: 3 for both')
 # attribute 33 of the two characters, through a table built like the game's; the setter itself is the game's (FOCUS_SETTER = a file with its bytes)
 real = open(os.environ['FOCUS_SETTER'], 'rb').read() if os.environ.get('FOCUS_SETTER') else None
-def attrs(ask, v0, v1, ident=33, there=(1, 1), table=1, start=(53, 75), limit=100):
+def attrs(ask, v0, v1, ident=33, there=(1, 1), table=1, start=(53, 75), limit=100, shifted=False):
     u = mk(); got = []; T, E, ST2 = H + 0x100, H + 0x200, 0x400
     u.mem_write(B + S['REL'], b'\x48\xc7\xc0\x01\x00\x00\x00\xc3')
     u.mem_write(B + S['SETATTR'], real or b'\x89\x77\x2c\xc3')
@@ -56,6 +56,10 @@ def attrs(ask, v0, v1, ident=33, there=(1, 1), table=1, start=(53, 75), limit=10
     for w in (0, 1):
         o = H + 0x1000 + w * 0x100
         u.mem_write(E + w * ST2 + 8, struct.pack('<Q', there[w])); u.mem_write(E + w * ST2 + 0x130, struct.pack('<Q', o))
+        if shifted:
+            u.mem_write(E + w * ST2 + 0x130, struct.pack('<QQ', H+0x2300, o))
+            u.mem_write(H+0x2310, struct.pack('<Q', H+0x2400))
+            u.mem_write(H+0x2418, struct.pack('<I', 32))
         u.mem_write(o, struct.pack('<QQQiiiiiiii', 0, H + 0x4000, H + 0x2100, start[w], 0, 0, 0, limit, start[w], start[w], start[w] + 1))
     def hook(u, a, n, _):
         if a == B + S['SETATTR']: got.append((u.reg_read(UC_X86_REG_RDI) - H, u.reg_read(UC_X86_REG_RSI) & 0xffffffff, u.reg_read(UC_X86_REG_RSP) % 16))
@@ -66,6 +70,11 @@ def attrs(ask, v0, v1, ident=33, there=(1, 1), table=1, start=(53, 75), limit=10
     keep = all(u.reg_read(r) == 0x1111 * (i + 1) for i, r in enumerate(R.values())) and u.reg_read(UC_X86_REG_RSP) == sp + 8 and u.reg_read(UC_X86_REG_RAX) == 1
     ob = [struct.unpack('<6i', u.mem_read(H + 0x1018 + w * 0x100, 24)) for w in (0, 1)]
     return got, [(o[0], o[5]) for o in ob], keep, struct.unpack('<II', u.mem_read(B + S['ASK'], 8))
+g, o, k, st = attrs(48, 100, 100, shifted=True)
+check(g == [(0x1000, 100, 8), (0x1100, 100, 8)] and k, '32 then 33: only the second pointer is used')
+for other in (32, 34):
+    g, o, k, st = attrs(48, 100, 100, shifted=True, ident=other)
+    check(not g and k, '32 then wrong ID: no call')
 g, o, k, st = attrs(48, 100, 100)
 check(g == [(0x1000, 100, 8), (0x1100, 100, 8)] and [x[1] for x in o] == [100, 100] and k and st == (0, 1), 'attribute 33: both to 100, all registers kept')
 g, o, k, st = attrs(32, 0, 75, start=(53, 100)); check(g == [(0x1100, 75, 8)] and [x[1] for x in o] == [53, 75] and k and st == (0, 1), 'attribute 33: only the second one, back to its own 75')

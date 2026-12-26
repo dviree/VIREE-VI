@@ -25,7 +25,7 @@ static const struct { uint32_t at; uint8_t is[12]; } FM_LOOK[] = { /* the start 
     { FM_SETATTR + 0x70u, { 0x44,0x3b,0x5f,0x2c,0x0f,0x84,0xd8,0x00,0x00,0x00,0x44,0x89 } },
 };
 static const uint8_t FM_HOOK_OLD[7] = { 0x4c,0x8b,0xad,0x78,0xfd,0xff,0xff }; /* mov r13, [rbp - 0x288] */
-struct fm_attr { uint64_t obj; uint32_t points, rank, low, top; }; /* limits in points */
+struct fm_attr { uint64_t obj; uint32_t slot; uint32_t points, rank, low, top; }; /* limits in points */
 static struct {
     uint32_t pid;
     int in, stop, phase, meter_off;     /* phase 0 wait, 1 level asked, 2 pause, 3 statistic asked, 4 done, 5 attribute asked */
@@ -119,11 +119,21 @@ static int fm_attr_get(uint32_t pid, uint64_t base, unsigned w, uint32_t attr, s
     if (stride < 0x150 || stride > 0x10000 || stride & 7) return 0;
     e = tab[0] + (uint64_t)w * stride;
     fm_step = 3; fm_val = w;
-    if (rd(pid, e + 8, &used, 8) || !used || rd(pid, e + 0x28 + 8 * attr, &a->obj, 8) || !a->obj || a->obj & 7 || rd(pid, a->obj, o, sizeof o)) return 0;
+    if (rd(pid, e + 8, &used, 8) || !used) return 0;
+    uint64_t slot = 0x28u + 8u * attr;
+retry_slot:
+    if (rd(pid, e + slot, &a->obj, 8) || !a->obj || a->obj & 7 || rd(pid, a->obj, o, sizeof o)) return 0;
     memcpy(&def, o + 0x10, 8);
     fm_step = 4; fm_val = 0;
     if (!def || def & 7 || rd(pid, def + 0x18, &id, 4)) return 0;
-    fm_step = 5; fm_val = id;
+    /* 003 console reported id 32 at +0x130. Only try the adjacent
+     * pointer for this specific mismatch. The definition must still say 33. */
+    if (attr == FM_ATTR && id == 32 && slot == 0x130) {
+        slot = 0x138;
+        fm_step = 8; fm_val = id;
+        goto retry_slot;
+    }
+    fm_step = slot == 0x138 ? 9 : 5; fm_val = id;
     if (id != attr || rd(pid, def + 0x10, &list, 8) || !list || list & 7) return 0;
     fm_step = 6; fm_val = 0;
     if (rd(pid, list + 8, &thr, 8) || !thr || thr & 3 || rd(pid, list + 0x10, &n, 2) || !n) return 0;
@@ -134,6 +144,7 @@ static int fm_attr_get(uint32_t pid, uint64_t base, unsigned w, uint32_t attr, s
     if (mx > n - 1) mx = n - 1;
     if (mn > n - 1) mn = n - 1;
     if (rd(pid, thr + 4u * (uint32_t)mx, &a->top, 4) || rd(pid, thr + 4u * (uint32_t)mn, &a->low, 4)) return 0;
+    a->slot = (uint32_t)slot;
     fm_step = 7; fm_val = a->top;
     return a->top <= 1000 && a->low <= a->top && a->points <= a->top;
 }
@@ -245,7 +256,7 @@ static void fm_attrs(uint32_t pid, uint64_t base, int on, unsigned long now) {
         if (!fm_attr_get(pid, base, w, FM_ATTR, &a)) { fm.a[w].obj = 0; fm.a[w].calm = 0; continue; }
         if (a.obj != fm.a[w].obj || a.points != fm.a[w].points) { fm.a[w].obj = a.obj; fm.a[w].points = a.points; fm.a[w].calm = 0; continue; }
         if (++fm.a[w].calm < 3 || fm.a[w].bad >= 3 || (fm.a[w].t && now - fm.a[w].t < 60000ul)) continue;
-        if (!fm.a[w].said) { fm.a[w].said = 1; fm_attr_log(pid, base, w, "now"); }
+        if (!fm.a[w].said) { logmsg("INFO", "max_focus: character %u confirmed ID 33 at +0x%x", w+1, a.slot); fm.a[w].said = 1; fm_attr_log(pid, base, w, "now"); }
         if (on) {
             if (a.points >= a.top) {
                 if (fm.a[w].said < 2) { fm.a[w].said = 2; logmsg("OK", "max_focus: character %u has the most the game allows (%u): nothing to raise", w + 1, a.points); }
