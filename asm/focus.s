@@ -94,7 +94,7 @@ _start:
         add  rcx, qword ptr [rax]
         cmp  qword ptr [rcx + 8], 0
         je   1f
-        mov  rdi, qword ptr [rcx + 0x130] # 0x28 + 8 * 33
+        mov  rdi, qword ptr [rcx + 0x138] # 0x30 + 8 * 33 (+0x130 is 32, melee stamina)
         test rdi, rdi
         jz   1f
         mov  rax, qword ptr [rdi + 0x10]

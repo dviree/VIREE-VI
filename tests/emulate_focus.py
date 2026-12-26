@@ -55,7 +55,7 @@ def attrs(ask, v0, v1, ident=33, there=(1, 1), table=1, start=(53, 75), limit=10
     if real: u.mem_write(B + 0xA346098, struct.pack('<Q', H + 0x4800))
     for w in (0, 1):
         o = H + 0x1000 + w * 0x100
-        u.mem_write(E + w * ST2 + 8, struct.pack('<Q', there[w])); u.mem_write(E + w * ST2 + 0x130, struct.pack('<Q', o))
+        u.mem_write(E + w * ST2 + 8, struct.pack('<Q', there[w])); u.mem_write(E + w * ST2 + 0x130, struct.pack('<QQ', H + 0x1800, o))   # 32 comes before 33
         u.mem_write(o, struct.pack('<QQQiiiiiiii', 0, H + 0x4000, H + 0x2100, start[w], 0, 0, 0, limit, start[w], start[w], start[w] + 1))
     def hook(u, a, n, _):
         if a == B + S['SETATTR']: got.append((u.reg_read(UC_X86_REG_RDI) - H, u.reg_read(UC_X86_REG_RSI) & 0xffffffff, u.reg_read(UC_X86_REG_RSP) % 16))

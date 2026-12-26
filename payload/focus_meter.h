@@ -9,7 +9,9 @@
  *     when the option is switched off.
  * All of it runs on the game's thread (asm/focus.s). The meter itself is only read, for the log: using and regaining
  * Focus stay the game's. Attributes 3 (what is left), 27 (regeneration), 28 (not known) and 35 (shooting) are only logged.
- * Setter, table and layout: read from the game's code (HEN Cheats' Max Focus, k4k0gh0st / TeeKay87, uses the same). */
+ * Setter and object layout: read from the game's code (HEN Cheats, k4k0gh0st / TeeKay87, uses the same setter). The list
+ * starts at +0x30 of a character: the game's own ids say so (console log: +0x130 holds 32, not 33). HEN's and Pouya's
+ * Max Focus write +0x40 and +0x130, which are 2 and 32, melee stamina. */
 #include "focus_code.h"
 #define FM_SITE  0x0434a7dbu            /* call REL, or our jmp to the Max Relationship cave */
 #define FM_RELCAVE 0x08ecad20u
@@ -119,7 +121,7 @@ static int fm_attr_get(uint32_t pid, uint64_t base, unsigned w, uint32_t attr, s
     if (stride < 0x150 || stride > 0x10000 || stride & 7) return 0;
     e = tab[0] + (uint64_t)w * stride;
     fm_step = 3; fm_val = w;
-    if (rd(pid, e + 8, &used, 8) || !used || rd(pid, e + 0x28 + 8 * attr, &a->obj, 8) || !a->obj || a->obj & 7 || rd(pid, a->obj, o, sizeof o)) return 0;
+    if (rd(pid, e + 8, &used, 8) || !used || rd(pid, e + 0x30 + 8 * attr, &a->obj, 8) || !a->obj || a->obj & 7 || rd(pid, a->obj, o, sizeof o)) return 0;
     memcpy(&def, o + 0x10, 8);
     fm_step = 4; fm_val = 0;
     if (!def || def & 7 || rd(pid, def + 0x18, &id, 4)) return 0;
@@ -135,7 +137,7 @@ static int fm_attr_get(uint32_t pid, uint64_t base, unsigned w, uint32_t attr, s
     if (mn > n - 1) mn = n - 1;
     if (rd(pid, thr + 4u * (uint32_t)mx, &a->top, 4) || rd(pid, thr + 4u * (uint32_t)mn, &a->low, 4)) return 0;
     fm_step = 7; fm_val = a->top;
-    return a->top <= 1000 && a->low <= a->top && a->points <= a->top;
+    return a->top && a->top <= 10000000 && a->low <= a->top;
 }
 
 static void fm_attr_log(uint32_t pid, uint64_t base, unsigned w, const char *when) {
@@ -158,7 +160,7 @@ static void fm_bk_read(void) {
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
         unsigned w, v;
-        if (sscanf(line, "%u %u", &w, &v) == 2 && w - 1 < 2 && v <= 1000) { fm_bk.have[w - 1] = 1; fm_bk.own[w - 1] = v; }
+        if (sscanf(line, "%u %u", &w, &v) == 2 && w - 1 < 2 && v <= 10000000) { fm_bk.have[w - 1] = 1; fm_bk.own[w - 1] = v; }
     }
     fclose(f);
 }

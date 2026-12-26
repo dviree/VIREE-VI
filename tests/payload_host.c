@@ -805,7 +805,7 @@ int main(void){
     #define PT_(w,k) (*(uint32_t*)(MEM+AO(w,k)+0x2c))
     *(uint64_t*)(MEM+FM_CHARTAB)=PT; *(uint64_t*)(MEM+PT)=EN; *(uint32_t*)(MEM+PT+8)=STR; *(uint64_t*)(MEM+LS+8)=TH; *(uint16_t*)(MEM+LS+0x10)=101; for(int i=0;i<101;i++) ((uint32_t*)(MEM+TH))[i]=(uint32_t)i;
     for(int k=0;k<5;k++){ *(uint64_t*)(MEM+DF+k*0x20+0x10)=LS; *(uint32_t*)(MEM+DF+k*0x20+0x18)=AN[k]; }
-    #define CHARS(p0,p1) do{ for(uint32_t w=0;w<2;w++){ *(uint64_t*)(MEM+EN+w*STR+8)=1; for(uint32_t k=0;k<5;k++){ *(uint64_t*)(MEM+EN+w*STR+0x28+8*AN[k])=AO(w,k); *(uint64_t*)(MEM+AO(w,k)+0x10)=DF+k*0x20; *(uint32_t*)(MEM+AO(w,k)+0x28)=100; PT_(w,k)=k?7+k:w?(p1):(p0); } } }while(0)
+    #define CHARS(p0,p1) do{ for(uint32_t w=0;w<2;w++){ *(uint64_t*)(MEM+EN+w*STR+8)=1; for(uint32_t k=0;k<5;k++){ *(uint64_t*)(MEM+EN+w*STR+0x30+8*AN[k])=AO(w,k); *(uint64_t*)(MEM+AO(w,k)+0x10)=DF+k*0x20; *(uint32_t*)(MEM+AO(w,k)+0x28)=100; PT_(w,k)=k?7+k:w?(p1):(p0); } } }while(0)
     /* the game passing our place: what asm/focus.s does (tests/emulate_focus.py runs that) */
     #define CALLED() (*(uint32_t*)(MEM+FM_SITE+1)==FM_CAVE-(FM_SITE+5u))
     unsigned seen=0; int deaf=0;
@@ -829,13 +829,14 @@ int main(void){
     PLAY(60000); seen=0; on=0; PLAY(8000); CHECK(seen==48 && PT_(0,0)==53 && PT_(1,0)==75, "max focus: off: both get their own points back"); seen=0; PLAY(120000); CHECK(!seen, "max focus: off: once");
     memset(&fm,0,sizeof fm); PT_(1,0)=100; PLAY(75000); CHECK(seen==32 && PT_(1,0)==75 && PT_(0,0)==53, "max focus: off, next start, not saved before: put back then");
     memset(&fm,0,sizeof fm); on=1; deaf=1; seen=0; PLAY(400000); CHECK(fm.a[0].bad==3 && PT_(0,0)==53, "max focus: the game does not take it: three tries, then left alone"); deaf=0;
-    memset(&fm,0,sizeof fm); *(uint32_t*)(MEM+DF+0x18)=34; seen=0; PLAY(300000); CHECK(!(seen&48) && fm.blind<0 && PT_(0,0)==53, "max focus: the table says another attribute: nothing asked"); *(uint32_t*)(MEM+DF+0x18)=33;
+    memset(&fm,0,sizeof fm); *(uint32_t*)(MEM+DF+0x18)=32; seen=0; PLAY(300000); CHECK(!(seen&48) && fm.blind<0 && PT_(0,0)==53, "max focus: the table says another attribute: nothing asked"); *(uint32_t*)(MEM+DF+0x18)=33;
     memset(&fm,0,sizeof fm); fs_hold=1; seen=0; PT_(1,0)=100; on=0; PLAY(200000); CHECK(!seen && PT_(1,0)==100, "max focus: resting after a crash: neither up nor back"); fs_hold=0; on=1;
     memcpy(MEM+FM_SITE,"\xe9\x40\x05\xb8\x04",5); MEM[FM_RELCAVE]=0xe8; put32(MEM+FM_RELCAVE+1,FM_REL-(FM_RELCAVE+5u)); memcpy(own,MEM+FM_RELCAVE,16); memset(&fm,0,sizeof fm); FRUN(63000);
     CHECK(*(uint32_t*)(MEM+FM_RELCAVE+1)==FM_CAVE-(FM_RELCAVE+5u) && MEM[FM_SITE]==0xe9, "max focus: beside Max Relationship: its first call is used"); FRUN(300200); CHECK(!memcmp(own,MEM+FM_RELCAVE,16) && fm.phase==4, "max focus: never passed there: given back after 5 minutes");
     memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5); MEM[S1]=0x90; memset(&fm,0,sizeof fm); PT_(0,0)=53; PLAY(90000); CHECK(!fm.stop && fm.meter_off && MEM[S1]==0x90 && PT_(0,0)==100, "max focus: other code at the meter: only the log is without it");
     MEM[FM_SITE]=0x90; memset(&fm,0,sizeof fm); PT_(0,0)=53; PLAY(90000); CHECK(fm.stop && PT_(0,0)==53, "max focus: other code at the call: left alone"); memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5);
     MEM[FM_SETATTR+20]^=1; memset(&fm,0,sizeof fm); PLAY(90000); CHECK(fm.stop && PT_(0,0)==53, "max focus: another setter: left alone");
+    memcpy(MEM+FM_LOOK[2].at,FM_LOOK[2].is,12); ((uint32_t*)(MEM+TH))[100]=35000; memset(&fm,0,sizeof fm); PT_(0,0)=5300; PLAY(90000); CHECK(PT_(0,0)==35000, "max focus: points in thousands are fine too"); ((uint32_t*)(MEM+TH))[100]=100;
     g_build=2; memset(&fm,0,sizeof fm); seen=0; PLAY(90000); CHECK(!seen && !fm.in, "max focus: older build: story data only, as before");
     fs_hold=0; fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0; remove(XP_FOCUS_ATTR);
     memcpy(MEM+FM_CAVE,kc,sizeof kc); memcpy(MEM+S1,k1,16); memcpy(MEM+S2,k2,16); memcpy(MEM+FM_SITE,k3,16); memcpy(MEM+FM_RELCAVE,k4,16); memcpy(MEM+FM_METER,ks,32); memcpy(MEM+OB,ko,sizeof ko); memcpy(MEM+FM_CHARTAB,kt,8); }
