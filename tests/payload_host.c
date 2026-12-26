@@ -783,5 +783,45 @@ int main(void){
       CHECK(ok, "newer build: sky and side-lighting fix written"); }
     g_build=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; config_defaults();
   }
+  { g_build=3; uint8_t kp[8], kb[0x20]; memcpy(kp,MEM+0x0c282b30u,8); memcpy(kb,MEM+0x5000178u,0x20);
+    *(uint64_t*)(MEM+0x0c282b30u)=0x5000000; int32_t *q=(int32_t*)(MEM+0x500017cu); q[0]=70; q[3]=80; q[5]=0x100; q[6]=2;
+    relation_tick(5,0,1000); CHECK(rl.score==-1, "relationship log: waits for the game to load");
+    relation_tick(5,0,70000); CHECK(rl.score==70 && rl.top==80 && rl.state==0x100 && q[0]==70, "relationship log: score, ceiling and lock read, nothing written");
+    memcpy(MEM+0x0c282b30u,kp,8); memcpy(MEM+0x5000178u,kb,0x20); g_build=0; }
+  { /* Max Focus in play (focus_meter.h) */
+    g_build=3; unsigned long t=1000; int on=1, top[2]={0,0}; static uint8_t kc[0x400], k1[16], k2[16], k3[16], k4[16], ks[16], ko[0x3000];
+    const uint32_t S1=FM_BACK1-7u, S2=FM_BACK2-7u, OB=0x05000000u, ST=OB+0x100u, AR=OB+0x200u;
+    memcpy(kc,MEM+FM_CAVE,sizeof kc); memcpy(k1,MEM+S1,16); memcpy(k2,MEM+S2,16); memcpy(k3,MEM+FM_SITE,16); memcpy(k4,MEM+FM_RELCAVE,16); memcpy(ks,MEM+FM_METER,16); memcpy(ko,MEM+OB,sizeof ko);
+    memset(MEM+FM_CAVE,0,sizeof kc); memcpy(MEM+S1,FM_HOOK_OLD,7); memcpy(MEM+S2,FM_HOOK_OLD,7); memcpy(MEM+FM_SKILL,FM_LOOK[0].is,12); memcpy(MEM+FM_STAT,FM_LOOK[1].is,12);
+    memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5);
+    #define FSET(o,k,v,r,s) do{ *(uint32_t*)(MEM+AR+(o)+4)=(k); *(uint32_t*)(MEM+AR+(o))=fm_set(v,k,r,s); }while(0)
+    #define BAR(i,nw,mx,li,pa,nl) do{ FSET((i)*0x44+4,0x9e3779b9u*(i+3),nw,18,2); FSET((i)*0x44+0xc,0x12345677u*(i+5),mx,18,3); FSET((i)*0x44+0x14,0x31415927u+(i),li,17,4); FSET((i)*0x44+0x1c,0x27182818u^(i),pa,17,5); \
+      uint32_t *bb=(uint32_t*)(MEM+AR+(i)*0x44); while(fm_nolimit(bb)!=(nl)) MEM[AR+(i)*0x44+0x3e]++; }while(0)
+    #define SUM(m,c,v,n) do{ *(uint32_t*)(MEM+ST+4)=(n); *(uint64_t*)(MEM+ST+8)=AR; *(uint64_t*)(MEM+ST+0x10)=OB; *(uint64_t*)(MEM+OB)=FM_FCLASS; *(float*)(MEM+ST+0x44)=(m); *(float*)(MEM+ST+0x48)=(c); *(float*)(MEM+ST+0x50)=(v); }while(0)
+    #define FRUN(ms) do{ unsigned long e=t+(ms); for(;t<e;t+=200) fm_tick(77,0,on,top,t);}while(0)
+    #define CALLED() (*(uint32_t*)(MEM+FM_SITE+1)==FM_CAVE-(FM_SITE+5u))
+    memset(MEM+OB,0,sizeof ko); BAR(0,5.f,13.f,13.f,1.f,0); SUM(13.f,13.f,5.f,1); static uint8_t own[0x400]; memcpy(own,MEM+OB,sizeof own);
+    memset(&fm,0,sizeof fm); on=0; FRUN(70000); CHECK(!memcmp(MEM+S1,FM_HOOK_OLD,7) && !MEM[FM_CAVE], "focus meter: off: nothing in the game");
+    on=1; FRUN(2000); CHECK(!memcmp(MEM+FM_CAVE,FM_CODE,sizeof FM_CODE) && MEM[S1]==0xe9 && MEM[S2]==0xe9 && *(uint32_t*)(MEM+S1+1)==FM_CAVE+0x180u-(S1+5u) && *(uint32_t*)(MEM+S2+1)==FM_CAVE+0x190u-(S2+5u), "focus meter: on: both meter places lead to our code");
+    CHECK(!CALLED(), "focus meter: no call before the story's data is at 4/4");
+    top[1]=1; FRUN(400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==2, "focus meter: Jason's level asked for");
+    *(uint64_t*)(MEM+FM_METER)=ST; FRUN(2000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: the game's own way first: meter only read");
+    *(uint32_t*)(MEM+FM_ASK)=0; *(uint32_t*)(MEM+FM_DONE)=1; FRUN(400); CHECK(!memcmp(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5) && fm.phase==2, "focus meter: call done: the game's own code back");
+    FRUN(10400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==8 && !*(uint32_t*)(MEM+FM_DONE), "focus meter: then the statistic");
+    *(uint32_t*)(MEM+FM_ASK)=0; *(uint32_t*)(MEM+FM_DONE)=1; FRUN(400); CHECK(!CALLED() && fm.phase==4, "focus meter: both done");
+    FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR); CHECK(fm_near(FM_MAX(b),26.f) && fm_near(FM_LIM(b),26.f) && fm_near(FM_NOW(b),5.f), "focus meter: the game left it at 13 -> raised to 26, what is left is untouched"); }
+    on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: off while playing -> every byte as before");
+    on=1; FRUN(3000); BAR(0,5.f,30.f,30.f,1.f,0); SUM(30.f,30.f,5.f,1); memcpy(own,MEM+OB,sizeof own); FRUN(3000); on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: the game's own bigger size is left alone, by the undo too");
+    on=1; BAR(0,5.f,40.f,10.f,.5f,0); BAR(1,3.f,6.f,1.f,.5f,1); SUM(46.f,13.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); { uint32_t *b=(uint32_t*)(MEM+AR), *d=(uint32_t*)(MEM+AR+0x44); CHECK(fm_near(FM_LIM(b),20.f) && fm_near(FM_MAX(b),40.f) && fm_near(FM_MAX(d),12.f) && fm_near(FM_LIM(d),1.f), "focus meter: two parts, one held by its limit and one without: 26 together"); }
+    on=0; FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: two parts undone");
+    on=1; SUM(46.f,14.f,8.f,2); memcpy(own,MEM+OB,sizeof own); FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: sums that do not add up: nothing written");
+    SUM(46.f,13.f,8.f,2); *(uint64_t*)(MEM+OB)=FM_FCLASS+8; memcpy(own,MEM+OB,sizeof own); FRUN(3000); CHECK(!memcmp(own,MEM+OB,sizeof own), "focus meter: another class: nothing written");
+    top[0]=1; FRUN(1400); CHECK(CALLED() && *(uint32_t*)(MEM+FM_ASK)==3, "focus meter: Lucia later: asked again"); on=0; FRUN(1200); CHECK(!CALLED() && !*(uint32_t*)(MEM+FM_ASK), "focus meter: off while asked: taken back");
+    memcpy(MEM+FM_SITE,"\xe9\x40\x05\xb8\x04",5); MEM[FM_RELCAVE]=0xe8; put32(MEM+FM_RELCAVE+1,FM_REL-(FM_RELCAVE+5u)); memcpy(own,MEM+FM_RELCAVE,16); on=1; FRUN(1400);
+    CHECK(*(uint32_t*)(MEM+FM_RELCAVE+1)==FM_CAVE-(FM_RELCAVE+5u) && MEM[FM_SITE]==0xe9, "focus meter: beside Max Relationship: its first call is used"); FRUN(301000); CHECK(!memcmp(own,MEM+FM_RELCAVE,16) && fm.phase==4, "focus meter: never passed there: given back after 5 minutes");
+    MEM[FM_SITE]=0x90; memset(&fm,0,sizeof fm); FRUN(62000); CHECK(fm.phase==4 && !fm.site && fm.in, "focus meter: other code at the call: only the meter");
+    MEM[S1]=0x90; memset(&fm,0,sizeof fm); FRUN(62000); CHECK(fm.stop && MEM[S1]==0x90, "focus meter: other code at the meter: nothing written");
+    fs_hold=0; fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0;
+    memcpy(MEM+FM_CAVE,kc,sizeof kc); memcpy(MEM+S1,k1,16); memcpy(MEM+S2,k2,16); memcpy(MEM+FM_SITE,k3,16); memcpy(MEM+FM_RELCAVE,k4,16); memcpy(MEM+FM_METER,ks,16); memcpy(MEM+OB,ko,sizeof ko); }
   printf("FAILS: %d\n",fails); return fails;
 }
