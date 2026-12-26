@@ -126,14 +126,14 @@ def map_pages(uc, addrs):
         if not any(s<=pg<=e for s,e in have):
             uc.mem_map(pg,0x10000); have.append((pg,pg+0xffff))
 TR_PAGES=[0x0b194ba0,0x0e0dbcb0,0x0c71f340,0x0eab6f10,0x0e0ece80,0x0e0ecde8,0x04895f8b,0x01c3a540,0x070afbc0,0x070add50,0x00401000,0x03e66910,0x01a42400,0x01a42630]
-def trainer(name, start, end, eax_from_call=None, eax_in=None, full=True):
+def trainer(name, start, end, eax_from_call=None, eax_in=None, full=True, rel=(2,50,100)):
     uc=new_uc(); map_pages(uc,TR_PAGES)
     for nm in ('Max Relationship','Max Criminal Profile'):
         for a,b in entry(nm): uc.mem_write(a,b)
     R=0x20001000;P2=0x20002000;S=0x20003000
     if full:
         d(uc,0x0b194ba0,0x30003); q(uc,0x0e0dbcb0,R); uc.mem_write(R+0x30,b'\3'); q(uc,R+0x20,P2); d(uc,P2+0x21c,0xae2449ef)
-        q(uc,S,0); q(uc,0x0c71f340,S); d(uc,S+0x194,2); d(uc,S+0x17c,50); d(uc,S+0x188,100)
+        q(uc,S,0); q(uc,0x0c71f340,S); d(uc,S+0x194,rel[0]); d(uc,S+0x17c,rel[1]); d(uc,S+0x188,rel[2])
     got={}
     def setrel(u,r):
         got['rel']=struct.unpack('<Q',u.mem_read(struct.unpack('<Q',u.mem_read(r['rdi'],8))[0],8))[0]
@@ -151,6 +151,12 @@ check(r['got'].get('rel')==100 and r['rax']&0xffffffff==1 and r['rsp']==0x7f0800
       'relationship: score 50 -> setter called with 100, eax=1 kept, stack/callee-saved ok, calls aligned')
 r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=0)
 check(not r['got'] and r['rax']&0xffffffff==0 and r['rsp']==0x7f080000, 'relationship: other game state (eax=0) -> untouched')
+for rel in ((3,95,100),(3,90,100),(2,80,100),(1,40,100),(0,10,100)):
+    r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=1,rel=rel)
+    check(r['got'].get('rel')==100 and r['rsp']==0x7f080000 and r['keep'], f'relationship: level {rel[0]+1}/4 at {rel[1]} -> 100')
+for rel in ((3,100,100),(2,70,70)):
+    r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=1,rel=rel)
+    check(not r['got'], f'relationship: {rel[1]} of at most {rel[2]} -> nothing to do')
 print('== Max Criminal Profile')
 for eax,al in ((0,1),(2,0)):
     r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=eax,full=False)

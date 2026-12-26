@@ -19,7 +19,7 @@ static void relation_tick(uint32_t pid, uint64_t base, unsigned long now) {
     memcpy(&step, b + 0x18, 4);
     if (score < 0 || score > 100) return;
     if (score == rl.score && top == rl.top && state == rl.state && step == rl.step) return;
-    logmsg("INFO", "relationship: score %d (was %d), story ceiling %d, broken %u, locked %u, step %u", score, rl.score, top,
-           state & 0xffu, state >> 8 & 0xffu, step);
+    logmsg("INFO", "relationship: score %d (was %d), story ceiling %d, broken %u, locked %u, level %u/4", score, rl.score, top,
+           state & 0xffu, state >> 8 & 0xffu, step + 1u);
     rl.score = score; rl.top = top; rl.state = state; rl.step = step;
 }
