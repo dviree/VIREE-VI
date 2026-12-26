@@ -1,8 +1,10 @@
 # Max Focus on the newer game update (payload/focus_meter.h). Two entries, both only used while the ELF has them in:
 #  _start: called in place of REL in the relationship update (0x0434a7db, or the first instruction of the Max
 #    Relationship cave, which makes the same call). When the ELF has asked (ASK), the game's own script functions are
-#    called once on the game's thread: bits 0 / 1 = "skill level" of Lucia / Jason, bits 2 / 3 = the statistic behind it.
-#  at 0x180: from the two places in the ability update where a meter was just recomputed (r15 = the meter). Focus is told
+#    called once on the game's thread: bits 0 / 1 = "skill level" of Jason / Lucia, bits 2 / 3 = the statistic behind it,
+#    bits 4 / 5 = attribute 33 (PA_SpecialAbilityMax) of the first / second character to VAL0 / VAL1 with the game's own
+#    setter (it clamps to the attribute's limits). The object is looked up here, at that moment, and must say it is 33.
+#  at 0x1c0: from the two places in the ability update where a meter was just recomputed (r15 = the meter). Focus is told
 #    by its class; its address is noted for the ELF. Nothing else is changed here.
         .intel_syntax noprefix
         .text
@@ -41,6 +43,17 @@ _start:
         test r12d, 8
         jz   1f
         call .Lstat
+1:      test r12d, 16
+        jz   1f
+        xor  ecx, ecx
+        mov  esi, dword ptr [rip + VAL0]
+        call .Lattr
+1:      test r12d, 32
+        jz   1f
+        push 1
+        pop  rcx
+        mov  esi, dword ptr [rip + VAL1]
+        call .Lattr
 1:      lock inc dword ptr [rip + DONE]
 .Lout:
         mov  rax, rbx
@@ -72,10 +85,29 @@ _start:
         call STAT
         add  rsp, 8
         ret
-        .org 0x180, 0xcc
+.Lattr:                                 # ecx = which, esi = points; tail call keeps the stack as at any call
+        mov  rax, qword ptr [rip + CHARTAB]
+        test rax, rax
+        jz   1f
+        mov  edx, dword ptr [rax + 8]   # entry size
+        imul rcx, rdx
+        add  rcx, qword ptr [rax]
+        cmp  qword ptr [rcx + 8], 0
+        je   1f
+        mov  rdi, qword ptr [rcx + 0x130] # 0x28 + 8 * 33
+        test rdi, rdi
+        jz   1f
+        mov  rax, qword ptr [rdi + 0x10]
+        test rax, rax
+        jz   1f
+        cmp  dword ptr [rax + 0x18], 33
+        jne  1f
+        jmp  SETATTR
+1:      ret
+        .org 0x1c0, 0xcc
         call .Lmeter
         jmp  BACK1
-        .org 0x190, 0xcc
+        .org 0x1d0, 0xcc
         call .Lmeter
         jmp  BACK2
 .Lmeter:
