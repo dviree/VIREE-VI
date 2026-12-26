@@ -21,7 +21,7 @@
 static const struct { uint32_t at; uint8_t is[12]; } FM_LOOK[] = { /* the start of what we call */
     { FM_SKILL, { 0x55,0x48,0x89,0xe5,0x53,0x50,0x83,0x7f,0x10,0x00,0x48,0x89 } },
     { FM_STAT, { 0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54 } },
-    { FM_SETATTR + 13u, { 0x44,0x8b,0x47,0x28,0x8b,0x47,0x20,0x44,0x39,0xc0,0x44,0x89 } },
+    { FM_SETATTR + 14u, { 0x44,0x8b,0x47,0x28,0x8b,0x47,0x20,0x44,0x39,0xc0,0x44,0x89 } },
     { FM_SETATTR + 0x70u, { 0x44,0x3b,0x5f,0x2c,0x0f,0x84,0xd8,0x00,0x00,0x00,0x44,0x89 } },
 };
 static const uint8_t FM_HOOK_OLD[7] = { 0x4c,0x8b,0xad,0x78,0xfd,0xff,0xff }; /* mov r13, [rbp - 0x288] */
@@ -105,19 +105,27 @@ static void fm_look(uint32_t pid, uint64_t base, unsigned long now) {
 }
 
 /* One attribute of character 0 / 1, checked: its object must say it is this one */
+static int fm_step; static uint32_t fm_val; /* how far fm_attr_get came, for the log */
 static int fm_attr_get(uint32_t pid, uint64_t base, unsigned w, uint32_t attr, struct fm_attr *a) {
     uint64_t t = 0, tab[2], e, used = 0, def, list, thr;
     uint8_t o[0x38];
     uint32_t id = 0, stride;
     uint16_t n = 0;
     int32_t mn, mx;
+    fm_step = 1; fm_val = 0;
     if (rd(pid, base + FM_CHARTAB, &t, 8) || !t || t & 7 || rd(pid, t, tab, 16) || !tab[0] || tab[0] & 7) return 0;
     stride = (uint32_t)tab[1];
+    fm_step = 2; fm_val = stride;
     if (stride < 0x150 || stride > 0x10000 || stride & 7) return 0;
     e = tab[0] + (uint64_t)w * stride;
+    fm_step = 3; fm_val = w;
     if (rd(pid, e + 8, &used, 8) || !used || rd(pid, e + 0x28 + 8 * attr, &a->obj, 8) || !a->obj || a->obj & 7 || rd(pid, a->obj, o, sizeof o)) return 0;
     memcpy(&def, o + 0x10, 8);
-    if (!def || def & 7 || rd(pid, def + 0x18, &id, 4) || id != attr || rd(pid, def + 0x10, &list, 8) || !list || list & 7) return 0;
+    fm_step = 4; fm_val = 0;
+    if (!def || def & 7 || rd(pid, def + 0x18, &id, 4)) return 0;
+    fm_step = 5; fm_val = id;
+    if (id != attr || rd(pid, def + 0x10, &list, 8) || !list || list & 7) return 0;
+    fm_step = 6; fm_val = 0;
     if (rd(pid, list + 8, &thr, 8) || !thr || thr & 3 || rd(pid, list + 0x10, &n, 2) || !n) return 0;
     memcpy(&a->rank, o + 0x18, 4); memcpy(&mn, o + 0x20, 4); memcpy(&mx, o + 0x28, 4); memcpy(&a->points, o + 0x2c, 4);
     if (mx < 0) mx = 0;                 /* as the setter does it */
@@ -126,6 +134,7 @@ static int fm_attr_get(uint32_t pid, uint64_t base, unsigned w, uint32_t attr, s
     if (mx > n - 1) mx = n - 1;
     if (mn > n - 1) mn = n - 1;
     if (rd(pid, thr + 4u * (uint32_t)mx, &a->top, 4) || rd(pid, thr + 4u * (uint32_t)mn, &a->low, 4)) return 0;
+    fm_step = 7; fm_val = a->top;
     return a->top <= 1000 && a->low <= a->top && a->points <= a->top;
 }
 
@@ -261,7 +270,7 @@ static void fm_attrs(uint32_t pid, uint64_t base, int on, unsigned long now) {
     }
     if (!fm.a[0].obj && !fm.a[1].obj && fm.blind >= 0 && ++fm.blind == 120) {
         fm.blind = -1;
-        logmsg("WARN", "max_focus: attribute 33 not found for 2 minutes (table or layout not as expected): nothing raised so far");
+        logmsg("WARN", "max_focus: attribute 33 not found for 2 minutes (step %d, value %u): nothing raised so far", fm_step, fm_val);
     }
     if (!bits) return;
     fm.asked = bits >> 4;

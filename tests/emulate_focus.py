@@ -72,6 +72,9 @@ g, o, k, st = attrs(32, 0, 75, start=(53, 100)); check(g == [(0x1100, 75, 8)] an
 for n, a in (('another attribute there', dict(ident=35)), ('no characters', dict(there=(0, 0))), ('no table', dict(table=0))):
     g, o, k, st = attrs(48, 100, 100, **a); check(not g and k and st == (0, 1), 'attribute 33: ' + n + ': nothing called')
 if real:
+    import re
+    look = re.findall(r'FM_SETATTR \+ (\w+?)u, \{ ([^}]*)\}', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'payload', 'focus_meter.h')).read())
+    check(len(look) == 2 and all(real[int(o, 0):][:12] == bytes(int(v, 16) for v in x.split(',')) for o, x in look), "the bytes the ELF looks for are in the game's own setter, at that place")
     g, o, k, st = attrs(48, 100, 250); check(o == [(100, 100), (100, 100)] and k, "the game's own setter: points and rank 100, more is clamped to the limit")
     g, o, k, st = attrs(48, 100, 100, limit=75, start=(53, 60)); check(o == [(75, 75), (75, 75)] and k, "the game's own setter: a limit of 75 stays 75")
 def meter(off, back, cls, own=H + 0x100):
