@@ -177,18 +177,16 @@ static void sp_undo(void) {
 }
 /* The code that answers for the sticks; it stays in until the game ends and changes nothing while they are not sold. NULL = in */
 static const char *sp_code(void) {
-    return lx_put(g_sp.pid, g_sp.base, "manifesticks", SK_ASK, SK_ASK_CODE, sizeof SK_ASK_CODE, 0, 0, 0, SK_HOOKS, 3) == 1 ? NULL : "the code that says that they may be sold is not in";
+    return lx_put(g_sp.pid, g_sp.base, "manifesticks", SK_ASK, SK_ASK_CODE, sizeof SK_ASK_CODE, 0, NULL, 0, SK_HOOKS, 3) == 1 ? NULL : "the code that says that they may be sold is not in";
 }
 /* Memory, once per game: a jump over one instruction that runs every frame, till the game has answered. 1 = there */
 static int sp_memory(void) {
     struct { uint64_t fn, mem; } m = { 0, 1 };
     uint64_t base = g_sp.base, mal = 0;
     uint8_t cur[sizeof SK_MEM_CODE];
-    int yt, had, ok = 0;
+    int had, ok = 0;
     if (g_sp.asks > 1) return 0;
     if (!g_sp.asks++) return 0;                      /* one more look first: the game is not at its very start then */
-    yt = lx_hooks(g_sp.pid, base, YT_HOOKS, 1) == 1; /* No Yellow Tint has the same place: it steps aside for a moment */
-    if (yt) lx_switch(g_sp.pid, base, YT_HOOKS, 1, 0);
     had = !sp_rd(base + SK_MEM, cur, sizeof cur) && (!memcmp(cur, SK_MEM_CODE, sizeof cur) || all_byte(cur, sizeof cur, 0) || all_byte(cur, sizeof cur, 0xcc));
     if (!had || lx_hooks(g_sp.pid, base, SK_ONCE, 1) != 0) sp_say("no way to ask the game for memory (another mod?)");
     else if (xp_malloc_of(g_sp.pid, &mal) || !mal) sp_say("the game's malloc was not found");
@@ -201,7 +199,6 @@ static int sp_memory(void) {
         else if (!m.mem || m.mem >> 47) sp_say("the game gave no memory");
         else { g_sps.mem = m.mem; ok = !sp_keep(); if (ok) logmsg("INFO", "manifesticks: %u KB for the price list", SK_SIZE >> 10); }
     }
-    if (yt) lx_switch(g_sp.pid, base, YT_HOOKS, 1, 1);
     return ok;
 }
 /* the shops' data as they are loaded now. NULL = in */
@@ -234,6 +231,11 @@ static const char *sp_in(uint64_t shops, uint64_t prices) {
     if (price[1]) snprintf(pure, sizeof pure, "$%u", price[1]);
     logmsg("INFO", "manifesticks: in, %d menu places and %d shop lists; Vitality $%u, Pure %s", places, lists, price[0], pure);
     return NULL;
+}
+/* are the shops' tables there? */
+static int sp_loaded(uint32_t pid, uint64_t base) {
+    uint64_t a = 0, b = 0;
+    return !rd(pid, base + SP_SHOPS, &a, 8) && a && !rd(pid, base + SP_PRICES, &b, 8) && b;
 }
 static void sp_tick(uint32_t pid, uint64_t base, int on) {
     static const char in[] = "on sale beside the Driip Vape: Basic Beach, The Lock Box", off[] = "off", none[] = "the game's shops are not loaded";

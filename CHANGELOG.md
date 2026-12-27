@@ -2,6 +2,8 @@
 
 What each release said when it came out.
 
+**New in v2.0.26:** **No Yellow Tint is removed.** It took the game down in v2.0.25: it kept its numbers behind its code, and the game's code memory can be executed but not read. The other new parts go in one at a time, 15 s apart, and one that takes the game down rests at the next start until it is switched off and on. The same guard for Remove Regional Censorship covers 40 s of the start instead of 60, so it is not blamed for another part. Not confirmed on a console yet.
+
 **New in v2.0.25:** fixes v2.0.24 beside FGNG, seen in a console log: the game closed 4 s after the closed storm sky was written, because its place was FGNG's shared block. No Yellow Tint, Coke Baggie and the Manifesticks saw that their places were taken there and stayed out. All of it moved to memory FGNG does not use, and the storm sky looks first too. Mandy replaces Lucia kept 24 bytes in the same block on the newer game update: moved. Not confirmed on a console yet.
 
 **New in v2.0.24:** from Leonida Enhanced Edition 3.1.0 (lowbit), newer game update only: **heavier thunder rain**, **No Yellow Tint**, **Coke Baggie** and the **Manifesticks** in the shops. **Remove Regional Censorship** went in 45 s after the start there, after the game had made up its mind; now it goes in at the start, and rests by itself if the game closes within a minute of a start with it. The items have no picture. Not confirmed on a console with this ELF yet.

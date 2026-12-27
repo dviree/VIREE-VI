@@ -1,22 +1,5 @@
 {
  "note": "Leonida Enhanced Edition (lowbit, GPL-3.0) 3.1.0 at 33b309f, code for the newer game update, made for its own memory block. tools/leonida.py moves it into the free end of the game's code.",
- "yellow_tint": {
-  "source": "src/asm/yellow_tint.asm; idea: nofilter by keiranross",
-  "code_end": 278,
-  "cave": "0x08ecb000",
-  "state_from": "0x0e81b3c0",
-  "state_to": "0x0e6e2fe0",
-  "state_len": 16,
-  "base": "0x0e81b200",
-  "code": "c5d057edc5fa1025d8afe9fec5da58e4c5da5825d8b0e9fec5da5d25f6000000c5da5fe5448b0505abe9ff6b0dfed73eff3c030dfcd73eff89ca2b1588010000890d820100004489c12b0d750100004489056e01000081f9e8030000770583fa027607448905620100004489c22b155901000081fad00700007224c5d22af1c5ca593593000000c5fa102d31010000c5d258fec5d25ceec5c25de4c5d25fe4c5fa112519010000c5fa10056f000000c5fa5c05a1cbe9fec5fa590563000000c5d057edc5d25fc0c5da58e0c5da590557000000c5fa58054b000000c5fa5d0575cbe9fe8b0da78ee9fec5fa110488c5da590538000000c5fa580530000000c5fa5d0556cbe9fe8b0d888ee9fec5fa110488e9705bcaf20000803f17b75139cdcc4c3f000048420000403f0000803e0000003f",
-  "hooks": [
-   {
-    "rva": "0x014c0e60",
-    "orig": "c5fa1005f06f1f0c",
-    "patch": "e99ba3350d909090"
-   }
-  ]
- },
  "baggie": {
   "source": "src/baggie/baggie.c",
   "code_end": 313,

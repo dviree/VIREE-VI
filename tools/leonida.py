@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""blobs/leonida.json -> payload/leonida_code.h: Leonida's No Yellow Tint and Coke Baggie code, moved to free places.
+"""blobs/leonida.json -> payload/leonida_code.h: Leonida's Coke Baggie code moved to a free place, and asm/stick_*.s.
 
   python3 tools/leonida.py           write payload/leonida_code.h
   python3 tools/leonida.py --check   fail when it is out of date
 """
 import json
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -22,13 +23,16 @@ def n(x):
 
 
 def move(p):
-    """The code at its new place, and the hooks that lead to it."""
+    """The code at its new place, and the hooks that lead to it. The game's code area can be executed but not read (a read
+    there took the game down, v2.0.25): numbers behind the code go into the state, after what it had there."""
     old, new, end = n(p['base']), n(p['cave']), p['code_end']
     size = len(p['code']) // 2
     s0, s1, sn = n(p['state_from']), n(p['state_to']), p['state_len']
 
     def to(t):
-        if old <= t < old + size:
+        if old + end <= t < old + size:
+            return t - old - end + s1 + sn
+        if old <= t < old + end:
             return t - old + new
         return t - s0 + s1 if s0 <= t < s0 + sn else t
     code = bytearray.fromhex(p['code'])
@@ -48,7 +52,16 @@ def move(p):
             sys.exit('leonida.py: the hook leads elsewhere')
         struct.pack_into('<i', b, 1, to(t) - at - 5)
         hooks.append((at, bytes.fromhex(h['orig']), bytes(b)))
-    return new, bytes(code), hooks, s1, sn
+    return new, bytes(code[:end]), hooks, s1, bytes(sn) + bytes(code[end:])
+
+
+def exec_only(code, at, who):
+    import capstone
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    for i in md.disasm(code, at):
+        m = re.search(r'rip ([+-]) (0x[0-9a-f]+)', i.op_str)
+        if m and '[' in i.op_str and i.address + i.size + int(m.group(1) + m.group(2), 16) < 0x08ecc000:
+            sys.exit(f'leonida.py: {who} reads the code area at {i.address:#x}')
 
 
 # asm/stick_ask.s and asm/stick_mem.s (payload/sticks.h)
@@ -78,16 +91,21 @@ def text():
          ' * Code from Leonida Enhanced Edition by lowbit (GPL-3.0), moved to free places of the newer game update. */',
          'struct lx_hook { uint32_t rva, len; uint8_t orig[8], ours[8]; };']
     used = []
-    for k, N in (('yellow_tint', 'YT'), ('baggie', 'BG')):
-        cave, code, hooks, st, sn = move(d[k])
+    for k, N in (('baggie', 'BG'),):
+        cave, code, hooks, st, init = move(d[k])
+        sn = len(init)
+        exec_only(code, cave, k)
         used += [(cave, cave + len(code)), (st, st + sn)]
         c = lambda b: ', '.join(f'0x{x:02x}' for x in b)
         o += [f'#define {N}_CAVE 0x{cave:08x}u', f'#define {N}_STATE 0x{st:08x}u', f'#define {N}_STATE_LEN {sn}u',
+              f'static const uint8_t {N}_INIT[{sn}] = {{ {c(init)} }}; /* what the state starts with */',
               f'static const uint8_t {N}_CODE[{len(code)}] = {{',
               ',\n'.join('    ' + c(code[i:i + 16]) for i in range(0, len(code), 16)) + ' };',
               f'static const struct lx_hook {N}_HOOKS[{len(hooks)}] = {{']
         o += [f'    {{ 0x{a:08x}u, {len(x)}u, {{ {c(x)} }}, {{ {c(y)} }} }},' for a, x, y in hooks] + ['};']
     ask, mem, hooks, once = sticks()
+    exec_only(ask, SK_ASK, 'stick_ask')
+    exec_only(mem, SK_MEM, 'stick_mem')
     used += [(SK_ASK, SK_ASK + len(ask)), (SK_MEM, SK_MEM + len(mem)), (SK_STATE, SK_STATE + SK_LEN), (SKY, SKY + 0x170), (SKY_NOTE, SKY_NOTE + 0x10)]
     ours = len(used)
     o += [f'#define SK_ASK 0x{SK_ASK:08x}u', f'#define SK_MEM 0x{SK_MEM:08x}u', f'#define SK_STATE 0x{SK_STATE:08x}u',
@@ -99,8 +117,9 @@ def text():
         o += [f'    {{ 0x{a:08x}u, {len(x)}u, {{ {c(x)} }}, {{ {c(y)} }} }},' for a, x, y in hs] + ['};']
     # the other tenants: FGNG's free place for 120 Hz, Max Focus, the radio station (its code and the 32 bytes it wants free)
     used += [(0x08ecb200, 0x08ecb270), (0x08ecb600, 0x08ecb900), (0x08ecb900, 0x08ecbdd3), (0x0e6e2cc0, 0x0e6e2f60)]
-    # FGNG Community: its Settings tab's words, and the whole last page is its shared block (games/gta6/.../game.c shared_at)
-    used += [(0x0e6e1db0, 0x0e6e2928), (0x0e6e3000, 0x0e6e4000)]
+    # FGNG Community: its Settings tab's words, and the whole last page is its shared block (games/gta6/.../game.c
+    # shared_at) but for +0xf00 .. +0xf90, which it leaves to patches; Mandy has 0x0e6e3f40 .. 0x0e6e3f60
+    used += [(0x0e6e1db0, 0x0e6e2928), (0x0e6e3000, 0x0e6e3f60), (0x0e6e3f90, 0x0e6e4000)]
     t = json.load(open(b3.SRC))
     used += [(n(l['rva']), n(l['rva']) + len(l['orig']) // 2) for g in t['groups'].values() for l in g['lines'] if n(l['rva']) >= 0x08ec9000]
     for i, a in enumerate(used):

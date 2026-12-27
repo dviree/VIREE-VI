@@ -18,7 +18,7 @@ VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`
 ## Build and test
 - `src/PPSA38500.xml` is partly generated. Do not hand-edit generated caves: change `asm/*.s`, `blobs/*.json` or the table in `tools/build.py`, then run `python3 tools/build.py`.
 - `python3 tools/build.py --check` fails when the XML is stale. CI runs it.
-- Payload ELF (`payload/`): after any XML change run `python3 tools/gen_payload.py` (CI runs `--check`). The newer game update's table: edit `blobs/b3.json`, run `python3 tools/b3.py` (CI runs `--check`); the ELF picks the table by build at attach. The radio station's code in the game: edit `asm/station.c`, run `python3 tools/station.py` (CI runs `--check`). Max Focus' code in the game: edit `asm/focus.s`, run `python3 tools/focus.py` (CI runs `--check`; test `tests/emulate_focus.py`). Leonida's No Yellow Tint, Coke Baggie and Manifesticks code: `blobs/leonida.json`, `asm/stick_*.s`, run `python3 tools/leonida.py` (CI runs `--check`; test `tests/emulate_leonida.py`). Tests: `python3 tests/emulate_payload.py`, `python3 tests/emulate_station.py`, `gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host`. Build: `make -C payload PS5_PAYLOAD_SDK=<sdk>`.
+- Payload ELF (`payload/`): after any XML change run `python3 tools/gen_payload.py` (CI runs `--check`). The newer game update's table: edit `blobs/b3.json`, run `python3 tools/b3.py` (CI runs `--check`); the ELF picks the table by build at attach. The radio station's code in the game: edit `asm/station.c`, run `python3 tools/station.py` (CI runs `--check`). Max Focus' code in the game: edit `asm/focus.s`, run `python3 tools/focus.py` (CI runs `--check`; test `tests/emulate_focus.py`). Leonida's Coke Baggie and Manifesticks code: `blobs/leonida.json`, `asm/stick_*.s`, run `python3 tools/leonida.py` (CI runs `--check`; test `tests/emulate_leonida.py`). Tests: `python3 tests/emulate_payload.py`, `python3 tests/emulate_station.py`, `gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host`. Build: `make -C payload PS5_PAYLOAD_SDK=<sdk>`.
 - `python3 tests/emulate.py src/PPSA38500.xml` (Unicorn + Capstone, `pip install unicorn capstone`). Must print `FAILS: 0`.
 - A new patch needs: XML entry (copy the `<Metadata>` header from the source pack, set `AppVer="mask"` and `Title="VIREE VI"`), a row in `tools/build.py` if it is generated, README line, `.github/release-notes.md` row (keep that text short: only the latest news; the history goes in `CHANGELOG.md`), and ideally an emulator test.
 
@@ -26,6 +26,8 @@ VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`
 - XML address = RVA + 0x400000. Free code-cave area: `0x093692DC`-`0x0936C000` (page padding after .text).
 - Caves must not overlap each other. `tools/build.py` checks this. Compare against VI-Patch `src/caves.map` before choosing a spot.
 - No absolute addresses inside caves: use rip-relative (`abs2rip` in build.py converts `mov r64, imm32` to `lea`).
+- The game's code memory on the console is execute-only: a cave must not read constants out of itself (crashed v2.0.25). Put them in immediates or data.
+- Never keep state in 0x0e6e3000-0x0e6e4000 (RVA, newer game update): it is FGNG's block, only +0xf00..+0xf90 is left to patches (crashed v2.0.24).
 - Source repos are cloned under `/home/user/ext3/` (ZiZc3 VI-Patch, Eizovoid, ViralDoom, deFIATer Miami pack in `miami/`). They may be gone in a new container.
 
 ## Memory files
