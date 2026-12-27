@@ -52,11 +52,13 @@ def move(p):
 
 
 # asm/stick_ask.s and asm/stick_mem.s (payload/sticks.h)
-SK_STATE, SK_LEN, SK_SIZE = 0x0e6e3000, 0x240, (1088 << 10) + 0x2000
+SK_STATE, SK_LEN, SK_SIZE = 0x0e6e2aa0, 0x220, (1088 << 10) + 0x2000
 SK_ASK, SK_MEM = 0x08ecbf40, 0x08ecb140
 SK_SYMS = {'PRICE': SK_STATE + 0x20, 'PRICE4': SK_STATE + 0x24, 'ASK_SCRIPT': 0x03790290, 'ASK_BUY': 0x0207df40}
-SK_MSYMS = {'FN': SK_STATE + 0x210, 'MEM': SK_STATE + 0x218, 'DONE': SK_STATE + 0x220, 'SIZE': SK_SIZE,
+SK_MSYMS = {'FN': SK_STATE + 0x210, 'MEM': SK_STATE + 0x218, 'SIZE': SK_SIZE,
             'SITE_READS': 0x0d6b7e58, 'SITE8': 0x014c0e68}
+# payload/extras.h: the storm's cloud record and what goes with it
+SKY, SKY_NOTE = 0x0e6e2930, 0x0e6e2ff0
 SK_HOOKS = [(0x06c71905, 0x03790290, 0), (0x06c71c05, 0x03790290, 0), (0x055bf873, 0x0207df40, 0x30)]
 
 
@@ -86,22 +88,23 @@ def text():
               f'static const struct lx_hook {N}_HOOKS[{len(hooks)}] = {{']
         o += [f'    {{ 0x{a:08x}u, {len(x)}u, {{ {c(x)} }}, {{ {c(y)} }} }},' for a, x, y in hooks] + ['};']
     ask, mem, hooks, once = sticks()
-    used += [(SK_ASK, SK_ASK + len(ask)), (SK_MEM, SK_MEM + len(mem)), (SK_STATE, SK_STATE + SK_LEN)]
+    used += [(SK_ASK, SK_ASK + len(ask)), (SK_MEM, SK_MEM + len(mem)), (SK_STATE, SK_STATE + SK_LEN), (SKY, SKY + 0x170), (SKY_NOTE, SKY_NOTE + 0x10)]
     ours = len(used)
     o += [f'#define SK_ASK 0x{SK_ASK:08x}u', f'#define SK_MEM 0x{SK_MEM:08x}u', f'#define SK_STATE 0x{SK_STATE:08x}u',
-          f'#define SK_LEN {SK_LEN}u', f'#define SK_SIZE {SK_SIZE}u']
+          f'#define SK_LEN {SK_LEN}u', f'#define LX_SKY 0x{SKY:08x}u', f'#define LX_NOTE 0x{SKY_NOTE:08x}u', f'#define SK_SIZE {SK_SIZE}u']
     for k, b in (('SK_ASK_CODE', ask), ('SK_MEM_CODE', mem)):
         o += [f'static const uint8_t {k}[{len(b)}] = {{', ',\n'.join('    ' + c(b[i:i + 16]) for i in range(0, len(b), 16)) + ' };']
     for k, hs in (('SK_HOOKS', hooks), ('SK_ONCE', once)):
         o += [f'static const struct lx_hook {k}[{len(hs)}] = {{']
         o += [f'    {{ 0x{a:08x}u, {len(x)}u, {{ {c(x)} }}, {{ {c(y)} }} }},' for a, x, y in hs] + ['};']
     # the other tenants: FGNG's free place for 120 Hz, Max Focus, the radio station (its code and the 32 bytes it wants free)
-    used += [(0x08ecb200, 0x08ecb270), (0x08ecb600, 0x08ecb900), (0x08ecb900, 0x08ecbdd3), (0x0e6e2cc0, 0x0e6e2f60), (0x0e6e3a00, 0x0e6e3b80),
-             (0x0e6e3ec0, 0x0e6e3ee0)]
+    used += [(0x08ecb200, 0x08ecb270), (0x08ecb600, 0x08ecb900), (0x08ecb900, 0x08ecbdd3), (0x0e6e2cc0, 0x0e6e2f60)]
+    # FGNG Community: its Settings tab's words, and the whole last page is its shared block (games/gta6/.../game.c shared_at)
+    used += [(0x0e6e1db0, 0x0e6e2928), (0x0e6e3000, 0x0e6e4000)]
     t = json.load(open(b3.SRC))
     used += [(n(l['rva']), n(l['rva']) + len(l['orig']) // 2) for g in t['groups'].values() for l in g['lines'] if n(l['rva']) >= 0x08ec9000]
     for i, a in enumerate(used):
-        if not (a[1] <= 0x08ecc000 or 0x0e6e1e00 <= a[0] < a[1] <= 0x0e6e4000):
+        if not (a[1] <= 0x08ecc000 or 0x0e6e1da8 <= a[0] < a[1] <= 0x0e6e4000):
             sys.exit(f'leonida.py: {a[0]:#x} is outside the free places')
         for b in used[i + 1:]:
             if i < ours and a[0] < b[1] and b[0] < a[1]:

@@ -84,7 +84,7 @@ static void set_cycle(uint32_t cyc){
   *(uint32_t*)(MEM+arr1+2*40)=cyc;
 }
 void answer_mem(void){ uint64_t *q=(uint64_t*)(MEM+SP_FN);
-  if(g_answer && !memcmp(MEM+SK_ONCE[0].rva,SK_ONCE[0].ours,8) && q[0]){ q[0]=0; q[1]=0x0c000000; *(uint32_t*)(q+2)=1; g_asked++; } }
+  if(g_answer && !memcmp(MEM+SK_ONCE[0].rva,SK_ONCE[0].ours,8) && q[0]){ q[0]=0; q[1]=0x0c000000; g_asked++; } }
 #define CHECK(c,m) do{ if(c) printf("ok   %s\n",m); else {printf("FAIL %s\n",m); fails++;} }while(0)
 static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+WX_CLOCK_RVA,c,sizeof c); }
 #define U32(a) (*(uint32_t*)(MEM+(a)))
@@ -855,7 +855,7 @@ int main(void){
     #define ISO(h) ({int o=1; for(unsigned i=0;i<sizeof h/sizeof h[0];i++) o&=!memcmp(MEM+h[i].rva,h[i].orig,h[i].len); o;})
     #define ISI(h) ({int o=1; for(unsigned i=0;i<sizeof h/sizeof h[0];i++) o&=!memcmp(MEM+h[i].rva,h[i].ours,h[i].len); o;})
     PUTO(YT_HOOKS); PUTO(BG_HOOKS); PUTO(SK_HOOKS);
-    memset(MEM+YT_CAVE,0,0x200); memset(MEM+BG_CAVE,0,0x200); memset(MEM+0xe6e3000,0,0xc00); memset(MEM+0xc000000,0x55,SK_SIZE);
+    memset(MEM+YT_CAVE,0,0x200); memset(MEM+BG_CAVE,0,0x200); memset(MEM+0xe6e2928,0,0x398); memset(MEM+0xe6e2f60,0,0xa0); memset(MEM+0xe6e1db0,0xf6,0xb78); memset(MEM+0xe6e3000,0xf6,0x1000); memset(MEM+0xc000000,0x55,SK_SIZE);
     /* a small shop world: nodes, lists, prices */
     uint64_t W=0x0b800000; memset(MEM+W,0,0x100000);
     #define P64(a) (*(uint64_t*)(MEM+(a)))
@@ -906,11 +906,11 @@ int main(void){
       memcpy(MEM+0x14c0e86,back,0x40); memset(MEM+0xe6b5d30,0,4); }
     /* something else in the way */
     memset(&lx,0,sizeof lx); memset(&g_sp,0,sizeof g_sp); PUTO(YT_HOOKS); PUTO(BG_HOOKS); PUTO(SK_HOOKS); memcpy(MEM+W,shot,0x100000);
-    memset(MEM+YT_CAVE,0x90,0x200); memset(MEM+BG_CAVE,0x90,0x200); memset(MEM+0xe6e3000,7,0x240); g_asked=0;
+    memset(MEM+YT_CAVE,0x90,0x200); memset(MEM+BG_CAVE,0x90,0x200); memset(MEM+SK_STATE,7,SK_LEN); g_asked=0;
     lx_tick(77,0,1,T); for(int i=0;i<5;i++) lx_tick(77,0,1,T+=11000);
-    CHECK(ISO(YT_HOOKS)&&ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&!g_asked&&!memcmp(shot,MEM+W,0x100000)&&MEM[0xe6e3000]==7&&MEM[YT_CAVE]==0x90, "extras: places used by another mod: nothing written");
+    CHECK(ISO(YT_HOOKS)&&ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&!g_asked&&!memcmp(shot,MEM+W,0x100000)&&MEM[SK_STATE]==7&&MEM[YT_CAVE]==0x90, "extras: places used by another mod: nothing written");
     /* heavier thunder: types 0 hurricane, 1 tropical, 2 thunderstorm */
-    memset(&lx,0,sizeof lx); memset(MEM+0xe6e3000,0,0xc00); g_sticks=g_yellow=g_baggie=0; memset(MEM+W,0,0x4000);
+    memset(&lx,0,sizeof lx); memset(MEM+SK_STATE,0,SK_LEN); g_sticks=g_yellow=g_baggie=0; memset(MEM+W,0,0x4000);
     uint64_t tt=W, rr=W+0x800; P32(WX_B)=3; P32(WX_B+4)=2; P64(WX_B+0x38)=tt; P64(WX_B+0x18)=rr;
     P32(tt)=LX_HURRICANE; P64(tt+0x28)=rr; P32(tt+56)=LX_TROPICAL; P64(tt+56+0x28)=rr+0x170; P32(tt+112)=LX_THUNDER; P64(tt+112+0x28)=rr+0x170;
     memset(MEM+rr,0x21,0x170); memset(MEM+rr+0x170,0x42,0x170); P32(rr+LX_MAPS)=LX_MAP[0]; P32(rr+LX_MAPS+4)=LX_MAP[1];
@@ -921,7 +921,14 @@ int main(void){
     CHECK(P64(tt+56+0x28)==rr+0x170, "heavy_thunder: another weather: its own sky back");
     wx.applied=WXP_THUNDERSTORM; lx_tick(77,0,1,T+=1000); lx_off(77,0);
     CHECK(P64(tt+56+0x28)==rr+0x170, "heavy_thunder: at the end of this ELF: its own sky back");
+    { uint8_t k[0x170]; P32(LX_NOTE+12)=0; memset(MEM+LX_SKY,0xf6,0x170); memcpy(k,MEM+LX_SKY,0x170); lx_tick(77,0,1,T+=1000);
+      CHECK(P64(tt+56+0x28)==rr+0x170&&!memcmp(k,MEM+LX_SKY,0x170)&&lx.sky_bad, "heavy_thunder: its place is used by another mod: nothing written"); lx.sky_bad=0; memset(MEM+LX_SKY,0,0x170); memset(MEM+LX_NOTE,0,16); }
     P32(rr+LX_MAPS)=5; lx_tick(77,0,1,T+=1000); CHECK(P64(tt+56+0x28)==rr+0x170&&lx.sky_bad, "heavy_thunder: unknown cloud records: nothing written");
+    { /* no patch of ours for this game keeps anything in FGNG's block (all of the page but +0xf00 .. +0xf90) */
+      int in=0; for(uint32_t i=0;i<XP3_GROUP_COUNT;i++) for(uint32_t j=0;j<XP3_GROUPS[i].count;j++){ const struct xp3_line *l=&XP3_GROUPS[i].lines[j]; if(l->rva<0x8ec9000||l->rva>=0x8ecc000) continue;
+        for(uint32_t o=0;o+4<=l->len;o++){ int32_t q; memcpy(&q,l->patch+o,4); for(int e=4;e<=8;e+=(e==4?1:3)){ uint32_t at=l->rva+o+e+q; if((at>=0xe6e3000&&at<0xe6e3f00)||(at>=0xe6e3f90&&at<0xe6e4000)){ in++; printf("     %s +%x -> %x\n",XP3_GROUPS[i].key,o,at);} } } }
+      CHECK(!in, "newer build: no patch code refers to FGNG's shared block"); }
+    CHECK(all_byte(MEM+0xe6e3000,0x1000,0xf6)&&all_byte(MEM+0xe6e1db0,0xb78,0xf6), "extras: not a byte of FGNG's block or its Settings tab was touched");
     P32(WX_B)=0; P64(WX_B+0x38)=0; P32(LX_REGION)=0; free(shot);
     /* the region patch at the start, and its guard */
     int g=group_index("remove_regional_censorship"), was=g_on[g]; g_on[g]=1; unlink(XP_REGION_TRY); g_region_rests=0; memset(&rgw,0,sizeof rgw);

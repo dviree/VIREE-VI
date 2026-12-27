@@ -1,5 +1,5 @@
 # Memory for the shops' longer price list (payload/sticks.h): the ELF puts a jump here over SITE (vmovss xmm0, [SITE_READS],
-# 8 bytes, once a frame), the game's malloc is called once, its answer goes to MEM, and the ELF takes the jump out again.
+# 8 bytes, once a frame), the game's malloc is called once, its answer goes to MEM (1 before that), and the ELF takes the jump out again.
 # All registers and flags are as before when the instruction itself is done here.
         .intel_syntax noprefix
         .text
@@ -37,7 +37,6 @@ _start:
         mov  ecx, offset SIZE
         rep  stosb
 2:      mov  qword ptr [rip + MEM], rbx
-        mov  dword ptr [rip + DONE], 1
 1:      fxrstor64 [rsp]
         mov  rsp, rbp
         pop  rbp
