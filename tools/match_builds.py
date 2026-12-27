@@ -76,19 +76,53 @@ def moved(a, b, rva, before=96, after=160, span=0x600000, step=2):
     return [(rva + d, n) for d, n in v.most_common(3)]
 
 
+IMAGE = 0x400000  # PS Patch XML virtual address base, same as gen_payload.py
+
+
+def npc_targets():
+    code = {'NPC hook': 0x0707c244 - IMAGE, 'control SETSTAT (want 19d09a0)': 0x01a4aa80}
+    for addr in (0x401000, 0x401050, 0x4012d0, 0x896e40, 0x2da9870,
+                 0x2dabd90, 0x2dac4b0, 0x3b764f0, 0x49ec6e0, 0x6048470,
+                 0x80af3b0, 0x80b09d0):
+        code[f'NPC function {addr:x}'] = addr - IMAGE
+    data = {'pad': 0xe463630, 'player': 0xe0dbcb0, 'pool': 0xe0ece80,
+            'lock': 0xb4f8b50, 'count': 0xb50656c, 'entries': 0xb506570}
+    return code, {k: v - IMAGE for k, v in data.items()}
+
+
+def branch_target(buf, pos):
+    if 0 <= pos <= len(buf) - 5 and buf[pos] in (0xe8, 0xe9):
+        return pos + 5 + struct.unpack_from('<i', buf, pos + 1)[0]
+
+
+def npc_calls(a, b, code):
+    # Repeated import stubs look alike. Match the surrounding callers instead.
+    refs = {r: [] for n, r in code.items() if n.startswith('NPC function')}
+    for hit in re.finditer(rb'[\xe8\xe9]', a):
+        pos = hit.start()
+        target = branch_target(a, pos)
+        if target in refs:
+            refs[target].append(pos)
+    for r, sites in refs.items():
+        votes = collections.Counter()
+        for p in sites[::max(1, len(sites) // 6)][:6]:
+            matches = moved(a, b, p, 48, 64, step=4)
+            if not matches or matches[0][1] < 4 or (len(matches)>1 and matches[1][1]*2 >= matches[0][1]):
+                continue
+            q = matches[0][0]
+            target = branch_target(b, q)
+            if target is not None and 0 <= target < len(b) and a[p] == b[q]:
+                votes[target] += 1
+        print(f'callers {r:x} ({len(sites)}) ->', ' '.join(f'{v:x}:{n}' for v,n in votes.most_common(3)) or 'unknown', flush=True)
+
+
 def main():
     global CODE, DATA, SHOW
     npc = sys.argv[3:] == ['--npc']
     if npc:
         # External targets of the relocated Nearby NPCs 2.1 blob. The private
         # list at 0xebc7d00 is patch-owned and has no stock game references.
-        CODE = {'NPC hook': 0x0707c244, 'control SETSTAT (want 19d09a0)': 0x01a4aa80}
-        for addr in (0x401000, 0x401050, 0x4012d0, 0x896e40, 0x2da9870,
-                     0x2dabd90, 0x2dac4b0, 0x3b764f0, 0x49ec6e0, 0x6048470,
-                     0x80af3b0, 0x80b09d0):
-            CODE[f'NPC function {addr:x}'] = addr
-        DATA = {'pad': 0xe463630, 'player': 0xe0dbcb0, 'pool': 0xe0ece80,
-                'lock': 0xb4f8b50, 'count': 0xb50656c, 'entries': 0xb506570}
+        CODE, DATA = npc_targets()
         SHOW = ()
     elif sys.argv[3:]:    # only these, with two controls
         ask = {k: int(v, 16) for k, v in (x.split('=') for x in sys.argv[3:])}
@@ -103,7 +137,12 @@ def main():
     if npc and b[0x0432c7a0:0x0432c7a5] != bytes.fromhex('e94be8ffff'):
         sys.exit('Expected an unmodified 003 second file')
     if npc:
-        print('Nearby NPCs: candidate matches only. Private list and patch space need separate verification.')
+        hook = CODE['NPC hook']
+        print('Nearby NPCs RVA candidates. Expected 003 pad df7fcb0, player dbf8000.')
+        print('002 hook', a[hook:hook+5].hex(), 'target', hex(branch_target(a, hook) or 0))
+        print('003 zero runs >=1276 bytes (check reservations separately):',
+              [(hex(0x8ec92e0 + m.start()), len(m[0])) for m in
+               re.finditer(rb'\x00{1276,}', b[0x8ec92e0:0x8ecc000])])
     print(f'older code {len(a):#x}, newer code {len(b):#x}', flush=True)
     print('== code')
     for n, r in CODE.items():
@@ -114,6 +153,8 @@ def main():
                 if 0 <= q <= len(b)-5 and b[q] == 0xe9:
                     target = q + 5 + struct.unpack_from('<i', b, q+1)[0]
                     print(f'  tail jump {q:x} -> {target:x} ({votes} votes)')
+    if npc:
+        npc_calls(a, b, CODE)
     refs = collections.defaultdict(list)
     want = collections.defaultdict(list)
     for n, r in DATA.items():
