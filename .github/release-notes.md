@@ -1,6 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Fixed a crash of v2.0.24 beside FGNG**: the closed storm sky was written into memory that belongs to FGNG. For the same reason No Yellow Tint, Coke Baggie and the Manifesticks stayed out. All of them have a place of their own now.
+
 From [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) 3.1.0 by lowbit, newer game update only, all on by default. Not confirmed on a console with this ELF yet.
 - **Heavier thunder rain** (`heavy_thunder`): thunderstorms rain as hard as the game can, under a closed sky when locked with `weather_lock=thunderstorm`. Snow has to be off.
 - **No Yellow Tint** (`no_yellow_tint`): no yellow-green picture on hot summer days.

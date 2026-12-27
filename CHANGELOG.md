@@ -2,6 +2,8 @@
 
 What each release said when it came out.
 
+**New in v2.0.25:** fixes v2.0.24 beside FGNG, seen in a console log: the game closed 4 s after the closed storm sky was written, because its place was FGNG's shared block. No Yellow Tint, Coke Baggie and the Manifesticks saw that their places were taken there and stayed out. All of it moved to memory FGNG does not use, and the storm sky looks first too. Mandy replaces Lucia kept 24 bytes in the same block on the newer game update: moved. Not confirmed on a console yet.
+
 **New in v2.0.24:** from Leonida Enhanced Edition 3.1.0 (lowbit), newer game update only: **heavier thunder rain**, **No Yellow Tint**, **Coke Baggie** and the **Manifesticks** in the shops. **Remove Regional Censorship** went in 45 s after the start there, after the game had made up its mind; now it goes in at the start, and rests by itself if the game closes within a minute of a start with it. The items have no picture. Not confirmed on a console with this ELF yet.
 
 **New in v2.0.23:** **Rain fix** gives every kind of rain the dark clouds of the game's own rain, as Leonida Enhanced Edition 3.1.0 does. Before, light rain got the overcast sky, where the sun still came through. Not confirmed on a console with this ELF yet.

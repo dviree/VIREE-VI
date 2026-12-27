@@ -12,7 +12,7 @@
 #define SP_SHOPS  0x0dc0b800u     /* +0x10 shop types with their menus, +0x20 what a type has, +0x30 what one shop has; the u64 before: the file it came from */
 #define SP_PRICES 0x0dc0c460u     /* +0x30 the price of each item; the same before it */
 #define SP_S      SK_STATE        /* struct sp_state, then what asm/stick_mem.s uses */
-#define SP_FN     (SK_STATE + 0x210u) /* u64 malloc (taken once), u64 its answer, u32 done */
+#define SP_FN     (SK_STATE + 0x210u) /* u64 malloc (taken once), u64 its answer, 1 before that */
 #define SP_MAGIC  0x504f48534b495453ull
 #define SP_LISTS  0x2000u         /* our longer lists, behind the prices */
 #define SP_MEM    (SK_SIZE - SP_LISTS)
@@ -181,7 +181,7 @@ static const char *sp_code(void) {
 }
 /* Memory, once per game: a jump over one instruction that runs every frame, till the game has answered. 1 = there */
 static int sp_memory(void) {
-    struct { uint64_t fn, mem; uint32_t done; } m = { 0 };
+    struct { uint64_t fn, mem; } m = { 0, 1 };
     uint64_t base = g_sp.base, mal = 0;
     uint8_t cur[sizeof SK_MEM_CODE];
     int yt, had, ok = 0;
@@ -193,11 +193,11 @@ static int sp_memory(void) {
     if (!had || lx_hooks(g_sp.pid, base, SK_ONCE, 1) != 0) sp_say("no way to ask the game for memory (another mod?)");
     else if (xp_malloc_of(g_sp.pid, &mal) || !mal) sp_say("the game's malloc was not found");
     else if (m.fn = mal, sp_wr(base + SK_MEM, SK_MEM_CODE, sizeof SK_MEM_CODE) || sp_rd(base + SK_MEM, cur, sizeof cur) || memcmp(cur, SK_MEM_CODE, sizeof cur) ||
-             sp_wr(base + SP_FN, &m, 20) || lx_switch(g_sp.pid, base, SK_ONCE, 1, 1)) sp_say("the game's memory cannot be written");
+             sp_wr(base + SP_FN, &m, 16) || lx_switch(g_sp.pid, base, SK_ONCE, 1, 1)) sp_say("the game's memory cannot be written");
     else {
-        for (int i = 0; i < 40 && !m.done; i++) { usleep(25000); if (sp_rd(base + SP_FN, &m, 20)) break; }
+        for (int i = 0; i < 40 && m.mem == 1; i++) { usleep(25000); if (sp_rd(base + SP_FN, &m, 16)) break; }
         if (lx_switch(g_sp.pid, base, SK_ONCE, 1, 0)) logmsg("WARN", "manifesticks: the way to the game's malloc could not be taken out (it does nothing more)");
-        if (!m.done) { m.fn = 0; sp_wr(base + SP_FN, &m.fn, 8); sp_say("the game did not answer (paused or loading): again later"); g_sp.asks = 0; }
+        if (m.mem == 1) { m.fn = 0; sp_wr(base + SP_FN, &m.fn, 8); sp_say("the game did not answer (paused or loading): again later"); g_sp.asks = 0; }
         else if (!m.mem || m.mem >> 47) sp_say("the game gave no memory");
         else { g_sps.mem = m.mem; ok = !sp_keep(); if (ok) logmsg("INFO", "manifesticks: %u KB for the price list", SK_SIZE >> 10); }
     }

@@ -9,8 +9,9 @@
 - `tests/emulate.py` — emulator tests. `diagnostics/` — test XMLs sent to the user (not part of releases).
 - `.github/workflows/build.yml` — CI; publishes a release on a `v*` tag or a manual run with a version.
 
-## Leonida extras, newer game update (v2.0.24, payload/extras.h + sticks.h, tools/leonida.py)
-- RVA: yellow tint code 0x08ecb000 (state 0x0e6e3800), stick_mem 0x08ecb140, baggie 0x08ecbe00 (state 0x0e6e3880), stick_ask 0x08ecbf40, sticks state 0x0e6e3000 (0x240 B), storm sky 0x0e6e3a00 (0x180 B). tools/leonida.py checks overlaps.
+## Leonida extras, newer game update (v2.0.25, payload/extras.h + sticks.h, tools/leonida.py)
+- RVA: yellow tint code 0x08ecb000 (state 0x0e6e2fe0), stick_mem 0x08ecb140, baggie 0x08ecbe00 (state 0x0e6e2f60), stick_ask 0x08ecbf40, sticks state 0x0e6e2aa0 (0x220 B), storm sky 0x0e6e2930 (0x170 B) + note 0x0e6e2ff0. tools/leonida.py checks overlaps.
+- FGNG Community owns 0x0e6e1db0-0x0e6e2928 (its Settings tab) and 0x0e6e3000-0x0e6e4000 (shared block; only +0xf00..+0xf90 is left to patches; Mandy's state is at 0x0e6e3f40). Never put anything there. It also hooks 0x01e19c40, hence the radio station's WARN.
 - Region patch: 8 bytes in place at 0x083f26a4, at the launch (no longer in xp3_late); guard file region_at_start.trying (60 s).
 - The 1 MB price list comes from one call of the game's malloc through the yellow tint's hook place (0x014c0e60).
 

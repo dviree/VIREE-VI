@@ -13,14 +13,13 @@
 #define LX_REGION   0x0df82a78u     /* u32, 0 until the game has set it */
 #define LX_HIDDEN   0x00040200u     /* AU/NZ release, the items are hidden */
 #define LX_KEY      0x152d08a3u     /* the smelling salts' animation */
-#define LX_SKY      0x0e6e3a00u     /* struct lx_sky */
+#define LX_OURS     0x594b5358u     /* LX_SKY and LX_NOTE (leonida_code.h) have our storm sky in them */
 #define LX_MAPS     0x154u          /* two u32 cloud map names in a cloud record */
 #define LX_HURRICANE 0x03653f47u    /* am_hurricane */
 #define LX_TROPICAL  0x06695aa4u    /* am_tropical_storm */
 #define LX_THUNDER   0xfa4d667fu    /* am_thunder_storm */
 static const uint32_t LX_MAP[2] = { 0x3a07eb48u, 0xc7b2069eu }; /* the hurricane's, which cover nearly the whole sky */
-struct lx_sky { uint8_t rec[0x170]; uint64_t own; uint32_t type, pad; }; /* a copy of a type's cloud record; what it had, its number + 1 */
-_Static_assert(sizeof(struct lx_sky) == 0x180, "its place in tools/leonida.py");
+struct lx_note { uint64_t own; uint32_t type, ours; }; /* what the type had, its number + 1 (0 = none), LX_OURS */
 
 static struct {
     uint32_t pid;
@@ -80,36 +79,41 @@ static int lx_put(uint32_t pid, uint64_t base, const char *who, uint32_t cave, c
 
 /* The storm's type gets its own cloud record back; with "keep" >= 0 that type keeps the copy */
 static void lx_sky_off(uint32_t pid, uint64_t base, int keep) {
-    uint64_t own = 0, types = 0, cur = 0;
-    uint32_t type = 0, nt = 0, none = 0;
-    if (rd(pid, base + LX_SKY + 0x170, &own, 8) || rd(pid, base + LX_SKY + 0x178, &type, 4) || !type || (int)type - 1 == keep) return;
+    struct lx_note no;
+    uint64_t types = 0, cur = 0;
+    uint32_t nt = 0, none = 0;
+    if (rd(pid, base + LX_NOTE, &no, sizeof no) || no.ours != LX_OURS || !no.type || (int)no.type - 1 == keep) return;
     if (rd(pid, base + WX_TCNT_RVA, &nt, 4) || rd(pid, base + WX_TTBL_RVA, &types, 8)) return;
-    if (type <= nt && types) {
-        uint64_t at = types + (type - 1) * 56ull + 0x28;
+    if (no.type <= nt && types) {
+        uint64_t at = types + (no.type - 1) * 56ull + 0x28;
         if (rd(pid, at, &cur, 8)) return;
-        if (cur == base + LX_SKY && wr(pid, at, &own, 8)) return;
+        if (cur == base + LX_SKY && wr(pid, at, &no.own, 8)) return;
     }
-    wr(pid, base + LX_SKY + 0x178, &none, 4);
+    wr(pid, base + LX_NOTE + 8, &none, 4);
 }
-/* 1 = the type has a closed sky, 0 = not now, -1 = the records are not the ones we know */
+/* 1 = the type has a closed sky, 0 = not now, -1 = the records are not the ones we know, -2 = our place is not free */
 static int lx_sky_on(uint32_t pid, uint64_t base, int type) {
     static struct rf_type t[RF_MAXT];
-    struct lx_sky s, back;
+    uint8_t rec[0x170], back[0x170];
+    struct lx_note no, nb;
     uint32_t n[2], map[2] = { 0 };
     uint64_t types = 0, recs = 0, ours = base + LX_SKY;
     if (rd(pid, base + WX_TCNT_RVA, n, 8) || !n[0] || n[0] > RF_MAXT || !n[1] || n[1] > 64 || (uint32_t)type >= n[0] ||
         rd(pid, base + WX_TTBL_RVA, &types, 8) || !types || rd(pid, base + RF_RECS, &recs, 8) || !recs || rd(pid, types, t, n[0] * 56u)) return 0;
     if (t[type].cloud == ours) return 1;
+    if (rd(pid, base + LX_NOTE, &no, sizeof no) || rd(pid, ours, back, sizeof back)) return 0;
+    if (no.ours != LX_OURS && !(all_byte(back, sizeof back, 0) && all_byte((const uint8_t *)&no, sizeof no, 0))) return -2; /* v2.0.24 wrote over FGNG's block */
     lx_sky_off(pid, base, -1);
     #define LX_REC(p) ((p) >= recs && (p) - recs < n[1] * 0x170ull && !(((p) - recs) % 0x170u))
     for (uint32_t i = 0; i < n[0]; i++)
         if (t[i].name == LX_HURRICANE && (!LX_REC(t[i].cloud) || rd(pid, t[i].cloud + LX_MAPS, map, 8))) return -1;
     if (memcmp(map, LX_MAP, 8) || !LX_REC(t[type].cloud)) return -1;
     #undef LX_REC
-    if (rd(pid, t[type].cloud, s.rec, sizeof s.rec)) return 0;
-    memcpy(s.rec + LX_MAPS, LX_MAP, 8);
-    s.own = t[type].cloud; s.type = (uint32_t)type + 1; s.pad = 0;
-    if (wr(pid, ours, &s, sizeof s) || rd(pid, ours, &back, sizeof back) || memcmp(&s, &back, sizeof s)) return 0;
+    if (rd(pid, t[type].cloud, rec, sizeof rec)) return 0;
+    memcpy(rec + LX_MAPS, LX_MAP, 8);
+    no.own = t[type].cloud; no.type = (uint32_t)type + 1; no.ours = LX_OURS;
+    if (wr(pid, base + LX_NOTE, &no, sizeof no) || rd(pid, base + LX_NOTE, &nb, sizeof nb) || memcmp(&no, &nb, sizeof no) ||
+        wr(pid, ours, rec, sizeof rec) || rd(pid, ours, back, sizeof back) || memcmp(rec, back, sizeof rec)) return 0;
     return wr(pid, types + (uint32_t)type * 56ull + 0x28, &ours, 8) ? 0 : 1; /* the copy is whole: now the type points to it */
 }
 
@@ -187,7 +191,7 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
         int had = !rd(pid, base + WX_TTBL_RVA, &types, 8) && types && !rd(pid, types + (uint32_t)storm * 56ull + 0x28, &cur, 8) && cur == base + LX_SKY;
         int r = had ? 1 : lx_sky_on(pid, base, storm);
         if (r > 0 && !had) logmsg("OK", "heavy_thunder: thunderstorm: the tropical storm's rain under a closed sky (weather type %d)", storm);
-        if (r < 0) { lx.sky_bad = 1; logmsg("WARN", "heavy_thunder: the cloud records are not the expected ones: the storm keeps its own sky"); }
+        if (r < 0) { lx.sky_bad = 1; logmsg("WARN", "heavy_thunder: %s: the storm keeps its own sky", r == -2 ? "its place is used by another mod" : "the cloud records are not the expected ones"); }
     }
     if (!g_thunder) lx_rain_off(pid);
     else if (!g_snow_live) {
