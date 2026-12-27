@@ -1179,7 +1179,6 @@ static uint32_t find_gtavi(void) {
 
 #include "snow.h"
 #include "rain.h"
-#include "extras.h"
 #include "stuck.h"
 #include "focus.h"
 #include "focus_meter.h"
@@ -1236,6 +1235,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 
 #include "radio.h"
 #include "fg.h"
+#include "extras.h"
 #include "web.h"
 #include "tile.h"
 
