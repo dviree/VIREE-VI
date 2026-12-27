@@ -268,12 +268,12 @@ static void web_patches(int fd) {
                           stuck && !nob && own ? g_markov ? "weather_markov" : "weather_lock" : "");
     int lxr = run && lx.pid == (uint32_t)g_st_pid, old = nob || (run && g_build != 3);
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"no_yellow_tint\":[\"%s\",\"%s\",\"\"],\"coke_baggie\":[\"%s\",\"%s\",\"\"],\"heavy_thunder\":[\"%s\",\"%s\",\"\"],",
-                          !yel ? "off" : old || (lxr && lx.yt < 0) ? "skip" : lxr && lx.yt > 0 ? "on" : "wait", !yel ? "" : old ? "build" : lxr && lx.yt < 0 ? "code" : "",
-                          !bag ? "off" : old || (lxr && (lx.bg < 0 || lx.needs_said)) ? "skip" : lxr && lx.bg > 0 ? "on" : "wait",
-                          !bag ? "" : old ? "build" : lxr && lx.bg < 0 ? "code" : lxr && lx.needs_said ? "region" : "",
-                          !thu ? "off" : old ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : "");
-    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
-                          !stk ? "" : old ? "build" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
+                          !yel ? "off" : old || (lxr && (lx.yt < 0 || lx.rest & 1u)) ? "skip" : lxr && lx.yt > 0 ? "on" : "wait", !yel ? "" : old ? "build" : lxr && lx.rest & 1u ? "rested" : lxr && lx.yt < 0 ? "code" : "",
+                          !bag ? "off" : old || (lxr && (lx.bg < 0 || lx.needs_said || lx.rest & 2u)) ? "skip" : lxr && lx.bg > 0 ? "on" : "wait",
+                          !bag ? "" : old ? "build" : lxr && lx.rest & 2u ? "rested" : lxr && lx.bg < 0 ? "code" : lxr && lx.needs_said ? "region" : "",
+                          !thu ? "off" : old || (lxr && lx.rest & 24u) ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : lxr && lx.rest & 24u ? "rested" : "");
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said || lx.rest & 4u)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
+                          !stk ? "" : old ? "build" : lxr && lx.rest & 4u ? "rested" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && (fs.stop || fs_hold || (fs.said & 2 && !(fs.at[0] && fs.at[1])));
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
                           foc ? nob || bad ? "skip" : same && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",

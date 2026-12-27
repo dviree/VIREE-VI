@@ -177,7 +177,7 @@ static void sp_undo(void) {
 }
 /* The code that answers for the sticks; it stays in until the game ends and changes nothing while they are not sold. NULL = in */
 static const char *sp_code(void) {
-    return lx_put(g_sp.pid, g_sp.base, "manifesticks", SK_ASK, SK_ASK_CODE, sizeof SK_ASK_CODE, 0, 0, 0, SK_HOOKS, 3) == 1 ? NULL : "the code that says that they may be sold is not in";
+    return lx_put(g_sp.pid, g_sp.base, "manifesticks", SK_ASK, SK_ASK_CODE, sizeof SK_ASK_CODE, 0, NULL, 0, SK_HOOKS, 3) == 1 ? NULL : "the code that says that they may be sold is not in";
 }
 /* Memory, once per game: a jump over one instruction that runs every frame, till the game has answered. 1 = there */
 static int sp_memory(void) {
@@ -234,6 +234,11 @@ static const char *sp_in(uint64_t shops, uint64_t prices) {
     if (price[1]) snprintf(pure, sizeof pure, "$%u", price[1]);
     logmsg("INFO", "manifesticks: in, %d menu places and %d shop lists; Vitality $%u, Pure %s", places, lists, price[0], pure);
     return NULL;
+}
+/* are the shops' tables there? */
+static int sp_loaded(uint32_t pid, uint64_t base) {
+    uint64_t a = 0, b = 0;
+    return !rd(pid, base + SP_SHOPS, &a, 8) && a && !rd(pid, base + SP_PRICES, &b, 8) && b;
 }
 static void sp_tick(uint32_t pid, uint64_t base, int on) {
     static const char in[] = "on sale beside the Driip Vape: Basic Beach, The Lock Box", off[] = "off", none[] = "the game's shops are not loaded";

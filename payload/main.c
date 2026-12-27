@@ -1285,10 +1285,10 @@ static void guard_tick(unsigned long now) {
     logmsg("OK", "CrashGuard 60s: cleared cleanly after 60 s healthy uptime");
 }
 
-/* Remove Regional Censorship runs while the game starts. The file is there for the first minute of a start with it: still
+/* Remove Regional Censorship runs while the game starts. The file is there for the first 40 s of a start with it (extras.h starts later): still
  * there = the game (or the console) went down, and it goes in late, without effect, until it is switched off and on. */
 #ifndef XP_REGION_TRY
-#define XP_REGION_TRY XP_DATA_DIR "/region_at_start.trying"
+#define XP_REGION_TRY XP_DATA_DIR "/region_at_start-" XP_VERSION ".trying" /* by version: v2.0.25 blamed it for another part */
 #endif
 static struct { uint32_t pid; int armed; unsigned long at, gone; } rgw;
 static int region_on(void) { int g = group_index("remove_regional_censorship"); return g >= 0 && g_on[g]; }
@@ -1296,7 +1296,7 @@ static void region_look(void) {
     if (!region_on()) { unlink(XP_REGION_TRY); g_region_rests = 0; return; }
     if (g_region_rests || rgw.armed || access(XP_REGION_TRY, F_OK)) return;
     g_region_rests = 1;
-    logmsg("WARN", "remove_regional_censorship: the game went down within a minute of the last start with it: rests (switch it off, save, and on to try again)");
+    logmsg("WARN", "remove_regional_censorship: the game went down within 40 s of the last start with it: rests (switch it off, save, and on to try again)");
     notify_raw("VIREE VI | Remove Regional Censorship rests: the game closed right after its start");
 }
 /* p = the game as it is seen right now, 0 = none. 1 = it just failed: hand the patches to FGNG again */
@@ -1306,7 +1306,7 @@ static int region_watch(uint32_t p, unsigned long now) {
         rgw.pid = p; rgw.at = now; rgw.gone = 0; rgw.armed = 0;
         if (region_on() && !g_region_rests && (f = fopen(XP_REGION_TRY, "w"))) { fclose(f); rgw.armed = 1; }
     }
-    if (p) { rgw.gone = 0; if (rgw.armed && now - rgw.at >= 60000ul) { unlink(XP_REGION_TRY); rgw.armed = 0; } return 0; }
+    if (p) { rgw.gone = 0; if (rgw.armed && now - rgw.at >= 40000ul) { unlink(XP_REGION_TRY); rgw.armed = 0; } return 0; }
     if (!rgw.pid) return 0;
     if (!rgw.gone) { rgw.gone = now ? now : 1; return 0; }
     if (now - rgw.gone < 3000ul) return 0;
@@ -1494,7 +1494,7 @@ int main(void) {
     if (pid && sn.active) sn_off(pid, base);
     if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
     if (pid && fm.pid == pid) fm_off(pid, base);
-    if (pid) lx_off(pid, base);
+    if (pid) { lx_off(pid, base); lx_try_end(); }
     if (rgw.armed) unlink(XP_REGION_TRY);
     if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
