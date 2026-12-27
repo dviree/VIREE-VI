@@ -1,12 +1,11 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Fixed the crashes of v2.0.24 and v2.0.25** with No Yellow Tint and the storm sky.
+- **No Yellow Tint is out again**: it took the game down in v2.0.25. The storm sky's crash in v2.0.24 is fixed.
 - **New parts go in one at a time**, 15 seconds apart. If the game closes right after one, only that one rests at the next start; the web UI and the log say which.
 
 From [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) 3.1.0 by lowbit, newer game update only, all on by default. Not confirmed on a console with this ELF yet.
 - **Heavier thunder rain** (`heavy_thunder`): thunderstorms rain as hard as the game can, under a closed sky when locked with `weather_lock=thunderstorm`. Snow has to be off.
-- **No Yellow Tint** (`no_yellow_tint`): no yellow-green picture on hot summer days.
 - **Coke Baggie** (`coke_baggie`) works, and Basic Beach and The Lock Box sell the **Manifesticks** (`manifesticks`), $5 each. Both need Remove Regional Censorship, which now goes in at the game's start, where it has an effect.
 - **Keep a copy of your save**: loading a save while these items are hidden removes the ones you have.
 - **PSSR sky flash fix** is the same patch as Leonida's *PSSR auto exposure*; on a PS5 Pro it is on by itself.
@@ -39,7 +38,7 @@ Use **one** of them, not both:
 | Skip intro logos | 1.0 | ZiZc3 |
 | Close game fix | 1.0 | Eizovoid |
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
-| Heavier thunder rain, No Yellow Tint, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)); idea for the tint: keiranross |
+| Heavier thunder rain, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | Water Sun Fix (ELF only, off by default) | | Diner0l ([GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix), GPL-3.0-or-later) |
 | Radio station in the car (ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)), built on ZiZc3's [VI-Patch](https://github.com/ZiZc3/VI-Patch) |

@@ -849,14 +849,14 @@ int main(void){
     g_build=2; memset(&fm,0,sizeof fm); seen=0; PLAY(90000); CHECK(!seen && !fm.in, "max focus: older build: story data only, as before");
     fs_hold=0; fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0; remove(XP_FOCUS_ATTR);
     memcpy(MEM+FM_CAVE,kc,sizeof kc); memcpy(MEM+S1,k1,16); memcpy(MEM+S2,k2,16); memcpy(MEM+FM_SITE,k3,16); memcpy(MEM+FM_RELCAVE,k4,16); memcpy(MEM+FM_METER,ks,32); memcpy(MEM+OB,ko,sizeof ko); memcpy(MEM+FM_CHARTAB,kt,8); }
-  { /* ---- extras.h: No Yellow Tint, Coke Baggie, Manifesticks, heavier thunder (newer game update) ---- */
+  { /* ---- extras.h: Coke Baggie, Manifesticks, heavier thunder (newer game update) ---- */
     int keep_b=g_build, keep_snow=g_snow_live; g_build=3; g_snow_live=0; g_wx_lock=0; g_markov=0;
     memset(&lx,0,sizeof lx); memset(&g_sp,0,sizeof g_sp); memset(&rf,0,sizeof rf); memset(&wx,0,sizeof wx);
     #define PUTO(h) for(unsigned i=0;i<sizeof h/sizeof h[0];i++) memcpy(MEM+h[i].rva,h[i].orig,h[i].len)
     #define ISO(h) ({int o=1; for(unsigned i=0;i<sizeof h/sizeof h[0];i++) o&=!memcmp(MEM+h[i].rva,h[i].orig,h[i].len); o;})
     #define ISI(h) ({int o=1; for(unsigned i=0;i<sizeof h/sizeof h[0];i++) o&=!memcmp(MEM+h[i].rva,h[i].ours,h[i].len); o;})
-    PUTO(YT_HOOKS); PUTO(BG_HOOKS); PUTO(SK_HOOKS);
-    memset(MEM+YT_CAVE,0,0x200); memset(MEM+BG_CAVE,0,0x200); memset(MEM+0xe6e2928,0,0x398); memset(MEM+0xe6e2f60,0,0xa0); memset(MEM+0xe6e1db0,0xf6,0xb78); memset(MEM+0xe6e3000,0xf6,0x1000); memset(MEM+YT_STATE,0,YT_STATE_LEN); memset(MEM+0xc000000,0x55,SK_SIZE);
+    PUTO(SK_ONCE); PUTO(BG_HOOKS); PUTO(SK_HOOKS);
+    memset(MEM+SK_MEM,0,0xa0); memset(MEM+BG_CAVE,0,0x200); memset(MEM+0xe6e2928,0,0x398); memset(MEM+0xe6e2f60,0,0xa0); memset(MEM+0xe6e1db0,0xf6,0xb78); memset(MEM+0xe6e3000,0xf6,0x1000); memset(MEM+0xc000000,0x55,SK_SIZE);
     /* a small shop world: nodes, lists, prices */
     uint64_t W=0x0b800000; memset(MEM+W,0,0x100000);
     #define P64(a) (*(uint64_t*)(MEM+(a)))
@@ -874,17 +874,14 @@ int main(void){
     P64(SP_SHOPS)=sh; P64(SP_SHOPS-8)=1; P64(SP_PRICES)=pr; P64(SP_PRICES-8)=1;
     uint8_t *shot=malloc(0x100000); memcpy(shot,MEM+W,0x100000);
     P32(LX_REGION)=0x41210; g_answer=1;
-    unsigned long T=100000; int had_fg=g_fg_on; g_fg_on=1; system("rm -f /tmp/xp_host_*.trying"); lx_tick(77,0,1,T); CHECK(ISO(YT_HOOKS)&&ISO(BG_HOOKS)&&ISO(SK_HOOKS), "extras: nothing in the first 10 s");
+    unsigned long T=100000; int had_fg=g_fg_on; g_fg_on=1; system("rm -f /tmp/xp_host_*.trying"); lx_tick(77,0,1,T); CHECK(ISO(BG_HOOKS)&&ISO(SK_HOOKS), "extras: nothing in the first 10 s");
     lx_tick(77,0,1,T+=11000);
-    CHECK(ISI(YT_HOOKS)&&!memcmp(MEM+YT_CAVE,YT_CODE,sizeof YT_CODE), "no_yellow_tint: in");
     CHECK(ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&lx.needs_said&&!g_asked, "items hidden (region patch came too late): baggie and sticks stay out");
-    CHECK(!access("/tmp/xp_host_no_yellow_tint.trying",F_OK), "one at a time: the first part is being tried");
-    P32(LX_REGION)=0x1010; for(int i=0;i<6;i++) lx_tick(77,0,1,T+=1000);
-    CHECK(ISI(YT_HOOKS)&&ISO(BG_HOOKS)&&ISO(SK_HOOKS), "one at a time: the second one waits 15 s");
-    for(int i=0;i<12;i++) lx_tick(77,0,1,T+=1000); CHECK(ISI(BG_HOOKS)&&ISO(SK_HOOKS)&&access("/tmp/xp_host_no_yellow_tint.trying",F_OK), "one at a time: then the baggie, and the third one waits");
+    P32(LX_REGION)=0x1010; for(int i=0;i<22;i++) lx_tick(77,0,1,T+=1000);
+    CHECK(ISI(BG_HOOKS)&&ISO(SK_HOOKS)&&!access("/tmp/xp_host_coke_baggie.trying",F_OK), "one at a time: the baggie is being tried, the sticks wait");
     for(int i=0;i<40;i++) lx_tick(77,0,1,T+=1000); CHECK(access("/tmp/xp_host_coke_baggie.trying",F_OK)&&access("/tmp/xp_host_manifesticks.trying",F_OK), "one at a time: all went well: no file is left");
     CHECK(ISI(BG_HOOKS)&&P32(BG_STATE)==LX_KEY, "coke_baggie: in, with the smelling salts' key");
-    CHECK(g_asked==1&&ISI(YT_HOOKS), "manifesticks: memory asked for once, No Yellow Tint is back in its place");
+    CHECK(g_asked==1&&ISO(SK_ONCE), "manifesticks: memory asked for once, the way there is out again");
     CHECK(ISI(SK_HOOKS)&&P32(SK_STATE+0x20)==5&&P32(SK_STATE+0x24)==5, "manifesticks: on sale for $5 each");
     uint64_t np=P64(pr+0x30); int nn=P16(pr+0x38), sorted=1, seenp=0; uint32_t c1=0,c2=0;
     for(int i=1;i<nn;i++) sorted&=P32(np+i*0x28)>P32(np+(i-1)*0x28);
@@ -894,29 +891,18 @@ int main(void){
     CHECK(P16(so+0x10)==4&&P32(P64(so+8)+16)==SP_VIT&&P32(P64(so+8)+24)==SP_PURE&&P16(so+0x38)==2&&P64(so+0x30)==sl, "manifesticks: the kiosk's list too, another kind of shop is untouched");
     memset(&lx,0,sizeof lx); memset(&g_sp,0,sizeof g_sp); lx_tick(77,0,1,T); for(int i=0;i<60;i++) lx_tick(77,0,1,T+=1000);
     CHECK(g_asked==1&&P16(pr+0x38)==2001&&ISI(SK_HOOKS), "extras: this ELF started again: all found as it was, no second memory");
-    g_sticks=0; g_yellow=0; g_baggie=0; lx_tick(77,0,1,T+=1000);
+    g_sticks=0; g_baggie=0; lx_tick(77,0,1,T+=1000);
     CHECK(!memcmp(shot,MEM+W,0x100000)&&!P32(SK_STATE+0x20), "manifesticks: off: every list of the game back to the byte");
-    CHECK(ISO(YT_HOOKS)&&ISO(BG_HOOKS), "no_yellow_tint, coke_baggie: off: the game's own code back");
-    g_sticks=1; g_yellow=1; g_baggie=1; for(int i=0;i<60;i++) lx_tick(77,0,1,T+=1000);
-    CHECK(ISI(YT_HOOKS)&&ISI(BG_HOOKS)&&P16(pr+0x38)==2001&&P32(SK_STATE+0x24)==5, "extras: on again");
-    { /* the code itself, run here from the hook to the place behind the six instructions */
-      #define PF(a) (*(float*)(MEM+(a)))
-      uint8_t back[0x40]; memcpy(back,MEM+0x14c0e86,0x40); MEM[0x14c0e86]=0xc3; mprotect((void*)((uintptr_t)(MEM+0x14c0000)&~4095ull),0x2000,7); mprotect((void*)((uintptr_t)(MEM+YT_CAVE)&~4095ull),0x2000,7);
-      CHECK(!memcmp(MEM+YT_STATE,YT_INIT,sizeof YT_INIT), "no_yellow_tint: its numbers are in memory that can be read");
-      static const float in[7][4]={{.99f,1,0,0},{.86f,.85f,0,0},{.74f,.5f,0,0},{.99f,1,1,0},{.9f,.9f,0,.5f},{.3f,.2f,0,0},{.79f,.9f,0,0}}, want[7][2]={{.75f,.5f},{.75f,.5f},{.74f,.5f},{.99f,1},{.9f,.9f},{.3f,.2f},{.79f,.75f}};
-      int ok=1; P32(0xd6b4190)=3; P32(0xd6b4194)=5; P32(0xdc08a30)=12; P32(0xdc08a34)=30;
-      for(int i=0;i<7;i++){ float sh[8]={0}; PF(0xd6b7e58)=in[i][0]; PF(0xd6b7e5c)=in[i][1]; PF(0xd6b62f0)=in[i][2]; PF(0xd6b61e4)=in[i][3]; P32(0xe6b5d30)+=5000;
-        void *fn=MEM+YT_HOOKS[0].rva; float *a=sh; __asm__ volatile("call *%1":"+a"(a):"r"(fn):"rcx","rdx","r8","xmm0","xmm4","xmm5","xmm6","xmm7","memory","cc");
-        int g=sh[3]>want[i][0]-.002f&&sh[3]<want[i][0]+.002f&&sh[5]>want[i][1]-.002f&&sh[5]<want[i][1]+.002f&&!sh[0]&&!sh[4]; if(!g) printf("     tint %d: %f %f\n",i,sh[3],sh[5]); ok&=g; }
-      CHECK(ok, "no_yellow_tint: hot days held at 0.75 / 0.50; sunny, cool, rain and thunder keep their own");
-      memcpy(MEM+0x14c0e86,back,0x40); memset(MEM+0xe6b5d30,0,4); }
+    CHECK(ISO(BG_HOOKS), "coke_baggie: off: the game's own code back");
+    g_sticks=1; g_baggie=1; for(int i=0;i<60;i++) lx_tick(77,0,1,T+=1000);
+    CHECK(ISI(BG_HOOKS)&&P16(pr+0x38)==2001&&P32(SK_STATE+0x24)==5, "extras: on again");
     /* something else in the way */
-    memset(&lx,0,sizeof lx); memset(&g_sp,0,sizeof g_sp); PUTO(YT_HOOKS); PUTO(BG_HOOKS); PUTO(SK_HOOKS); memcpy(MEM+W,shot,0x100000);
-    memset(MEM+YT_CAVE,0x90,0x200); memset(MEM+BG_CAVE,0x90,0x200); memset(MEM+SK_STATE,7,SK_LEN); g_asked=0;
+    memset(&lx,0,sizeof lx); memset(&g_sp,0,sizeof g_sp); PUTO(SK_ONCE); PUTO(BG_HOOKS); PUTO(SK_HOOKS); memcpy(MEM+W,shot,0x100000);
+    memset(MEM+SK_MEM,0x90,0xa0); memset(MEM+BG_CAVE,0x90,0x200); memset(MEM+SK_STATE,7,SK_LEN); g_asked=0;
     lx_tick(77,0,1,T); for(int i=0;i<60;i++) lx_tick(77,0,1,T+=1000);
-    CHECK(ISO(YT_HOOKS)&&ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&!g_asked&&!memcmp(shot,MEM+W,0x100000)&&MEM[SK_STATE]==7&&MEM[YT_CAVE]==0x90, "extras: places used by another mod: nothing written");
+    CHECK(ISO(SK_ONCE)&&ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&!g_asked&&!memcmp(shot,MEM+W,0x100000)&&MEM[SK_STATE]==7&&MEM[SK_MEM]==0x90, "extras: places used by another mod: nothing written");
     /* heavier thunder: types 0 hurricane, 1 tropical, 2 thunderstorm */
-    memset(&lx,0,sizeof lx); memset(MEM+SK_STATE,0,SK_LEN); g_sticks=g_yellow=g_baggie=0; memset(MEM+W,0,0x4000);
+    memset(&lx,0,sizeof lx); memset(MEM+SK_STATE,0,SK_LEN); g_sticks=g_baggie=0; memset(MEM+W,0,0x4000);
     uint64_t tt=W, rr=W+0x800; P32(WX_B)=3; P32(WX_B+4)=2; P64(WX_B+0x38)=tt; P64(WX_B+0x18)=rr;
     P32(tt)=LX_HURRICANE; P64(tt+0x28)=rr; P32(tt+56)=LX_TROPICAL; P64(tt+56+0x28)=rr+0x170; P32(tt+112)=LX_THUNDER; P64(tt+112+0x28)=rr+0x170;
     memset(MEM+rr,0x21,0x170); memset(MEM+rr+0x170,0x42,0x170); P32(rr+LX_MAPS)=LX_MAP[0]; P32(rr+LX_MAPS+4)=LX_MAP[1];
@@ -929,12 +915,12 @@ int main(void){
     CHECK(P64(tt+56+0x28)==rr+0x170, "heavy_thunder: at the end of this ELF: its own sky back");
     { uint8_t k[0x170]; P32(LX_NOTE+12)=0; memset(MEM+LX_SKY,0xf6,0x170); memcpy(k,MEM+LX_SKY,0x170); lx_tick(77,0,1,T+=1000);
       CHECK(P64(tt+56+0x28)==rr+0x170&&!memcmp(k,MEM+LX_SKY,0x170)&&lx.sky_bad, "heavy_thunder: its place is used by another mod: nothing written"); lx.sky_bad=0; memset(MEM+LX_SKY,0,0x170); memset(MEM+LX_NOTE,0,16); }
-    { /* the game goes down right after No Yellow Tint went in */
-      memset(&lx,0,sizeof lx); memset(MEM+YT_CAVE,0,0x200); memset(MEM+YT_STATE,0,YT_STATE_LEN); g_yellow=1; g_thunder=0; lx_tick(88,0,1,T); lx_tick(88,0,1,T+=11000); int in1=ISI(YT_HOOKS);
-      PUTO(YT_HOOKS); lx_tick(89,0,1,T+=1000); for(int i=0;i<30;i++) lx_tick(89,0,1,T+=1000);
-      CHECK(in1&&ISO(YT_HOOKS)&&lx.rest==1u, "one at a time: gone right after a part went in: that part rests at the next start");
-      g_yellow=0; lx_tick(89,0,1,T+=1000); g_yellow=1; for(int i=0;i<20;i++) lx_tick(89,0,1,T+=1000);
-      CHECK(ISI(YT_HOOKS)&&access("/tmp/xp_host_no_yellow_tint.trying",F_OK), "one at a time: switched off and on: tried again"); g_yellow=0; g_thunder=1; lx.pid=77; for(int i=0;i<40;i++) lx_tick(77,0,1,T+=1000); lx_off(77,0); }
+    { /* the game goes down right after the baggie went in */
+      memset(&lx,0,sizeof lx); memset(MEM+BG_CAVE,0,0x200); memset(MEM+BG_STATE,0,BG_STATE_LEN); g_baggie=1; g_thunder=0; lx_tick(88,0,1,T); lx_tick(88,0,1,T+=11000); int in1=ISI(BG_HOOKS);
+      PUTO(BG_HOOKS); lx_tick(89,0,1,T+=1000); for(int i=0;i<30;i++) lx_tick(89,0,1,T+=1000);
+      CHECK(in1&&ISO(BG_HOOKS)&&lx.rest==1u, "one at a time: gone right after a part went in: that part rests at the next start");
+      g_baggie=0; lx_tick(89,0,1,T+=1000); g_baggie=1; for(int i=0;i<20;i++) lx_tick(89,0,1,T+=1000);
+      CHECK(ISI(BG_HOOKS)&&access("/tmp/xp_host_coke_baggie.trying",F_OK), "one at a time: switched off and on: tried again"); g_baggie=0; g_thunder=1; lx.pid=77; for(int i=0;i<40;i++) lx_tick(77,0,1,T+=1000); lx_off(77,0); }
     P32(rr+LX_MAPS)=5; lx_tick(77,0,1,T+=1000); CHECK(P64(tt+56+0x28)==rr+0x170&&lx.sky_bad, "heavy_thunder: unknown cloud records: nothing written");
     { /* no patch of ours for this game keeps anything in FGNG's block (all of the page but +0xf00 .. +0xf90) */
       int in=0; for(uint32_t i=0;i<XP3_GROUP_COUNT;i++) for(uint32_t j=0;j<XP3_GROUPS[i].count;j++){ const struct xp3_line *l=&XP3_GROUPS[i].lines[j]; if(l->rva<0x8ec9000||l->rva>=0x8ecc000) continue;
@@ -942,6 +928,7 @@ int main(void){
       CHECK(!in, "newer build: no patch code refers to FGNG's shared block"); }
     CHECK(all_byte(MEM+0xe6e3000,0xf60,0xf6)&&all_byte(MEM+0xe6e3f90,0x70,0xf6)&&all_byte(MEM+0xe6e1db0,0xb78,0xf6), "extras: not a byte of FGNG's block or its Settings tab was touched");
     P32(WX_B)=0; P64(WX_B+0x38)=0; P32(LX_REGION)=0; free(shot);
+    { FILE *f=fopen(XP_CONFIG_PATH,"a"); fputs("no_yellow_tint=1\n",f); fclose(f); config_load(); char b[256]; int k=0; f=fopen(XP_CONFIG_PATH,"r"); while(fgets(b,sizeof b,f)) k+=!!strstr(b,"yellow"); fclose(f); CHECK(!k, "config: the old no_yellow_tint key is taken out"); }
     /* the region patch at the start, and its guard */
     int g=group_index("remove_regional_censorship"), was=g_on[g]; g_on[g]=1; unlink(XP_REGION_TRY); g_region_rests=0; memset(&rgw,0,sizeof rgw);
     CHECK(!xp3_late("remove_regional_censorship")&&xp3_late("first_person"), "region patch: goes in at the start");

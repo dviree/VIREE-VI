@@ -1,5 +1,4 @@
-"""payload/leonida_code.h in an emulator: Coke Baggie, the Manifesticks' answers and the one call of malloc.
-No Yellow Tint runs for real in tests/payload_host.c: the emulator gets three-operand AVX wrong."""
+"""payload/leonida_code.h in an emulator: Coke Baggie, the Manifesticks' answers and the one call of malloc."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
 import json

@@ -1,8 +1,7 @@
-/* No Yellow Tint, Coke Baggie and heavier thunderstorms, newer game update only. From Leonida Enhanced Edition 3.1.0
- * (lowbit, github.com/lowbit/leonida-enhanced-edition, GPL-3.0): asm/yellow_tint.asm, baggie/baggie.c, storm_sky.h and
+/* Coke Baggie, Manifesticks and heavier thunderstorms, newer game update only. From Leonida Enhanced Edition 3.1.0
+ * (lowbit, github.com/lowbit/leonida-enhanced-edition, GPL-3.0): baggie/baggie.c, storm_sky.h and
  * the choice of weather types in world_rows.h. Its code is moved by tools/leonida.py. Included by main.c after rain.h.
  *
- *  no_yellow_tint  the picture's colour temperature and tint keep a limit on hot, dry, clear days
  *  coke_baggie     the baggie's own animation is missing in this copy, so using one did nothing: it gets the smelling
  *                  salts' one. The items themselves come back through remove_regional_censorship, which has to be in
  *                  before the game makes its region word at the start
@@ -26,7 +25,7 @@ static struct {
     unsigned long next, start, since; /* since: when the part that is being tried went in */
     unsigned rest, passed;          /* bits of LX_PARTS */
     int now_in;                     /* the part that is being tried + 1 */
-    int yt, bg;                     /* 0 = out, 1 = in, -1 = not possible in this game */
+    int bg;                         /* 0 = out, 1 = in, -1 = not possible in this game */
     int word_said, needs_said, sky_bad, rain_said;
     uint32_t used, told;
     uint64_t rain_at; float rain_own, rain_ours; /* the rain level in the thunder storm's modifier */
@@ -147,11 +146,11 @@ static void lx_rain_on(uint32_t pid, uint64_t base) {
 #define LX_TRY XP_DATA_DIR "/%s-" XP_VERSION ".trying"
 #endif
 #define LX_NEW_MS 15000ul
-static const char *const LX_PARTS[5] = { "no_yellow_tint", "coke_baggie", "manifesticks", "heavy_thunder", "heavy_thunder_sky" };
+static const char *const LX_PARTS[4] = { "coke_baggie", "manifesticks", "heavy_thunder", "heavy_thunder_sky" };
 static void lx_try_path(int i, char p[128]) { snprintf(p, 128, LX_TRY, LX_PARTS[i]); }
 static void lx_try_look(void) {
     char p[128];
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 4; i++) {
         lx_try_path(i, p);
         if (access(p, F_OK)) continue;
         lx.rest |= 1u << i;
@@ -189,7 +188,7 @@ static void lx_try_end(void) {
     if (lx.now_in) { lx_try_path(lx.now_in - 1, p); unlink(p); }
 }
 
-/* Everything of the weather back: at the end of this ELF (the two code patches stay, they need nobody) */
+/* Everything of the weather back: at the end of this ELF (the code patches stay, they need nobody) */
 static void lx_off(uint32_t pid, uint64_t base) {
     if (lx.pid != pid || !B3) return;
     lx_sky_off(pid, base, -1);
@@ -203,13 +202,6 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
     lx.next = now + 1000ul;
     if (now - lx.start < (g_fg_on ? 10000ul : 45000ul)) return; /* beside FGNG this ELF comes 45 s late already */
 
-    if (lx_may(0, g_yellow, lx.yt, now) && !lx.yt)
-        lx.yt = lx_put(pid, base, "no_yellow_tint", YT_CAVE, YT_CODE, sizeof YT_CODE, YT_STATE, YT_INIT, YT_STATE_LEN, YT_HOOKS, sizeof YT_HOOKS / sizeof YT_HOOKS[0]);
-    else if (!g_yellow && lx_hooks(pid, base, YT_HOOKS, 1) == 1 && !lx_switch(pid, base, YT_HOOKS, 1, 0)) {
-        lx.yt = 0;
-        logmsg("OK", "no_yellow_tint: off, the game's own colors are back");
-    }
-
     if (!rd(pid, base + LX_REGION, &w, 4) && w) {
         int hidden = (w & LX_HIDDEN) != 0;
         if (!lx.word_said) {
@@ -222,14 +214,14 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
             logmsg("WARN", "coke_baggie, manifesticks: wait: %s", region > 1 ? "remove_regional_censorship rests after a failed start: switch it off, save, and on again" : region ? "start the game again with VIREE VI running first" : "needs remove_regional_censorship=1");
             notify_raw("VIREE VI | Coke Baggie and Manifesticks are hidden this time: do not save over a game that has some");
         }
-        if ((!g_baggie || !hidden) && lx_may(1, g_baggie, lx.bg, now) && !lx.bg) {
+        if ((!g_baggie || !hidden) && lx_may(0, g_baggie, lx.bg, now) && !lx.bg) {
             uint8_t init[BG_STATE_LEN] = { 0 };
             uint32_t key = LX_KEY;
             memcpy(init, &key, 4);
             lx.bg = lx_put(pid, base, "coke_baggie", BG_CAVE, BG_CODE, sizeof BG_CODE, BG_STATE, init, BG_STATE_LEN, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0]);
         } else if (!g_baggie && lx_hooks(pid, base, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0]) == 1 &&
                  !lx_switch(pid, base, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0], 0)) { lx.bg = 0; logmsg("OK", "coke_baggie: off"); }
-        if (!hidden) sp_tick(pid, base, (!g_sticks || lx.passed & 4u || sp_loaded(pid, base)) && lx_may(2, g_sticks, g_sps.price[0] || g_sp.tries >= SP_TRIES || g_sp.asks > 1, now));
+        if (!hidden) sp_tick(pid, base, (!g_sticks || lx.passed & 2u || sp_loaded(pid, base)) && lx_may(1, g_sticks, g_sps.price[0] || g_sp.tries >= SP_TRIES || g_sp.asks > 1, now));
     }
     if (lx.bg == 1 && !rd(pid, base + BG_STATE, s, 16) && (s[1] != lx.used || s[2] != lx.told)) {
         lx.used = s[1]; lx.told = s[2];
@@ -237,7 +229,7 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
     }
 
     int storm = g_thunder && !g_snow_live && (g_markov || g_wx_lock) && wx.pid == pid && wx.res && wx.storm >= 0 && wx.applied == WXP_THUNDERSTORM ? wx.storm : -1;
-    if (storm < 0 ? g_thunder : !lx_may(4, g_thunder, 1, now)) storm = -1;
+    if (storm < 0 ? g_thunder : !lx_may(3, g_thunder, 1, now)) storm = -1;
     lx_sky_off(pid, base, storm);
     if (storm >= 0 && !lx.sky_bad) {
         uint64_t types = 0, cur = 0;
@@ -246,7 +238,7 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
         if (r > 0 && !had) logmsg("OK", "heavy_thunder: thunderstorm: the tropical storm's rain under a closed sky (weather type %d)", storm);
         if (r < 0) { lx.sky_bad = 1; logmsg("WARN", "heavy_thunder: %s: the storm keeps its own sky", r == -2 ? "its place is used by another mod" : "the cloud records are not the expected ones"); }
     }
-    if (!lx_may(3, g_thunder, 1, now)) lx_rain_off(pid);
+    if (!lx_may(2, g_thunder, 1, now)) lx_rain_off(pid);
     else if (!g_snow_live) {
         float lv = 0;
         if (lx.rain_at && (rd(pid, lx.rain_at, &lv, 4) || lv != lx.rain_ours)) lx.rain_at = 0; /* the game filled its table again */

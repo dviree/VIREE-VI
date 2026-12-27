@@ -184,11 +184,9 @@ static int sp_memory(void) {
     struct { uint64_t fn, mem; } m = { 0, 1 };
     uint64_t base = g_sp.base, mal = 0;
     uint8_t cur[sizeof SK_MEM_CODE];
-    int yt, had, ok = 0;
+    int had, ok = 0;
     if (g_sp.asks > 1) return 0;
     if (!g_sp.asks++) return 0;                      /* one more look first: the game is not at its very start then */
-    yt = lx_hooks(g_sp.pid, base, YT_HOOKS, 1) == 1; /* No Yellow Tint has the same place: it steps aside for a moment */
-    if (yt) lx_switch(g_sp.pid, base, YT_HOOKS, 1, 0);
     had = !sp_rd(base + SK_MEM, cur, sizeof cur) && (!memcmp(cur, SK_MEM_CODE, sizeof cur) || all_byte(cur, sizeof cur, 0) || all_byte(cur, sizeof cur, 0xcc));
     if (!had || lx_hooks(g_sp.pid, base, SK_ONCE, 1) != 0) sp_say("no way to ask the game for memory (another mod?)");
     else if (xp_malloc_of(g_sp.pid, &mal) || !mal) sp_say("the game's malloc was not found");
@@ -201,7 +199,6 @@ static int sp_memory(void) {
         else if (!m.mem || m.mem >> 47) sp_say("the game gave no memory");
         else { g_sps.mem = m.mem; ok = !sp_keep(); if (ok) logmsg("INFO", "manifesticks: %u KB for the price list", SK_SIZE >> 10); }
     }
-    if (yt) lx_switch(g_sp.pid, base, YT_HOOKS, 1, 1);
     return ok;
 }
 /* the shops' data as they are loaded now. NULL = in */

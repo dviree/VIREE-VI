@@ -2,7 +2,7 @@
 
 What each release said when it came out.
 
-**New in v2.0.26:** fixes the crash of v2.0.25. **No Yellow Tint** kept its numbers behind its code, and the game's code memory can be executed but not read; they are in readable memory now, and the generator refuses code that reads there. The new parts go in one at a time, 15 s apart, and one that takes the game down rests at the next start until it is switched off and on. The same guard for Remove Regional Censorship covers 40 s of the start instead of 60, so it is not blamed for another part. Not confirmed on a console yet.
+**New in v2.0.26:** **No Yellow Tint is removed.** It took the game down in v2.0.25: it kept its numbers behind its code, and the game's code memory can be executed but not read. The other new parts go in one at a time, 15 s apart, and one that takes the game down rests at the next start until it is switched off and on. The same guard for Remove Regional Censorship covers 40 s of the start instead of 60, so it is not blamed for another part. Not confirmed on a console yet.
 
 **New in v2.0.25:** fixes v2.0.24 beside FGNG, seen in a console log: the game closed 4 s after the closed storm sky was written, because its place was FGNG's shared block. No Yellow Tint, Coke Baggie and the Manifesticks saw that their places were taken there and stayed out. All of it moved to memory FGNG does not use, and the storm sky looks first too. Mandy replaces Lucia kept 24 bytes in the same block on the newer game update: moved. Not confirmed on a console yet.
 

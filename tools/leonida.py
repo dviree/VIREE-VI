@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""blobs/leonida.json -> payload/leonida_code.h: Leonida's No Yellow Tint and Coke Baggie code, moved to free places.
+"""blobs/leonida.json -> payload/leonida_code.h: Leonida's Coke Baggie code moved to a free place, and asm/stick_*.s.
 
   python3 tools/leonida.py           write payload/leonida_code.h
   python3 tools/leonida.py --check   fail when it is out of date
@@ -91,7 +91,7 @@ def text():
          ' * Code from Leonida Enhanced Edition by lowbit (GPL-3.0), moved to free places of the newer game update. */',
          'struct lx_hook { uint32_t rva, len; uint8_t orig[8], ours[8]; };']
     used = []
-    for k, N in (('yellow_tint', 'YT'), ('baggie', 'BG')):
+    for k, N in (('baggie', 'BG'),):
         cave, code, hooks, st, init = move(d[k])
         sn = len(init)
         exec_only(code, cave, k)
