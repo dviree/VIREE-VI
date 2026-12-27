@@ -1,0 +1,52 @@
+{
+ "note": "Leonida Enhanced Edition (lowbit, GPL-3.0) 3.1.0 at 33b309f, code for the newer game update, made for its own memory block. tools/leonida.py moves it into the free end of the game's code.",
+ "yellow_tint": {
+  "source": "src/asm/yellow_tint.asm; idea: nofilter by keiranross",
+  "code_end": 278,
+  "cave": "0x08ecb000",
+  "state_from": "0x0e81b3c0",
+  "state_to": "0x0e6e3800",
+  "state_len": 16,
+  "base": "0x0e81b200",
+  "code": "c5d057edc5fa1025d8afe9fec5da58e4c5da5825d8b0e9fec5da5d25f6000000c5da5fe5448b0505abe9ff6b0dfed73eff3c030dfcd73eff89ca2b1588010000890d820100004489c12b0d750100004489056e01000081f9e8030000770583fa027607448905620100004489c22b155901000081fad00700007224c5d22af1c5ca593593000000c5fa102d31010000c5d258fec5d25ceec5c25de4c5d25fe4c5fa112519010000c5fa10056f000000c5fa5c05a1cbe9fec5fa590563000000c5d057edc5d25fc0c5da58e0c5da590557000000c5fa58054b000000c5fa5d0575cbe9fe8b0da78ee9fec5fa110488c5da590538000000c5fa580530000000c5fa5d0556cbe9fe8b0d888ee9fec5fa110488e9705bcaf20000803f17b75139cdcc4c3f000048420000403f0000803e0000003f",
+  "hooks": [
+   {
+    "rva": "0x014c0e60",
+    "orig": "c5fa1005f06f1f0c",
+    "patch": "e99ba3350d909090"
+   }
+  ]
+ },
+ "baggie": {
+  "source": "src/baggie/baggie.c",
+  "code_end": 313,
+  "cave": "0x08ecbe00",
+  "state_from": "0x0e817000",
+  "state_to": "0x0e6e3880",
+  "state_len": 128,
+  "base": "0x0e816000",
+  "code": "4c89fee915000000574c89ff4489ee4889dae8cd0000005fe9a3cbb0f1534889f3e81ab07ef1488b034885c07442488b40104885c0743981387df6c486753181780cce34a9517528488b4308488905c50f00004885c0743e488b138b359f0f000031c0488d0db60f00004c8b4210eb0b31c04889059f0f0000eb1b418b3c00893c014883c0044883f86075ef89359a0f000048894a105bc3488b05790f00004885c0743b4883380074358b1580fce9ffb80100000089d12b0d530f000081f95fea000077088b05490f0000ffc0ff05310f000089053b0f00008915310f0000e90caf7ef148393d151f3eff754b83fe027546817a107df6c486753d837a180175378b050d0f000085c0751f8b051ffce9ff2b05f90e00003d5fea0000771431c0ff05e60e0000894218c3ffc88905e20e0000ff05d00e0000c3",
+  "hooks": [
+   {
+    "rva": "0x06c4f8e6",
+    "orig": "e855173bf9",
+    "patch": "e81567bc07"
+   },
+   {
+    "rva": "0x06c5bf67",
+    "orig": "e8d4503af9",
+    "patch": "e894a0bb07"
+   },
+   {
+    "rva": "0x06c5c858",
+    "orig": "e993473af9",
+    "patch": "e93b98bb07"
+   },
+   {
+    "rva": "0x026bbcf5",
+    "orig": "e8c66ec6fd",
+    "patch": "e80ea3150c"
+   }
+  ]
+ }
+}

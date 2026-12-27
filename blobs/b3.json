@@ -321,6 +321,16 @@
      "patch": "b001"
     }
    ]
+  },
+  "remove_regional_censorship": {
+   "source": "Leonida Enhanced Edition (lowbit), Uncensored, src/game data at 33b309f: in place, no cave; must be in before the game makes its region word",
+   "lines": [
+    {
+     "rva": "0x083f26a4",
+     "orig": "89f981c900100000",
+     "patch": "89f981e1fffdfbff"
+    }
+   ]
   }
  },
  "relocate": {
@@ -333,18 +343,6 @@
    "hook": "0x0434a7db",
    "hook_orig": "e8305443fd",
    "hook_len": 5
-  },
-  "remove_regional_censorship": {
-   "source": "exploitizm (asm/censorship.s); address from VI-Patch (ZiZc3) ported to the newer update, XML pasted by the user 2026-12-23 (Uncensored, same place)",
-   "code": "89f981c90010000081e1fffffbffe9a90d51ff",
-   "original_cave": "0x08f6aaf0",
-   "cave": "0x08ecb3a0",
-   "remap": {
-    "0x0847b8ac": "0x083f26ac"
-   },
-   "hook": "0x083f26a4",
-   "hook_len": 8,
-   "hook_orig": "89f981c900100000"
   }
  },
  "assemble": {
