@@ -5,14 +5,15 @@
  *   menu places   the shop types' menus: a node's items, 0x18 each. The new entries are the vape's with another item number
  *   shops' lists  what one shop has: {item, menu place}, 8 each
  *   prices        every price of the game, sorted by item, 0x28 each. Vitality is in it, Pure is not
- * The pointer goes in before the longer count and out after it. The prices are 1 MB: asm/stick_mem.s asks the game's malloc
- * for that, once. asm/stick_ask.s says that a stick may be shown and bought, as long as its price is not 0; that is written
+ * The pointer goes in before the longer count and out after it. The prices are 1 MB: the radio station's code in the
+ * game (asm/station.c) asks the game's malloc for that, once; without the station the sticks stay out. (A call of our own from
+ * the game's frame took the game down in v2.0.25.) asm/stick_ask.s says that a stick may be shown and bought, as long as its price is not 0; that is written
  * last and taken out first. The game's own flags of the sticks stay 0: they go into the save.
  * Included by extras.h, which calls sp_tick once a second. */
 #define SP_SHOPS  0x0dc0b800u     /* +0x10 shop types with their menus, +0x20 what a type has, +0x30 what one shop has; the u64 before: the file it came from */
 #define SP_PRICES 0x0dc0c460u     /* +0x30 the price of each item; the same before it */
-#define SP_S      SK_STATE        /* struct sp_state, then what asm/stick_mem.s uses */
-#define SP_FN     (SK_STATE + 0x210u) /* u64 malloc (taken once), u64 its answer, 1 before that */
+#define SP_S      SK_STATE        /* struct sp_state */
+#define SP_ASK    (ST_RS + 0x50u) /* in struct RS of asm/station.c: u64 malloc (taken once), u64 its answer, u32 how much */
 #define SP_MAGIC  0x504f48534b495453ull
 #define SP_LISTS  0x2000u         /* our longer lists, behind the prices */
 #define SP_MEM    (SK_SIZE - SP_LISTS)
@@ -179,27 +180,30 @@ static void sp_undo(void) {
 static const char *sp_code(void) {
     return lx_put(g_sp.pid, g_sp.base, "manifesticks", SK_ASK, SK_ASK_CODE, sizeof SK_ASK_CODE, 0, NULL, 0, SK_HOOKS, 3) == 1 ? NULL : "the code that says that they may be sold is not in";
 }
-/* Memory, once per game: a jump over one instruction that runs every frame, till the game has answered. 1 = there */
+/* Is the station's code at work in the game (it has its own memory)? */
+static int sp_station(uint32_t pid, uint64_t base) {
+    uint64_t ring = 0;
+    uint32_t v = 0;
+    return !rd(pid, base + ST_RS + 0x2c, &v, 4) && v == ST_MAGIC && !rd(pid, base + ST_RS + 8, &ring, 8) && ring;
+}
+/* Memory, once per game. 1 = there */
 static int sp_memory(void) {
-    struct { uint64_t fn, mem; } m = { 0, 1 };
-    uint64_t base = g_sp.base, mal = 0;
-    uint8_t cur[sizeof SK_MEM_CODE];
-    int had, ok = 0;
+    struct { uint64_t more; uint32_t n; } m = { 1, SK_SIZE };
+    uint64_t mal = 0;
     if (g_sp.asks > 1) return 0;
-    if (!g_sp.asks++) return 0;                      /* one more look first: the game is not at its very start then */
-    had = !sp_rd(base + SK_MEM, cur, sizeof cur) && (!memcmp(cur, SK_MEM_CODE, sizeof cur) || all_byte(cur, sizeof cur, 0) || all_byte(cur, sizeof cur, 0xcc));
-    if (!had || lx_hooks(g_sp.pid, base, SK_ONCE, 1) != 0) sp_say("no way to ask the game for memory (another mod?)");
-    else if (xp_malloc_of(g_sp.pid, &mal) || !mal) sp_say("the game's malloc was not found");
-    else if (m.fn = mal, sp_wr(base + SK_MEM, SK_MEM_CODE, sizeof SK_MEM_CODE) || sp_rd(base + SK_MEM, cur, sizeof cur) || memcmp(cur, SK_MEM_CODE, sizeof cur) ||
-             sp_wr(base + SP_FN, &m, 16) || lx_switch(g_sp.pid, base, SK_ONCE, 1, 1)) sp_say("the game's memory cannot be written");
-    else {
-        for (int i = 0; i < 40 && m.mem == 1; i++) { usleep(25000); if (sp_rd(base + SP_FN, &m, 16)) break; }
-        if (lx_switch(g_sp.pid, base, SK_ONCE, 1, 0)) logmsg("WARN", "manifesticks: the way to the game's malloc could not be taken out (it does nothing more)");
-        if (m.mem == 1) { m.fn = 0; sp_wr(base + SP_FN, &m.fn, 8); sp_say("the game did not answer (paused or loading): again later"); g_sp.asks = 0; }
-        else if (!m.mem || m.mem >> 47) sp_say("the game gave no memory");
-        else { g_sps.mem = m.mem; ok = !sp_keep(); if (ok) logmsg("INFO", "manifesticks: %u KB for the price list", SK_SIZE >> 10); }
+    if (!g_sp.asks) {
+        if (!sp_station(g_sp.pid, g_sp.base)) { sp_say("wait for the radio station (radio_station=1 and songs): it has the way to the game's memory"); return 0; }
+        if (xp_malloc_of(g_sp.pid, &mal) || !mal) { g_sp.asks = 2; sp_say("the game's malloc was not found"); return 0; }
+        if (!sp_wr(g_sp.base + SP_ASK + 8, &m, 12) && !sp_wr(g_sp.base + SP_ASK, &mal, 8)) { g_sp.asks = 1; logmsg("INFO", "manifesticks: asked for %u KB", SK_SIZE >> 10); }
+        return 0;
     }
-    return ok;
+    if (sp_rd(g_sp.base + SP_ASK + 8, &m, 12) || m.more == 1) return 0; /* the answer comes with the next sound */
+    g_sp.asks = 2;
+    if (!m.more || m.more & 7 || m.more >> 47) { sp_say("the game gave no memory"); return 0; }
+    g_sps.mem = m.more;
+    if (sp_keep()) return 0;
+    logmsg("INFO", "manifesticks: %u KB for the price list", SK_SIZE >> 10);
+    return 1;
 }
 /* the shops' data as they are loaded now. NULL = in */
 static const char *sp_in(uint64_t shops, uint64_t prices) {
@@ -232,10 +236,10 @@ static const char *sp_in(uint64_t shops, uint64_t prices) {
     logmsg("INFO", "manifesticks: in, %d menu places and %d shop lists; Vitality $%u, Pure %s", places, lists, price[0], pure);
     return NULL;
 }
-/* are the shops' tables there? */
+/* are the shops' tables there, and a way to memory? */
 static int sp_loaded(uint32_t pid, uint64_t base) {
     uint64_t a = 0, b = 0;
-    return !rd(pid, base + SP_SHOPS, &a, 8) && a && !rd(pid, base + SP_PRICES, &b, 8) && b;
+    return !rd(pid, base + SP_SHOPS, &a, 8) && a && !rd(pid, base + SP_PRICES, &b, 8) && b && (g_sps.mem || sp_station(pid, base));
 }
 static void sp_tick(uint32_t pid, uint64_t base, int on) {
     static const char in[] = "on sale beside the Driip Vape: Basic Beach, The Lock Box", off[] = "off", none[] = "the game's shops are not loaded";

@@ -29,7 +29,8 @@ struct RS {                         /* the first 0x50 bytes are shared with the 
     u32 calls, hits, under, allocs; /* +30 */
     u32 flushreq, flushseen;        /* +40 player: ++ = drop what is queued (next / previous) */
     u32 frames, lastch;             /* +48 */
-    u8  pad[0x28];
+    u64 askfn, more;                /* +50 malloc once more, for the ELF (sticks.h): taken once; +58 its answer, 1 before that */
+    u32 askn; u8 pad[0x14];         /* +60 how much */
     u64 station;                    /* +78 our station object, 0 = none */
     u32 key, seen, cand, since, prev, pseen;   /* +80 which wave player has the music */
     u32 stays, names;               /* +98 */
@@ -64,6 +65,10 @@ u8 st_gen(u8 *wp) {
             if (p) s->ring = (u64)p;
         }
         return r;
+    }
+    if (s->askfn) {
+        u64 f = __atomic_exchange_n(&s->askfn, 0ull, __ATOMIC_ACQ_REL);
+        if (f) s->more = (u64)((void *(*)(u64))f)(s->askn);
     }
     u32 id = *(const u16 *)(wp + 0x34);
     if (!r || id == 0xFFFFu || id != (u16)s->target) return r;

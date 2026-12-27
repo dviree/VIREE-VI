@@ -1,6 +1,6 @@
 /* Coke Baggie, Manifesticks and heavier thunderstorms, newer game update only. From Leonida Enhanced Edition 3.1.0
  * (lowbit, github.com/lowbit/leonida-enhanced-edition, GPL-3.0): baggie/baggie.c, storm_sky.h and
- * the choice of weather types in world_rows.h. Its code is moved by tools/leonida.py. Included by main.c after rain.h.
+ * the choice of weather types in world_rows.h. Its code is moved by tools/leonida.py. Included by main.c after rain.h and station.h.
  *
  *  coke_baggie     the baggie's own animation is missing in this copy, so using one did nothing: it gets the smelling
  *                  salts' one. The items themselves come back through remove_regional_censorship, which has to be in
@@ -26,7 +26,7 @@ static struct {
     unsigned rest, passed;          /* bits of LX_PARTS */
     int now_in;                     /* the part that is being tried + 1 */
     int bg;                         /* 0 = out, 1 = in, -1 = not possible in this game */
-    int word_said, needs_said, sky_bad, rain_said;
+    int word_said, needs_said, wait_said, sky_bad, rain_said;
     uint32_t used, told;
     uint64_t rain_at; float rain_own, rain_ours; /* the rain level in the thunder storm's modifier */
 } lx;
@@ -221,7 +221,11 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
             lx.bg = lx_put(pid, base, "coke_baggie", BG_CAVE, BG_CODE, sizeof BG_CODE, BG_STATE, init, BG_STATE_LEN, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0]);
         } else if (!g_baggie && lx_hooks(pid, base, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0]) == 1 &&
                  !lx_switch(pid, base, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0], 0)) { lx.bg = 0; logmsg("OK", "coke_baggie: off"); }
-        if (!hidden) sp_tick(pid, base, (!g_sticks || lx.passed & 2u || sp_loaded(pid, base)) && lx_may(1, g_sticks, g_sps.price[0] || g_sp.tries >= SP_TRIES || g_sp.asks > 1, now));
+        if (!hidden) {
+            if (!g_sticks || lx.passed & 2u || sp_loaded(pid, base))
+                sp_tick(pid, base, lx_may(1, g_sticks, g_sps.price[0] || g_sp.tries >= SP_TRIES || (g_sp.asks > 1 && !g_sps.mem), now));
+            else if (!lx.wait_said) { lx.wait_said = 1; logmsg("INFO", "manifesticks: wait for the shops and the radio station (radio_station=1 and songs)"); }
+        }
     }
     if (lx.bg == 1 && !rd(pid, base + BG_STATE, s, 16) && (s[1] != lx.used || s[2] != lx.told)) {
         lx.used = s[1]; lx.told = s[2];

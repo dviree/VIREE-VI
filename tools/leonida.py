@@ -64,12 +64,10 @@ def exec_only(code, at, who):
             sys.exit(f'leonida.py: {who} reads the code area at {i.address:#x}')
 
 
-# asm/stick_ask.s and asm/stick_mem.s (payload/sticks.h)
-SK_STATE, SK_LEN, SK_SIZE = 0x0e6e2aa0, 0x220, (1088 << 10) + 0x2000
-SK_ASK, SK_MEM = 0x08ecbf40, 0x08ecb140
+# asm/stick_ask.s (payload/sticks.h)
+SK_STATE, SK_LEN, SK_SIZE = 0x0e6e2aa0, 0x210, (1088 << 10) + 0x2000
+SK_ASK = 0x08ecbf40
 SK_SYMS = {'PRICE': SK_STATE + 0x20, 'PRICE4': SK_STATE + 0x24, 'ASK_SCRIPT': 0x03790290, 'ASK_BUY': 0x0207df40}
-SK_MSYMS = {'FN': SK_STATE + 0x210, 'MEM': SK_STATE + 0x218, 'SIZE': SK_SIZE,
-            'SITE_READS': 0x0d6b7e58, 'SITE8': 0x014c0e68}
 # payload/extras.h: the storm's cloud record and what goes with it
 SKY, SKY_NOTE = 0x0e6e2930, 0x0e6e2ff0
 SK_HOOKS = [(0x06c71905, 0x03790290, 0), (0x06c71c05, 0x03790290, 0), (0x055bf873, 0x0207df40, 0x30)]
@@ -78,11 +76,9 @@ SK_HOOKS = [(0x06c71905, 0x03790290, 0), (0x06c71c05, 0x03790290, 0), (0x055bf87
 def sticks():
     with tempfile.TemporaryDirectory() as tmp:
         ask = b2.assemble(dict(name='stick_ask', src='stick_ask.s', cave=SK_ASK, syms=SK_SYMS), tmp)
-        mem = b2.assemble(dict(name='stick_mem', src='stick_mem.s', cave=SK_MEM, syms=SK_MSYMS), tmp)
     call = lambda at, to: b'\xe8' + struct.pack('<i', to - at - 5)
     hooks = [(at, call(at, own), call(at, SK_ASK + off)) for at, own, off in SK_HOOKS]
-    site = 0x014c0e60
-    return ask, mem, hooks, [(site, bytes.fromhex('c5fa1005f06f1f0c'), b'\xe9' + struct.pack('<i', SK_MEM - site - 5) + b'\x90' * 3)]
+    return ask, hooks
 
 
 def text():
@@ -103,20 +99,20 @@ def text():
               ',\n'.join('    ' + c(code[i:i + 16]) for i in range(0, len(code), 16)) + ' };',
               f'static const struct lx_hook {N}_HOOKS[{len(hooks)}] = {{']
         o += [f'    {{ 0x{a:08x}u, {len(x)}u, {{ {c(x)} }}, {{ {c(y)} }} }},' for a, x, y in hooks] + ['};']
-    ask, mem, hooks, once = sticks()
+    ask, hooks = sticks()
     exec_only(ask, SK_ASK, 'stick_ask')
-    exec_only(mem, SK_MEM, 'stick_mem')
-    used += [(SK_ASK, SK_ASK + len(ask)), (SK_MEM, SK_MEM + len(mem)), (SK_STATE, SK_STATE + SK_LEN), (SKY, SKY + 0x170), (SKY_NOTE, SKY_NOTE + 0x10)]
+    used += [(SK_ASK, SK_ASK + len(ask)), (SK_STATE, SK_STATE + SK_LEN), (SKY, SKY + 0x170), (SKY_NOTE, SKY_NOTE + 0x10)]
     ours = len(used)
-    o += [f'#define SK_ASK 0x{SK_ASK:08x}u', f'#define SK_MEM 0x{SK_MEM:08x}u', f'#define SK_STATE 0x{SK_STATE:08x}u',
+    o += [f'#define SK_ASK 0x{SK_ASK:08x}u', f'#define SK_STATE 0x{SK_STATE:08x}u',
           f'#define SK_LEN {SK_LEN}u', f'#define LX_SKY 0x{SKY:08x}u', f'#define LX_NOTE 0x{SKY_NOTE:08x}u', f'#define SK_SIZE {SK_SIZE}u']
-    for k, b in (('SK_ASK_CODE', ask), ('SK_MEM_CODE', mem)):
+    for k, b in (('SK_ASK_CODE', ask),):
         o += [f'static const uint8_t {k}[{len(b)}] = {{', ',\n'.join('    ' + c(b[i:i + 16]) for i in range(0, len(b), 16)) + ' };']
-    for k, hs in (('SK_HOOKS', hooks), ('SK_ONCE', once)):
+    for k, hs in (('SK_HOOKS', hooks),):
         o += [f'static const struct lx_hook {k}[{len(hs)}] = {{']
         o += [f'    {{ 0x{a:08x}u, {len(x)}u, {{ {c(x)} }}, {{ {c(y)} }} }},' for a, x, y in hs] + ['};']
+    st_len = int(re.search(r'ST_CODE_LEN (\d+)u', open(os.path.join(b2.ROOT, 'payload', 'station_code.h')).read())[1])
     # the other tenants: FGNG's free place for 120 Hz, Max Focus, the radio station (its code and the 32 bytes it wants free)
-    used += [(0x08ecb200, 0x08ecb270), (0x08ecb600, 0x08ecb900), (0x08ecb900, 0x08ecbdd3), (0x0e6e2cc0, 0x0e6e2f60)]
+    used += [(0x08ecb200, 0x08ecb270), (0x08ecb600, 0x08ecb900), (0x08ecb900, 0x08ecb900 + st_len + 32), (0x0e6e2cc0, 0x0e6e2f60)]
     # FGNG Community: its Settings tab's words, and the whole last page is its shared block (games/gta6/.../game.c
     # shared_at) but for +0xf00 .. +0xf90, which it leaves to patches; Mandy has 0x0e6e3f40 .. 0x0e6e3f60
     used += [(0x0e6e1db0, 0x0e6e2928), (0x0e6e3000, 0x0e6e3f60), (0x0e6e3f90, 0x0e6e4000)]

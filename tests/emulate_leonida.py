@@ -1,4 +1,4 @@
-"""payload/leonida_code.h in an emulator: Coke Baggie, the Manifesticks' answers and the one call of malloc."""
+"""payload/leonida_code.h in an emulator: Coke Baggie, and the Manifesticks' answers."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
 import json
@@ -54,7 +54,7 @@ u.reg_write(UC_X86_REG_RSP, sp); u.reg_write(UC_X86_REG_RDI, 0x4321); u.emu_star
 check(locked[-1] == (0xff0, 0x4321) and struct.unpack('<6I', u.mem_read(B + bst, 24)) == (KEY, 1, 0, 0, 100000, 1), 'baggie: started is noted and the lock given back')
 
 # --- the sticks
-ask, mem, hooks, once = L.sticks()
+ask, hooks = L.sticks()
 def asks(site, item, price):
     u = mk(L.SK_ASK, ask, hooks); u.mem_write(B + L.SK_STATE + 0x20, struct.pack('<II', *price))
     for a in (0x3790290, 0x207df40): u.mem_write(B + a, b'\xb8' + u32(a) + RET)
@@ -62,24 +62,4 @@ def asks(site, item, price):
 for site, own, _ in L.SK_HOOKS:
     check(asks(site, 0x06210773, (5, 0)) == 1 and asks(site, 0x38586be1, (0, 5)) == 1 and asks(site, 0x38586be1, (5, 0)) == own and asks(site, 0x06210773, (0, 5)) == own
           and asks(site, 0x111, (5, 5)) == own, f'sticks: {site:#x}: yes while on sale, else the game\'s own answer')
-G = [getattr(sys.modules['unicorn.x86_const'], 'UC_X86_REG_' + r) for r in 'RAX RBX RCX RDX RSI RDI RBP R8 R9 R10 R11 R12 R13 R14 R15'.split()]
-X = [getattr(sys.modules['unicorn.x86_const'], f'UC_X86_REG_XMM{i}') for i in range(1, 16)]
-def memory(fn, off):
-    u = mk(L.SK_MEM, mem, once); calls = []
-    site = once[0][0]; u.mem_write(B + 0xd6b7e58, f32(.7)); u.mem_write(B + L.SK_STATE + 0x210, struct.pack('<QQ', B + 0x9000 if fn else 0, 1))
-    # malloc: spoils everything it may
-    u.mem_write(B + 0x9000, bytes.fromhex('0f57c9 0f57d2 0f57ff 4d31c0 4d31c9 4d31d2 4d31db 31f6 31d2'.replace(' ', '')) + b'\x48\xb8' + struct.pack('<Q', H + 0x1000) + b'\x31\xc9' + RET)
-    u.hook_add(UC_HOOK_CODE, lambda u, a, n, _: calls.append((u.reg_read(UC_X86_REG_RDI), u.reg_read(UC_X86_REG_RSP) % 16)) if a == B + 0x9000 else None)
-    for i, r in enumerate(G): u.reg_write(r, 0x1111111111 * (i + 1))
-    for i, r in enumerate(X): u.reg_write(r, 0x1234567890abcdef1234567890 + i)
-    sp = ST + 0x10000 + off; u.reg_write(UC_X86_REG_RSP, sp); u.reg_write(UC_X86_REG_EFLAGS, 0x8d7); u.mem_write(sp - 128, b'\x77' * 256); u.mem_write(H + 0x1000, b'\x99' * 0x1000)
-    u.emu_start(B + site, B + site + 8)
-    keep = all(u.reg_read(r) == 0x1111111111 * (i + 1) for i, r in enumerate(G)) and all(u.reg_read(r) == 0x1234567890abcdef1234567890 + i for i, r in enumerate(X))
-    keep &= u.reg_read(UC_X86_REG_RSP) == sp and u.mem_read(sp - 128, 256) == b'\x77' * 256 and u.reg_read(UC_X86_REG_EFLAGS) & 0x8d5 == 0x8d5 and u.reg_read(UC_X86_REG_XMM0) == struct.unpack('<I', f32(.7))[0]
-    return calls, keep, struct.unpack('<QQ', u.mem_read(B + L.SK_STATE + 0x210, 16)), bytes(u.mem_read(H + 0x1000, 0x1000)) == bytes(0x1000)
-for off in (0, 8):
-    c, keep, st, z = memory(1, off)
-    check(c == [(L.SK_SIZE, 8)] and keep and st == (0, H + 0x1000) and z, f'memory: asked for once, zeroed, every register, flag and the red zone kept (stack +{off})')
-c, keep, st, z = memory(0, 8)
-check(c == [] and keep and st == (0, 1), 'memory: not asked: nothing but the game\'s own instruction')
 print('FAILS:', fails); sys.exit(fails > 0)
