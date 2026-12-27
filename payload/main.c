@@ -577,7 +577,7 @@ static int apply_late(uint32_t pid, uint64_t base) {
                 continue;
             }
             g3 = &npc_fg;
-            logmsg("INFO", "NPCs: checking split layout after FGNG");
+            logmsg("INFO", "NPCs: checking seven blocks after FGNG");
         }
         int r = apply_group3(pid, base, g3);
         g_ps[i].why = r ? NULL : g_why;

@@ -108,16 +108,19 @@ def npc_lines():
 
 
 def npc_split():
-    """FGNG occupies the original 003 NPC location. Split at the first helper."""
+    """Keep the entire 003 FGNG launch, flip, upscaler and menu region clear."""
     main, hook = npc_lines()
     old = int(main['rva'], 16)
     code = bytes.fromhex(main['patch'])
-    cut = 0x3ec
-    assert code[cut-1] == 0xc3 and len(code) == 0x4fc
-    # Mandy may use the first span. Runtime preflight checks both before writing.
-    pieces = ((0, cut, 0x08ec9c00), (cut, len(code), 0x08ecbe00))
+    # Short branches stay local. The short jump to +0x50 lands on a bridge.
+    # Preserve the last 32 bytes requested by the radio after its code.
+    cuts = (0, 0x50, 0xcd, 0x179, 0x22a, 0x2b0, 0x3ec, 0x4fc)
+    slots = ((0xbfa0,0xc000), (0xadf0,0xae80), (0xb140,0xb200),
+             (0xb548,0xb600), (0xb270,0xb300), (0xbe00,0xbf40), (0xac00,0xad20))
+    assert len(code) == cuts[-1] and code[0x3eb] == 0xc3
+    pieces = [(a,b,0x08ec0000+slot[0]) for a,b,slot in zip(cuts,cuts[1:],slots)]
     lines = []
-    for lo, hi, dest in pieces:
+    for index, (lo, hi, dest) in enumerate(pieces):
         block = bytearray(code[lo:hi])
         before = refs(block, old + lo)
         expected = []
@@ -130,6 +133,9 @@ def npc_split():
             struct.pack_into('<i', block, pos, target - dest - end)
             expected.append((pos, target))
         assert refs(block, dest) == expected
+        if hi < 0x3ec:
+            block += b'\xe9' + struct.pack('<i', pieces[index+1][2]-dest-len(block)-5)
+        assert dest+len(block) <= 0x08ec0000+slots[index][1]
         lines.append(dict(rva=hex(dest), orig='00'*len(block), patch=block.hex()))
     hook['patch'] = (b'\xe9' + struct.pack('<i', pieces[0][2]-int(hook['rva'],16)-5)).hex()
     return lines + [hook]
@@ -180,7 +186,7 @@ def build():
     out.append('static const struct xp3_line npc_fg_lines[] = {')
     for i, line in enumerate(split):
         out.append(f'    {{ {line["rva"]}u, sizeof npc_patch_{i}, npc_orig_{i}, npc_patch_{i} }},')
-    out += ['};', 'static const struct xp3_group npc_fg = { "no_clothing_nearby_npcs", "", 3, npc_fg_lines };', '', '#endif', '']
+    out += ['};', 'static const struct xp3_group npc_fg = { "no_clothing_nearby_npcs", "", sizeof npc_fg_lines / sizeof npc_fg_lines[0], npc_fg_lines };', '', '#endif', '']
     return '\n'.join(out)
 
 
