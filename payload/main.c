@@ -110,6 +110,8 @@ static uint32_t g_snow = 1, g_snow_lv = 3;
 /* rain_fix (rain.h) on, water_sun_fix (water_sun.h) off */
 static uint32_t g_focus; /* max_focus_save (focus.h): writes the level in the save, so off by default */
 static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weather_fix (stuck.h) */
+/* extras.h: no_yellow_tint, coke_baggie, heavy_thunder, on */
+static uint32_t g_yellow = 1, g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
@@ -165,6 +167,7 @@ static void config_defaults(void) {
     g_snow = 1; g_snow_lv = 3;
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
+    g_yellow = 1; g_baggie = 1; g_sticks = 1; g_thunder = 1;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -195,6 +198,11 @@ static int config_save(void) {
                "# rain_fix: 1 = rain days really rain (the seasons' rain weather has no rain clouds in the game)\n"
                "rain_fix=%u\n# water_sun_fix: 1 = the sun's path on water dims when clouds cover the sun (takes a minute or so to show)\n"
                "water_sun_fix=%u\n\n", g_stuck, g_rain, g_water);
+    fprintf(f, "# --- From Leonida Enhanced Edition 3.1.0, newer game update only; can be changed while playing ---\n"
+               "# no_yellow_tint: 1 = no yellow-green tint on hot summer days\nno_yellow_tint=%u\n"
+               "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
+               "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
+               "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_yellow, g_baggie, g_sticks, g_thunder);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -226,7 +234,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 19, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 23, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -253,6 +261,10 @@ static int config_load(void) {
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "rain_fix")) { g_rain = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "no_yellow_tint")) { g_yellow = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "coke_baggie")) { g_baggie = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "manifesticks")) { g_sticks = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "heavy_thunder")) { g_thunder = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
@@ -442,13 +454,16 @@ static const struct xp3_group *xp3_find(const char *key) {
 
 /* Newer build: these go in 45 s after the game's start, not at it. Up to v2.0.8 FGNG had their places and they were
  * left out: no start of 4 died. In from the start: 3 of 7 with FGNG died about 5 s in (user's logs 2026-12-26), with
- * 120 Hz off too. Which of them, if any, is not known; none does anything before a story is loaded. */
+ * 120 Hz off too. Which of them, if any, is not known. The region patch has no code place of its own any more and must be
+ * in at the start: it goes in then, and region_watch lets it rest after a start that failed. */
 #define XP_LATE_MS 45000ul
 static int xp_kill(uint32_t pid, int sig);
 static int g_late_hold; /* 1 = apply_all leaves them for later */
 static int g_late_n;    /* how many wait */
+static int g_region_rests; /* region_watch: the game closed right after a start with it */
 static int xp3_late(const char *key) {
-    static const char *const k[] = { "remove_regional_censorship", "autosave_every_5_minutes", "first_person", "max_criminal_profile" };
+    if (!strcmp(key, "remove_regional_censorship")) return g_region_rests; /* it works only from the start */
+    static const char *const k[] = { "autosave_every_5_minutes", "first_person", "max_criminal_profile" };
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (!strcmp(k[i], key)) return 1;
     return 0;
 }
@@ -907,7 +922,7 @@ static struct {
     unsigned long wait_ms; /* last "waiting" log; 0 = not waiting */
     int      cur;        /* WXP preset in force */
     int      res;        /* 1 = weather-type indices resolved: direct method (no mailbox) */
-    int32_t  tidx[WXP_N];
+    int32_t  tidx[WXP_N], storm; /* storm: am_tropical_storm, -1 = not there */
     unsigned long res_ms;
     int      applied;    /* WXP preset last logged as set; -1 = none */
     unsigned fights;     /* times the game changed the weather back (logged every 100) */
@@ -990,6 +1005,8 @@ static int wx_resolve(uint32_t pid, uint64_t base) {
     if (rd(pid, base + WX_TCNT_RVA, &cnt, 4) || !cnt || cnt > 0x100) return 0;
     if (rd(pid, base + WX_TTBL_RVA, &tbl, 8) || !tbl || rd(pid, tbl, buf, cnt * 56u)) return 0;
     int found = 0;
+    wx.storm = -1;
+    for (uint32_t i = 0; i < cnt; i++) { uint32_t h; memcpy(&h, buf + i * 56u, 4); if (h == 0x06695aa4u) wx.storm = (int32_t)i; }
     for (int p = 0; p < WXP_N; p++) {
         wx.tidx[p] = -1;
         for (uint32_t i = 0; i < cnt; i++) {
@@ -1008,7 +1025,7 @@ static void wx_hold(uint32_t pid, uint64_t base) {
     int p = wx.cur;
     if (wx.tidx[p] < 0) p = WX_MK2P[WX_P2MK[p]];   /* preset missing in this game build */
     if (wx.tidx[p] < 0) p = WXP_SUNNY;
-    int32_t idx = wx.tidx[p], v = 0, m1 = -1;
+    int32_t idx = B3 && g_thunder && p == WXP_THUNDERSTORM && wx.storm >= 0 ? wx.storm : wx.tidx[p], v = 0, m1 = -1; /* extras.h */
     uint8_t b = 0, one = 1;
     if (!rd(pid, base + WX_B + 0x368u, &v, 4) && v != -1) {
         uint8_t z[20]; int32_t a[2] = { -1, -1 }; float f[2] = { 0.0f, 45.0f }; uint32_t zero = 0;
@@ -1163,6 +1180,7 @@ static uint32_t find_gtavi(void) {
 
 #include "snow.h"
 #include "rain.h"
+#include "extras.h"
 #include "stuck.h"
 #include "focus.h"
 #include "focus_meter.h"
@@ -1187,6 +1205,10 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         while (f && fgets(line, sizeof(line), f)) {
             if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "rain_fix=", 9)) g_rain = strtoul(line + 9, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "no_yellow_tint=", 15)) g_yellow = strtoul(line + 15, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "coke_baggie=", 12)) g_baggie = strtoul(line + 12, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "manifesticks=", 13)) g_sticks = strtoul(line + 13, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "heavy_thunder=", 14)) g_thunder = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "leonida_weather_fix=", 20)) g_stuck = strtoul(line + 20, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "max_focus_save=", 15)) g_focus = strtoul(line + 15, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;
@@ -1263,6 +1285,37 @@ static void guard_tick(unsigned long now) {
     logmsg("OK", "CrashGuard 60s: cleared cleanly after 60 s healthy uptime");
 }
 
+/* Remove Regional Censorship runs while the game starts. The file is there for the first minute of a start with it: still
+ * there = the game (or the console) went down, and it goes in late, without effect, until it is switched off and on. */
+#ifndef XP_REGION_TRY
+#define XP_REGION_TRY XP_DATA_DIR "/region_at_start.trying"
+#endif
+static struct { uint32_t pid; int armed; unsigned long at, gone; } rgw;
+static int region_on(void) { int g = group_index("remove_regional_censorship"); return g >= 0 && g_on[g]; }
+static void region_look(void) {
+    if (!region_on()) { unlink(XP_REGION_TRY); g_region_rests = 0; return; }
+    if (g_region_rests || rgw.armed || access(XP_REGION_TRY, F_OK)) return;
+    g_region_rests = 1;
+    logmsg("WARN", "remove_regional_censorship: the game went down within a minute of the last start with it: rests (switch it off, save, and on to try again)");
+    notify_raw("VIREE VI | Remove Regional Censorship rests: the game closed right after its start");
+}
+/* p = the game as it is seen right now, 0 = none. 1 = it just failed: hand the patches to FGNG again */
+static int region_watch(uint32_t p, unsigned long now) {
+    FILE *f;
+    if (p && p != rgw.pid) {
+        rgw.pid = p; rgw.at = now; rgw.gone = 0; rgw.armed = 0;
+        if (region_on() && !g_region_rests && (f = fopen(XP_REGION_TRY, "w"))) { fclose(f); rgw.armed = 1; }
+    }
+    if (p) { rgw.gone = 0; if (rgw.armed && now - rgw.at >= 60000ul) { unlink(XP_REGION_TRY); rgw.armed = 0; } return 0; }
+    if (!rgw.pid) return 0;
+    if (!rgw.gone) { rgw.gone = now ? now : 1; return 0; }
+    if (now - rgw.gone < 3000ul) return 0;
+    int bad = rgw.armed;
+    memset(&rgw, 0, sizeof rgw);
+    if (bad) region_look();
+    return bad;
+}
+
 int main(void) {
     uint32_t pid = 0;
     uint64_t base = 0;
@@ -1310,6 +1363,7 @@ int main(void) {
         logmsg("INFO", "start: patches on: %s", L ? list : "none");
     }
     fg_look();
+    region_look();
     fg_hand();
     notify_raw("VIREE VI v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
@@ -1330,6 +1384,7 @@ int main(void) {
         if (now - last_scan >= (pid ? 500ul : (g_fg_on ? 100ul : g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
+            if (region_watch(p, now)) fg_hand();
             if (!pid) {
                 int was = g_fg_on;
                 fg_look();
@@ -1357,6 +1412,7 @@ int main(void) {
             if (!pid && !p && !stat(XP_CONFIG_PATH, &cst) && cst.st_mtime != cfg_mtime) {
                 if (cfg_mtime) {
                     if (config_load() != 0) { config_defaults(); config_save(); }
+                    region_look();
                     if (g_fg_on) fg_hand();
                 }
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
@@ -1426,6 +1482,7 @@ int main(void) {
             focus_tick(pid, base, (int)g_focus, now);
             fm_tick(pid, base, g_focus && !fs_hold, fs.pid == pid ? fs.top : (const int[2]){ 0, 0 }, now);
             ws_tick(pid, now);
+            lx_tick(pid, base, region_on() ? 1 + g_region_rests : 0, now);
             relation_tick(pid, base, now);
         }
         if (pid) {
@@ -1437,6 +1494,8 @@ int main(void) {
     if (pid && sn.active) sn_off(pid, base);
     if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
     if (pid && fm.pid == pid) fm_off(pid, base);
+    if (pid) lx_off(pid, base);
+    if (rgw.armed) unlink(XP_REGION_TRY);
     if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();

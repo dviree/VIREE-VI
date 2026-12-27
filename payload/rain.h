@@ -87,6 +87,7 @@ static int rf_tables(uint64_t base, struct rf_key *k) {
 }
 
 /* Rain level of a modifier: 0 = no rain, return -1 = not readable (yet). */
+static uint64_t rf_level_at; /* where the last level was read, 0 = none */
 static int rf_level(const struct rf_key *k, uint32_t h, float *level) {
     static struct rf_var v[256];
     struct { uint32_t cap, count; uint64_t list; } head;
@@ -94,6 +95,7 @@ static int rf_level(const struct rf_key *k, uint32_t h, float *level) {
     uint64_t obj = 0;
     uint8_t flags = 0;
     *level = 0;
+    rf_level_at = 0;
     if (!h) return 0;
     for (uint32_t i = 0; i < k->redirects; i++) /* as the game: the first match, once */
         if (k->mods[i].from == h) { h = k->mods[i].to; break; }
@@ -111,6 +113,7 @@ static int rf_level(const struct rf_key *k, uint32_t h, float *level) {
         if (v[i].var == RF_RAIN_VAR) {
             if (!(v[i].a >= 0 && v[i].a <= 1)) return -1;
             *level = v[i].a;
+            rf_level_at = head.list + i * sizeof(*v) + offsetof(struct rf_var, a);
             break;
         }
     return 0;

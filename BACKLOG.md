@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.24 on a console** (heavier thunder rain, No Yellow Tint, Coke Baggie, Manifesticks, region patch at the start): waiting for the user's log. Look for `region word 0x1010` (0x41210 = too late), `no_yellow_tint: in`, `coke_baggie: N used`, `manifesticks: in`, `heavy_thunder:`. If the game dies right after the start: `remove_regional_censorship ... rests`. Item pictures (Leonida's bagpic.h) are not ported.
 Waiting on hardware results from the user. Do not change patch code before these arrive.
 1. **Radio station in the car** (`radio_station=1`, v2.0.3-test2) and **no visible snow** (v2.0.2): waiting for the user's log. Max Strength / Cardio were removed on request (2026-12-24), Max Focus was put back the same day; do not add them again unless asked.
 2. **Mandy on a saved file** works in `PPSA38500-D-mandy-only.xml` but not in the full pack. Next: test `PPSA38500-E-without-npc-and-firstperson.xml`, then bisect the other patches (NPC and First person hook the same function as Mandy).

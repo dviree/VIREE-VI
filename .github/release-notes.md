@@ -1,10 +1,12 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Rain fix**: dark clouds when it rains, for all kinds of rain. No more rain under a sunny sky. From [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) 3.1.0 by lowbit. Not confirmed on a console with this ELF yet.
-- **Max Focus works** (`max_focus_save=1`, off by default; in play on the newer game update): Focus 4/4 for Jason and Lucia, and the character's own maximum raised to the game's limit of 100. Not unlimited: it runs out and comes back as usual. Turning it off puts your own values back; save the game after that. Raising it is confirmed on a console, putting it back is not yet.
-- **Max Relationship** raises the relationship as soon as it falls, within what the story allows. Confirmed on a console.
-- **The radio station in the car** stays on by default when there are songs in the radio folder.
+From [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) 3.1.0 by lowbit, newer game update only, all on by default. Not confirmed on a console with this ELF yet.
+- **Heavier thunder rain** (`heavy_thunder`): thunderstorms rain as hard as the game can, under a closed sky when locked with `weather_lock=thunderstorm`. Snow has to be off.
+- **No Yellow Tint** (`no_yellow_tint`): no yellow-green picture on hot summer days.
+- **Coke Baggie** (`coke_baggie`) works, and Basic Beach and The Lock Box sell the **Manifesticks** (`manifesticks`), $5 each. Both need Remove Regional Censorship, which now goes in at the game's start, where it has an effect.
+- **Keep a copy of your save**: loading a save while these items are hidden removes the ones you have.
+- **PSSR sky flash fix** is the same patch as Leonida's *PSSR auto exposure*; on a PS5 Pro it is on by itself.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
@@ -34,6 +36,7 @@ Use **one** of them, not both:
 | Skip intro logos | 1.0 | ZiZc3 |
 | Close game fix | 1.0 | Eizovoid |
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
+| Heavier thunder rain, No Yellow Tint, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)); idea for the tint: keiranross |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | Water Sun Fix (ELF only, off by default) | | Diner0l ([GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix), GPL-3.0-or-later) |
 | Radio station in the car (ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)), built on ZiZc3's [VI-Patch](https://github.com/ZiZc3/VI-Patch) |

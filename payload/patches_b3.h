@@ -189,15 +189,12 @@ static const struct xp3_line xp3_l14[2] = {
     { 0x082f7d77u, 2u, xp3_o14_1, xp3_p14_1 },
 };
 /* remote_play_vibration_fix: Leonida Enhanced Edition 2.1.1 (lowbit), src/patches.h gRPV */
-static const uint8_t xp3_o15_0[19] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
-static const uint8_t xp3_p15_0[19] = { 0x89, 0xf9, 0x81, 0xc9, 0x00, 0x10, 0x00, 0x00, 0x81, 0xe1, 0xff, 0xff, 0xfb, 0xff, 0xe9, 0xf9, 0x72, 0x52, 0xff };
-static const uint8_t xp3_o15_1[8] = { 0x89, 0xf9, 0x81, 0xc9, 0x00, 0x10, 0x00, 0x00 };
-static const uint8_t xp3_p15_1[8] = { 0xe9, 0xf7, 0x8c, 0xad, 0x00, 0x90, 0x90, 0x90 };
-static const struct xp3_line xp3_l15[2] = {
-    { 0x08ecb3a0u, 19u, xp3_o15_0, xp3_p15_0 },
-    { 0x083f26a4u, 8u, xp3_o15_1, xp3_p15_1 },
+static const uint8_t xp3_o15_0[8] = { 0x89, 0xf9, 0x81, 0xc9, 0x00, 0x10, 0x00, 0x00 };
+static const uint8_t xp3_p15_0[8] = { 0x89, 0xf9, 0x81, 0xe1, 0xff, 0xfd, 0xfb, 0xff };
+static const struct xp3_line xp3_l15[1] = {
+    { 0x083f26a4u, 8u, xp3_o15_0, xp3_p15_0 },
 };
-/* remove_regional_censorship: exploitizm (asm/censorship.s); address from VI-Patch (ZiZc3) ported to the newer update, XML pasted by the user 2026-12-23 (Uncensored, same place) */
+/* remove_regional_censorship: Leonida Enhanced Edition (lowbit), Uncensored, src/game data at 33b309f: in place, no cave; must be in before the game makes its region word */
 static const uint8_t xp3_o16_0[16] = { 0xe9, 0x4b, 0xe8, 0xff, 0xff, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc };
 static const uint8_t xp3_p16_0[16] = { 0x81, 0x7f, 0x04, 0xa4, 0x5f, 0x0e, 0x05, 0x75, 0x02, 0xeb, 0xe8, 0xe9, 0x40, 0xe8, 0xff, 0xff };
 static const uint8_t xp3_o16_1[9] = { 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc };
@@ -252,7 +249,7 @@ static const struct xp3_group XP3_GROUPS[] = {
     { "no_vignette", "", 2u, xp3_l12 },
     { "pssr_sky_flash_fix_ps5_pro", "", 1u, xp3_l13 },
     { "remote_play_vibration_fix", "", 2u, xp3_l14 },
-    { "remove_regional_censorship", "", 2u, xp3_l15 },
+    { "remove_regional_censorship", "", 1u, xp3_l15 },
     { "skip_intro_logos", "", 2u, xp3_l16 },
     { "sky_and_side_lighting_fix", "", 5u, xp3_l17 },
     { "smooth_steering", "", 2u, xp3_l18 },

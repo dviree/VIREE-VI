@@ -217,7 +217,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water, stuck = (int)g_stuck, foc = (int)g_focus, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water, yel = (int)g_yellow, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -231,6 +231,10 @@ static void web_patches(int fd) {
             else if (!strcmp(line, "leonida_weather_fix")) stuck = atoi(eq) != 0;
             else if (!strcmp(line, "max_focus_save")) foc = atoi(eq) != 0;
             else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
+            else if (!strcmp(line, "no_yellow_tint")) yel = atoi(eq) != 0;
+            else if (!strcmp(line, "coke_baggie")) bag = atoi(eq) != 0;
+            else if (!strcmp(line, "manifesticks")) stk = atoi(eq) != 0;
+            else if (!strcmp(line, "heavy_thunder")) thu = atoi(eq) != 0;
             else if (!strcmp(line, "water_sun_fix")) water = atoi(eq) != 0;
             else if (!strcmp(line, "refresh_hz")) hz60 = !strncmp(eq, "60", 2) || eq[0] == '0';
             else if ((g = group_index(line)) >= 0) want[g] = atoi(eq) != 0;
@@ -262,6 +266,14 @@ static void web_patches(int fd) {
                           !stuck ? "off" : nob || own ? "skip" : run && wf.on ? "on" : "wait",
                           !stuck ? "" : nob ? "build" : own ? "conflict" : run && !wf.on ? "tables" : "",
                           stuck && !nob && own ? g_markov ? "weather_markov" : "weather_lock" : "");
+    int lxr = run && lx.pid == (uint32_t)g_st_pid, old = nob || (run && g_build != 3);
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"no_yellow_tint\":[\"%s\",\"%s\",\"\"],\"coke_baggie\":[\"%s\",\"%s\",\"\"],\"heavy_thunder\":[\"%s\",\"%s\",\"\"],",
+                          !yel ? "off" : old || (lxr && lx.yt < 0) ? "skip" : lxr && lx.yt > 0 ? "on" : "wait", !yel ? "" : old ? "build" : lxr && lx.yt < 0 ? "code" : "",
+                          !bag ? "off" : old || (lxr && (lx.bg < 0 || lx.needs_said)) ? "skip" : lxr && lx.bg > 0 ? "on" : "wait",
+                          !bag ? "" : old ? "build" : lxr && lx.bg < 0 ? "code" : lxr && lx.needs_said ? "region" : "",
+                          !thu ? "off" : old ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : "");
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
+                          !stk ? "" : old ? "build" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && (fs.stop || fs_hold || (fs.said & 2 && !(fs.at[0] && fs.at[1])));
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
                           foc ? nob || bad ? "skip" : same && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",
