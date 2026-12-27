@@ -1,6 +1,15 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
+<<<<<<< HEAD
+## New
+- **Safer for the console**: writes through the kernel are at most 4 KB at a time now. A larger one can hang the console or take it down.
+- **Water Sun Fix** (off by default) turns itself off if the console went down while it searched or was new in the game.
+- **Crash fix**: the Manifesticks asked the game for memory in a way that took it down. They use the radio station's way now, so they need `radio_station=1` and songs in the radio folder.
+- **No Yellow Tint is out again.**
+- **New parts go in one at a time**, 15 seconds apart. If the game closes right after one, only that one rests at the next start; the web UI and the log say which.
+=======
 ## New in v2.0.28
+>>>>>>> origin/main
 
 - **No clothing (Nearby NPCs)** is back for 01.002. The ELF also includes an experimental 01.003 port. The XML version of this patch is for 01.002 only.
 - Enable `no_clothing_nearby_npcs=1` in the ELF configuration. Hold **D-pad Left** and press **R3** to toggle clothing for up to 20 NPCs within 25 metres. The player toggle stays on **D-pad Down + R3**.

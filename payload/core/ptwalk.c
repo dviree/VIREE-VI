@@ -249,6 +249,10 @@ int ptwalk_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
     return PTWALK_OK;
 }
 
+/* kernel_copyin is a write into a pipe: the kernel copies up to 4 KB of it, from 8 KB on it waits for a reader that never
+ * comes, and far over 64 KB it is a kernel panic (Leonida Enhanced Edition 0b256c9). A 2 MB page cuts nothing. */
+#define PTW_WRITE_MOST 0x1000ULL
+
 int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
     if ((int32_t)pid <= 0 || !src || len == 0 || va + len < va)
         return PTWALK_RESOLVE_FAILED;
@@ -263,6 +267,7 @@ int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
         uint64_t phys = 0, n = 0;
         if (ptw_resolve_span(cr3, va + done, len - done, &phys, &n) != PTWALK_OK)
             return PTWALK_RESOLVE_FAILED;
+        if (n > PTW_WRITE_MOST) n = PTW_WRITE_MOST;
 
         if (kernel_copyin(in + done, (intptr_t)(g_ptw_dmap + phys), n) != 0)
             return PTWALK_COPY_FAILED;

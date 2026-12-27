@@ -16,6 +16,8 @@
 #define LX_TRY "/tmp/xp_host_%s.trying"
 #define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
 #define XP_WS_MARK_PATH "/tmp/xp_host_water_sun.mark"
+static long long g_boot=1000000;
+#define WS_BOOT() g_boot
 #define XP_PLDMGR_PORT 18084
 #define XP_RADIO_DIR "/tmp/xp_host_radio"
 #define XP_RADIO_USB "/tmp/xp_host_nousb%d"
@@ -475,6 +477,14 @@ int main(void){
     for(int n=0;n<200;n+=n<30?1:17){ memset(&ws,0,sizeof ws); remove(XP_WS_MARK_PATH); for(int k=0;k<4;k++) PLANT(k,at[k]); g_space=0x1000; g_space_after=-1; g_water=1; T=0; ws_tick(4,T); T=31000; g_space_after=n;
       for(int i=0;i<3000&&g_space&&!ws.done;i++){ ws_tick(4,T); T+=200; } }
     CHECK(1,"water: game closing at any point: nothing read after it");
+    #define WMARK() ({FILE*f_=fopen(XP_WS_MARK_PATH,"r"); unsigned p_=0; int a_=-1; if(f_){if(fscanf(f_,"%u %d",&p_,&a_)<2)a_=-1;fclose(f_);} a_;})
+    #define WNEW() (g_space=0x1000, g_space_after=-1, remove(XP_WS_MARK_PATH), memset(&ws,0,sizeof ws), memset(GPU,0,sizeof GPU), g_water=1, T=0, ws_tick(4,T), T=31000, ws_tick(4,T))
+    WNEW(); CHECK(WMARK()==2 && ws.at,"water: the guard is on the disk while it searches");
+    ws_tick(5,T); CHECK(g_water,"water: the game closed during the search, the console did not go down: stays on");
+    WNEW(); g_boot+=600; memset(&ws,0,sizeof ws); ws_tick(4,T); CHECK(!g_water && WMARK()==-1,"water: the console went down during the search: off, also when the game has the same pid");
+    config_load(); CHECK(!g_water,"water: that is saved too");
+    WNEW(); g_water=0; ws_tick(4,T); CHECK(WMARK()==-1 && !ws.mark,"water: switched off during the search: nothing to clean up, no guard left");
+    WNEW(); while(!ws.tries&&T<900000){ ws_tick(4,T); T+=200; } CHECK(ws.tries==1 && WMARK()==-1,"water: nothing found: the guard is off between two searches");
     g_space=0x1000; g_space_after=-1; remove(XP_WS_MARK_PATH); memset(&ws,0,sizeof ws); memset(GPU,0,sizeof GPU); config_defaults(); config_save(); }
   /* crash guard: armed when snow goes on, checked at attach */
   { remove(XP_GUARD_PATH); g_snow=1; guard_check(); FILE *gf=fopen(XP_GUARD_PATH,"r");

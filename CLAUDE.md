@@ -26,6 +26,7 @@ VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`
 - XML address = RVA + 0x400000. Free code-cave area: `0x093692DC`-`0x0936C000` (page padding after .text).
 - Caves must not overlap each other. `tools/build.py` checks this. Compare against VI-Patch `src/caves.map` before choosing a spot.
 - No absolute addresses inside caves: use rip-relative (`abs2rip` in build.py converts `mov r64, imm32` to `lea`).
+- One `kernel_copyin` writes at most 4 KB (`core/ptwalk.c`, test `tests/ptwalk_host.c`): more can hang or panic the console.
 - The game's code memory on the console is execute-only: a cave must not read constants out of itself (crashed v2.0.25). Put them in immediates or data.
 - Never keep state in 0x0e6e3000-0x0e6e4000 (RVA, newer game update): it is FGNG's block, only +0xf00..+0xf90 is left to patches (crashed v2.0.24).
 - Source repos are cloned under `/home/user/ext3/` (ZiZc3 VI-Patch, Eizovoid, ViralDoom, deFIATer Miami pack in `miami/`). They may be gone in a new container.
