@@ -100,6 +100,18 @@ def npc_lines():
     code = line.get('Value')
     if {t for _, t in refs(bytes.fromhex(code), old)} != set(NPC_MAP):
         sys.exit('NPC target list changed')
+    # Compare the type-check method, not the whole vtable. Keep the original
+    # type query, pool flags, player exclusion and outfit checks intact.
+    import build as b2
+    with tempfile.TemporaryDirectory() as tmp:
+        filt = b2.assemble(dict(name='npc_filter', src='npc_filter.s', cave=0x182-8,
+                                syms={'NEXT_PED': 0x2a0}), tmp)
+    raw = bytearray.fromhex(code)
+    assert raw[0xcd:0xd5].hex() == '488b0848894c2418'
+    assert raw[0x1ba:0x1c5].hex() == '483b4424180f85db000000'
+    assert len(filt) == 8+0x1c5-0x182
+    raw[0xcd:0xd5], raw[0x182:0x1c5] = filt[:8], filt[8:]
+    code = raw.hex()
     hook = 0x06b98f24
     orig = b'\xe9' + struct.pack('<i', NPC_MAP[0x1000] - hook - 5)
     return relocate(dict(original_cave=hex(old), code=code, cave='0x08eca400',

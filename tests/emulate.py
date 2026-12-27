@@ -220,6 +220,17 @@ for version in (2,3,"003 FGNG"):
     check(ok and not st.misaligned and rd(uc,npc_addr(0xebc7d00))==0 and len(cl)==2, 'npcs: combo again -> both dressed again, list cleared, stack/callee-saved ok, calls aligned')
 
 
+    if version != 2:
+        for alt,fn,want in [(0x20002400,VF,2),(0x20002400,VF+0x80,1),(0,0,1)]:
+            uc,ARR,VF=npc_world(); ctx=npc_stubs(uc,VF)
+            q(uc,ARR+0x100,alt)
+            if alt: q(uc,alt+0x10,fn)
+            ok,st,vc,cl=npc_run(uc,ctx,True)
+            check(ok and len(cl)==want and len(vc)==want and not st.misaligned,
+                  f'NPC alternate table {alt:x}, predicate {fn:x}: {want} accepted')
+            ok,st,vc,cl=npc_run(uc,ctx,True)
+            check(ok and len(cl)==want and not rd(uc,npc_addr(0xebc7d00)), 'NPC alternate restore')
+
 # ---------------- Smooth steering ----------------
 print('== Smooth steering')
 def f2i(v): return struct.unpack('<I',struct.pack('<f',v))[0]

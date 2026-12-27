@@ -1491,6 +1491,22 @@ int main(void) {
             notify_raw("VIREE VI | %d patch(es) active", g_st_patches);
         }
         if (pid && g_build) {
+            /* The NPC patch records handles, not the visual result of the game's outfit call. */
+            if (B3) {
+                static unsigned long next_npc_read;
+                static uint32_t last_pid, last_count;
+                int idx = group_index("no_clothing_nearby_npcs");
+                if (idx >= 0 && g_ps[idx].st == PS_ON && now >= next_npc_read) {
+                    uint32_t count;
+                    next_npc_read = now + 500;
+                    if (!rd(pid, base + 0x0dba3240u, &count, sizeof count)
+                        && (pid != last_pid || count != last_count)) {
+                        logmsg(count <= 20 ? "INFO" : "WARN", "NPCs: stored handles %u/20", count);
+                        last_pid = pid;
+                        last_count = count;
+                    }
+                }
+            }
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
