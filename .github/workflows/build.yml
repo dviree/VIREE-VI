@@ -19,7 +19,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      RELEASE_32: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'f7da76c08557c0ac4e4ca4e00164d7d27ff421e4' && startsWith(github.event.head_commit.message, 'Publish VIREE VI v2.0.32') && 'v2.0.32' || '' }}
+      RELEASE_32: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '6533c09211f963daae83f6746e8ecfbcdd6c2ad5' && startsWith(github.event.head_commit.message, 'Publish VIREE VI v2.0.32') && 'v2.0.32' || '' }}
     steps:
       - uses: actions/checkout@v4
 
