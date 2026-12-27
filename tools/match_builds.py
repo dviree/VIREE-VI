@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find places of the older game build in the newer one. Only reads both files.
 
-  python3 match_builds.py eboot-002.bin eboot-003.bin [NAME=older data RVA ...]
+  python3 match_builds.py eboot-002.bin eboot-003.bin [--npc | NAME=older data RVA ...]
 
 Both are decrypted eboot.bin files; the older one may also be only its code from RVA 0 (payload/dump.c).
 Code: 8-byte pieces around the place are looked for in the newer code and vote for the distance moved. Data: every
@@ -76,9 +76,55 @@ def moved(a, b, rva, before=96, after=160, span=0x600000, step=2):
     return [(rva + d, n) for d, n in v.most_common(3)]
 
 
+IMAGE = 0x400000  # PS Patch XML virtual address base, same as gen_payload.py
+
+
+def npc_targets():
+    code = {'NPC hook': 0x0707c244 - IMAGE, 'control SETSTAT (want 19d09a0)': 0x01a4aa80}
+    for addr in (0x401000, 0x401050, 0x4012d0, 0x896e40, 0x2da9870,
+                 0x2dabd90, 0x2dac4b0, 0x3b764f0, 0x49ec6e0, 0x6048470,
+                 0x80af3b0, 0x80b09d0):
+        code[f'NPC function {addr:x}'] = addr - IMAGE
+    data = {'pad': 0xe463630, 'player': 0xe0dbcb0, 'pool': 0xe0ece80,
+            'lock': 0xb4f8b50, 'count': 0xb50656c, 'entries': 0xb506570}
+    return code, {k: v - IMAGE for k, v in data.items()}
+
+
+def branch_target(buf, pos):
+    if 0 <= pos <= len(buf) - 5 and buf[pos] in (0xe8, 0xe9):
+        return pos + 5 + struct.unpack_from('<i', buf, pos + 1)[0]
+
+
+def npc_calls(a, b, code):
+    # Repeated import stubs look alike. Match the surrounding callers instead.
+    refs = {r: [] for n, r in code.items() if n.startswith('NPC function')}
+    for hit in re.finditer(rb'[\xe8\xe9]', a):
+        pos = hit.start()
+        target = branch_target(a, pos)
+        if target in refs:
+            refs[target].append(pos)
+    for r, sites in refs.items():
+        votes = collections.Counter()
+        for p in sites[::max(1, len(sites) // 6)][:6]:
+            matches = moved(a, b, p, 48, 64, step=4)
+            if not matches or matches[0][1] < 4 or (len(matches)>1 and matches[1][1]*2 >= matches[0][1]):
+                continue
+            q = matches[0][0]
+            target = branch_target(b, q)
+            if target is not None and 0 <= target < len(b) and a[p] == b[q]:
+                votes[target] += 1
+        print(f'callers {r:x} ({len(sites)}) ->', ' '.join(f'{v:x}:{n}' for v,n in votes.most_common(3)) or 'unknown', flush=True)
+
+
 def main():
     global CODE, DATA, SHOW
-    if sys.argv[3:]:    # only these, with two controls
+    npc = sys.argv[3:] == ['--npc']
+    if npc:
+        # External targets of the relocated Nearby NPCs 2.1 blob. The private
+        # list at 0xebc7d00 is patch-owned and has no stock game references.
+        CODE, DATA = npc_targets()
+        SHOW = ()
+    elif sys.argv[3:]:    # only these, with two controls
         ask = {k: int(v, 16) for k, v in (x.split('=') for x in sys.argv[3:])}
         CODE, SHOW = {}, tuple(ask)
         DATA = {**{k: v for k, v in DATA.items() if 'G_TIME' in k or 'frame lock' in k}, **ask}
@@ -88,22 +134,38 @@ def main():
         sys.exit(f'code starts at {va:#x} / {vb:#x}, expected 0')
     if a[0x04477f50:0x04477f55] != b'\xe9\x4b\xe8\xff\xff':
         sys.exit(f'the first file is not the older build (code {len(a):#x} bytes)')
+    if npc and b[0x0432c7a0:0x0432c7a5] != bytes.fromhex('e94be8ffff'):
+        sys.exit('Expected an unmodified 003 second file')
+    if npc:
+        hook = CODE['NPC hook']
+        print('Nearby NPCs RVA candidates. Expected 003 pad df7fcb0, player dbf8000.')
+        print('002 hook', a[hook:hook+5].hex(), 'target', hex(branch_target(a, hook) or 0))
+        print('003 padding requires a runtime check' if len(b) <= 0x8ec92e0 else
+              '003 padding present in file, check runtime reservations')
     print(f'older code {len(a):#x}, newer code {len(b):#x}', flush=True)
     print('== code')
     for n, r in CODE.items():
         m = moved(a, b, r)
         print(n, f'{r:x} ->', ' '.join(f'{x:x}:{c}' for x, c in m) or 'not found')
+        if npc and n == 'NPC hook':
+            for q, votes in m:
+                if 0 <= q <= len(b)-5 and b[q] == 0xe9:
+                    target = q + 5 + struct.unpack_from('<i', b, q+1)[0]
+                    print(f'  tail jump {q:x} -> {target:x} ({votes} votes)')
+    if npc:
+        npc_calls(a, b, CODE)
     refs = collections.defaultdict(list)
-    want = {}
+    want = collections.defaultdict(list)
     for n, r in DATA.items():
         for tail in (0, 1, 2, 4):
-            want[r - tail] = (n, tail)      # disp's own target when tail bytes of immediate follow it
+            want[r - tail].append((n, tail))      # disp's own target when tail bytes of immediate follow it
     pages = {w >> 12 for w in want}
     for x in re.finditer(rb'(?=[\x05\x0d\x15\x1d\x25\x2d\x35\x3d](....))', a, re.S):
         p = x.start() + 1
         t = p + 4 + struct.unpack('<i', x.group(1))[0]
         if t >> 12 in pages and t in want:
-            refs[want[t]].append(p)
+            for key in want[t]:
+                refs[key].append(p)
     print('== data')
     for n, r in DATA.items():
         ps = [(p, tail) for tail in (0, 1, 2, 4) for p in refs.get((n, tail), [])]

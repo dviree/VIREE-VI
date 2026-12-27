@@ -767,13 +767,33 @@ int main(void){
     int cg=group_index("close_game_fix"), as=group_index("autosave_every_5_minutes"), ss=group_index("smooth_steering"), fp=group_index("first_person");
     const struct xp3_group *g3=xp3_find("close_game_fix"); const struct xp3_group *s3=xp3_find("smooth_steering");
     MEM[g3->lines[0].rva]=g3->lines[0].orig[0]; memcpy(MEM+s3->lines[1].rva, s3->lines[1].orig, s3->lines[1].len);
+    int npc=group_index("no_clothing_nearby_npcs");
+    g_on[npc]=1;
     g_on[cg]=g_on[as]=g_on[ss]=g_on[fp]=1;
     uint8_t as_keep[8]; memcpy(as_keep, MEM+XP_GROUPS[as].lines[1].rva, 8);
     apply_all(1,0);
     CHECK(MEM[g3->lines[0].rva]==g3->lines[0].patch[0], "newer build: close game fix written at its own place");
     CHECK(!memcmp(MEM+s3->lines[0].rva, s3->lines[0].patch, s3->lines[0].len) && !memcmp(MEM+s3->lines[1].rva, s3->lines[1].patch, 5), "newer build: smooth steering cave + hook written");
     CHECK(!memcmp(MEM+XP_GROUPS[as].lines[1].rva, as_keep, 8) && MEM[xp3_find("autosave_every_5_minutes")->lines[0].rva]==0, "newer build: autosave without the expected code -> nothing written, also not at the older build's place");
-    { int all=1; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) if (!xp3_find(XP_GROUPS[i].key)) all=0; CHECK(all, "newer build: every patch has its own table entry"); }
+    CHECK(g_ps[npc].st==PS_SKIP, "003 NPCs: unexpected hook skipped");
+    for (int i=0;i<XP_GROUP_COUNT;i++) CHECK(xp3_find(XP_GROUPS[i].key)!=NULL, XP_GROUPS[i].key);
+    {
+        const struct xp3_group *ng=xp3_find("no_clothing_nearby_npcs");
+        const struct xp3_line *c=ng->lines, *h=c+1;
+        memcpy(MEM+h->rva,h->orig,5);
+        memset(MEM+c->rva,0,c->len);
+        MEM[0xdba3240]=1;
+        CHECK(!apply_group3(1,0,ng) && !memcmp(MEM+h->rva,h->orig,5), "003 NPCs: occupied list skipped");
+        memset(MEM+0xdba3240,0,0xa8);
+        MEM[c->rva+0x2c0]=1;
+        CHECK(!apply_group3(1,0,ng) && !memcmp(MEM+h->rva,h->orig,5), "003 NPCs: FGNG conflict skipped");
+        MEM[c->rva+0x2c0]=0;
+        CHECK(apply_group3(1,0,ng)==1 && !memcmp(MEM+h->rva,h->patch,5), "003 NPCs: install");
+        MEM[0xdba3240]=2;
+        CHECK(apply_group3(1,0,ng)==2 && MEM[0xdba3240]==2, "003 NPCs: preserve active list");
+        MEM[0xdba3240]=0;
+        g_on[npc]=0;
+    }
     CHECK(SN_COVER==0x0d6b29c8u && SN_PTBL==0x0d347600u && SN_WCNT==WX_TCNT_RVA && SN_WTBL==WX_TTBL_RVA && SN_WCUR0==WX_TCUR_RVA, "newer build: snow addresses switched, agree with the weather block");
     { __auto_type fw=xp3_find("full_weather_fix_181_days"); CHECK(fw->count==3 && fw->lines[2].rva==0x0529beb0u, "newer build: full weather fix has the forecast skip"); }
     const struct xp3_group *f3=xp3_find("first_person");

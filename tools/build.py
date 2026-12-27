@@ -42,6 +42,8 @@ PATCHES = [
          hook=0x04895F8B, hook_len=5),
     dict(name='Max Criminal Profile', blob='max-criminal-profile.json', cave=0x0936A940,
          hook=0x04895F90, hook_len=6),
+    dict(name='No clothing (Nearby NPCs)', blob='no-clothing-npcs.json', cave=0x0936AE80,
+         hook=0x0707C244, hook_len=5, abs2rip=True),
     dict(name='First person', blob='first-person.json', cave=0x093692E0,
          hook=0x04FBE045, hook_len=19),
 ]

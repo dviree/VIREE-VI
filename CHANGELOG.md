@@ -2,7 +2,13 @@
 
 What each release said when it came out.
 
+<<<<<<< HEAD
 **New in v2.0.28:** after a kernel panic on the maintainer's console (cause not known yet; Water Sun Fix may have been on). **Writes through the kernel's direct map are cut to 4 KB** (Leonida Enhanced Edition 3.2.0 found it: one `kernel_copyin` of 8 KB or more can wait for ever, and one far over 64 KB is a panic). Ours only takes that way when the normal one is refused; the Manifesticks' price list went in pieces of 64 KB. **Water Sun Fix**'s guard is on the disk before its search starts, not only once it writes, and tells a console that went down from a game that closed. New test: `tests/ptwalk_host.c`.
+=======
+## v2.0.28
+
+Restored the optional Nearby NPCs clothing toggle for 01.002 and added experimental 01.003 support in the ELF. Enable `no_clothing_nearby_npcs=1`, then hold D-pad Left and press R3. On 003 the patch checks for memory conflicts before installation. Both versions passed emulator tests. Console verification is pending.
+>>>>>>> origin/main
 
 **New in v2.0.27:** a second console log of v2.0.25, with No Yellow Tint off, ended the same way: the game was gone 1.3 s after the **Manifesticks** had put their one call of the game's malloc into the game's frame. That call is out. The radio station's code, which gets its own memory from the game, asks for theirs too, so the sticks need the radio station (`radio_station=1`, songs in the folder). Not confirmed on a console yet.
 
