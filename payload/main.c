@@ -490,6 +490,15 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         }
     }
     if (already) return 2;
+    if (!strcmp(g->key, "no_clothing_nearby_npcs")) {
+        /* Private list of 20 handles and their state, after the steering block.
+         * Never clear someone else's data or reset an already active list. */
+        if (proc_read(pid, base + 0x0dba3240u, cur, 0xa8) || !all_byte(cur, 0xa8, 0)) {
+            g_why = "busy";
+            logmsg("WARN", "NPC list unavailable: SKIPPED");
+            return 0;
+        }
+    }
     for (uint32_t i = 0; i < g->count; i++) {
         const struct xp3_line *l = &g->lines[i];
         if (proc_write(pid, base + l->rva, l->patch, l->len) ||

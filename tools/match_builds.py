@@ -140,9 +140,8 @@ def main():
         hook = CODE['NPC hook']
         print('Nearby NPCs RVA candidates. Expected 003 pad df7fcb0, player dbf8000.')
         print('002 hook', a[hook:hook+5].hex(), 'target', hex(branch_target(a, hook) or 0))
-        print('003 zero runs >=1276 bytes (check reservations separately):',
-              [(hex(0x8ec92e0 + m.start()), len(m[0])) for m in
-               re.finditer(rb'\x00{1276,}', b[0x8ec92e0:0x8ecc000])])
+        print('003 padding requires a runtime check' if len(b) <= 0x8ec92e0 else
+              '003 padding present in file, check runtime reservations')
     print(f'older code {len(a):#x}, newer code {len(b):#x}', flush=True)
     print('== code')
     for n, r in CODE.items():

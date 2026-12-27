@@ -1,4 +1,4 @@
-"""Cross-check the NAS matcher against the relocated 002 XML and known 003 callers."""
+"""Cross-check the NAS matcher against the relocated 002 XML and synthetic callers."""
 import contextlib
 import io
 from pathlib import Path
@@ -33,3 +33,21 @@ with contextlib.redirect_stdout(io.StringIO()) as out:
     mb.npc_calls(a, b, {'NPC function test': 320})
 assert '-> 180:1' in out.getvalue(), out.getvalue()
 print('NPC XML targets and synthetic call match OK')
+
+# Independently verify all game targets against the existing 003 player patch.
+import b3
+import capstone
+import json
+md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+md.detail = True
+known = set()
+player = json.loads(Path(b3.SRC).read_text())['groups']['no_clothing']
+for line in player['lines']:
+    for ins in md.disasm(bytes.fromhex(line['patch']), int(line['rva'], 16)):
+        if 'rip' in ins.op_str:
+            known.add(ins.address + ins.size + ins.disp)
+        if ins.mnemonic == 'call' and ins.op_str.startswith('0x'):
+            known.add(int(ins.op_str, 16))
+assert set(b3.NPC_MAP.values()) - known == {0xdba3240}
+assert mb.branch_target(bytes.fromhex(b3.npc_lines()[1]['orig']),0) + 0x6b98f24 == 0xff0
+print('003 player patch confirms all 18 external game targets')

@@ -31,7 +31,7 @@
 | Max Relationship / Criminal Profile | blobs (Web-Trainer) | 0x0936ad20 / 0x0936a940 | 0x04895f8b / 0x04895f90 |
 | Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette | VI-Patch/Eizovoid, plain byte patches | none | various |
 
-Removed on request: 60 FPS, 1080p, PS5 preset on PS5 Pro with PSSR, Infinite Stamina. No clothing (Nearby NPCs) is back for 002 only. Smooth steering was removed and is back (2026-12-19).
+Removed on request: 60 FPS, 1080p, PS5 preset on PS5 Pro with PSSR, Infinite Stamina. No clothing (Nearby NPCs) is back for 002 and experimental on 003 (RVA 0x06b98f24, code 0x08eca400, list 0x0dba3240). Smooth steering was removed and is back (2026-12-19).
 
 ## Data used by caves
 Own state: Smooth steering 0x0ebc5f00 (0x14 B), NPC list at 0x0ebc7d00 (+0xA8), Mandy state 0x0ebc7ec0, Weather 0x0ebc7f00. Game globals: pad table 0x0e463630 (+0x30 now, +0x34 previous), player 0x0e0dbcb0, ped pool 0x0e0ece80, stat character table 0x0b543d30, stat setter 0x01e4aa80, lock/unlock thunks 0x401050 / 0x401000.

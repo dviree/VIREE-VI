@@ -80,6 +80,33 @@ def assemble(k, r):
     return cave_lines(r, code)
 
 
+# Nearby NPCs 2.1: 002 RVAs -> 003. All external game targets also occur
+# in the 003 player clothing patch. Keep the saved NPC handles separate.
+NPC_MAP = {
+    0x1000: 0xff0, 0x1050: 0x1040, 0x12d0: 0x2a10,
+    0x496e40: 0x38aef0, 0x29a9870: 0x277d8f0, 0x29abd90: 0x32dfee0,
+    0x29ac4b0: 0x32e0600, 0x37764f0: 0x3764ef0, 0x45ec6e0: 0x44a22e0,
+    0x5c48470: 0x5b3f720, 0x7caf3b0: 0x7c19cb0, 0x7cb09d0: 0x7c1b480,
+    0xe063630: 0xdf7fcb0, 0xdcdbcb0: 0xdbf8000, 0xdcece80: 0xdc092b0,
+    0xb0f8b50: 0xb054400, 0xb10656c: 0xb061e1c, 0xb106570: 0xb061e20,
+    0xe7c7d00: 0xdba3240,
+}
+
+
+def npc_lines():
+    import xml.etree.ElementTree as ET
+    line, _ = ET.parse(XML).find(".//Metadata[@Name='No clothing (Nearby NPCs)']/PatchList")
+    old = int(line.get('Address'), 16) - 0x400000
+    code = line.get('Value')
+    if {t for _, t in refs(bytes.fromhex(code), old)} != set(NPC_MAP):
+        sys.exit('NPC target list changed')
+    hook = 0x06b98f24
+    orig = b'\xe9' + struct.pack('<i', NPC_MAP[0x1000] - hook - 5)
+    return relocate(dict(original_cave=hex(old), code=code, cave='0x08eca400',
+                         hook=hex(hook), hook_len=5, hook_orig=orig.hex(),
+                         remap={hex(k): hex(v) for k, v in NPC_MAP.items()}))
+
+
 def build():
     d = json.load(open(SRC))
     keys = re.findall(r'<Metadata[^>]*Name="([^"]+)"', open(XML, encoding='utf-8').read())
@@ -93,6 +120,7 @@ def build():
            '/* Patches on the newer game build. A line is written only where the game holds orig (or patch already). */',
            'struct xp3_line { uint32_t rva; uint32_t len; const uint8_t *orig; const uint8_t *patch; };',
            'struct xp3_group { const char *key; const char *note; uint32_t count; const struct xp3_line *lines; };', '']
+    groups['no_clothing_nearby_npcs'] = dict(source='Miami 2.1, 003 port', lines=npc_lines())
     rows, spans = [], []
     for gi, (k, g) in enumerate(sorted(groups.items())):
         ls = []
