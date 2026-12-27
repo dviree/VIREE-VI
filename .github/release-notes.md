@@ -1,10 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
-## New
-- **Safer for the console**: writes through the kernel are at most 4 KB at a time now. A larger one can hang the console or take it down.
-- **Water Sun Fix** (off by default) turns itself off if the console went down while it searched or was new in the game.
+## New in v2.0.30
 
-Not confirmed on a console yet.
+- **No clothing (Nearby NPCs)** on 01.003 now waits for the delayed patch pass. With FGNG running, VIREE VI checks two smaller code regions and the NPC list before installing the patch. It skips the patch if either region is occupied. Mandy can use the same space.
+- Enable `no_clothing_nearby_npcs=1` and hold **D-pad Left** while pressing **R3**. The separate player option (`no_clothing`) can still conflict with FGNG.
+- The 003 change is ELF-only. Emulator and host tests cover the split layout. Console verification is pending.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 

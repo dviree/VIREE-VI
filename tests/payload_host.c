@@ -792,6 +792,23 @@ int main(void){
         MEM[0xdba3240]=2;
         CHECK(apply_group3(1,0,ng)==2 && MEM[0xdba3240]==2, "003 NPCs: preserve active list");
         MEM[0xdba3240]=0;
+        memcpy(MEM+h->rva,h->orig,5);
+        memset(MEM+c->rva,0x55,c->len);
+        const struct xp3_line *fgc=npc_fg.lines;
+        for(int i=0;i<2;i++) memset(MEM+fgc[i].rva,0,fgc[i].len);
+        MEM[fgc[1].rva]=1;
+        CHECK(!apply_group3(1,0,&npc_fg) && !MEM[fgc->rva] && !memcmp(MEM+h->rva,h->orig,5), "NPC split: second region busy leaves first and hook intact");
+        MEM[fgc[1].rva]=0;
+        MEM[fgc->rva]=1;
+        CHECK(!apply_group3(1,0,&npc_fg) && !memcmp(MEM+h->rva,h->orig,5), "NPC split: Mandy conflict skipped");
+        MEM[fgc->rva]=0;
+        g_fg_on=1;
+        g_ps[npc].st=PS_SKIP; g_ps[npc].why="later";
+        apply_late(1,0);
+        CHECK(xp3_late(ng->key) && g_ps[npc].st==PS_ON && !memcmp(MEM+h->rva,fgc[2].patch,5) && MEM[c->rva]==0x55, "NPC split: delayed installation preserves FGNG");
+        g_fg_on=0;
+        for(int i=0;i<3;i++) memcpy(MEM+fgc[i].rva,fgc[i].orig,fgc[i].len);
+        memset(MEM+c->rva,0,c->len);
         g_on[npc]=0;
     }
     CHECK(SN_COVER==0x0d6b29c8u && SN_PTBL==0x0d347600u && SN_WCNT==WX_TCNT_RVA && SN_WTBL==WX_TTBL_RVA && SN_WCUR0==WX_TCUR_RVA, "newer build: snow addresses switched, agree with the weather block");

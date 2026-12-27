@@ -461,6 +461,7 @@ static int g_late_hold; /* 1 = apply_all leaves them for later */
 static int g_late_n;    /* how many wait */
 static int g_region_rests; /* region_watch: the game closed right after a start with it */
 static int xp3_late(const char *key) {
+    if (!strcmp(key, "no_clothing_nearby_npcs")) return 1; /* never hand the NPC hook to FGNG */
     if (!strcmp(key, "remove_regional_censorship")) return g_region_rests; /* it works only from the start */
     static const char *const k[] = { "autosave_every_5_minutes", "first_person", "max_criminal_profile" };
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (!strcmp(k[i], key)) return 1;
@@ -569,6 +570,15 @@ static int apply_late(uint32_t pid, uint64_t base) {
         const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
         if (!g3 || g_ps[i].st != PS_SKIP || !g_ps[i].why || strcmp(g_ps[i].why, "later")) continue;
         g_why = "";
+        if (g_fg_on && !strcmp(g3->key, "no_clothing_nearby_npcs")) {
+            if (!stop) {
+                g_ps[i].why = "busy";
+                logmsg("WARN", "NPCs: game could not be paused, skipped");
+                continue;
+            }
+            g3 = &npc_fg;
+            logmsg("INFO", "NPCs: checking split layout after FGNG");
+        }
         int r = apply_group3(pid, base, g3);
         g_ps[i].why = r ? NULL : g_why;
         g_ps[i].st = r ? PS_ON : PS_SKIP;

@@ -107,6 +107,34 @@ def npc_lines():
                          remap={hex(k): hex(v) for k, v in NPC_MAP.items()}))
 
 
+def npc_split():
+    """FGNG occupies the original 003 NPC location. Split at the first helper."""
+    main, hook = npc_lines()
+    old = int(main['rva'], 16)
+    code = bytes.fromhex(main['patch'])
+    cut = 0x3ec
+    assert code[cut-1] == 0xc3 and len(code) == 0x4fc
+    # Mandy may use the first span. Runtime preflight checks both before writing.
+    pieces = ((0, cut, 0x08ec9c00), (cut, len(code), 0x08ecbe00))
+    lines = []
+    for lo, hi, dest in pieces:
+        block = bytearray(code[lo:hi])
+        before = refs(block, old + lo)
+        expected = []
+        for pos, target in before:
+            end = target - struct.unpack_from('<i', block, pos)[0] - (old + lo)
+            for a, b, where in pieces:
+                if old+a <= target < old+b:
+                    target = where + target - old - a
+                    break
+            struct.pack_into('<i', block, pos, target - dest - end)
+            expected.append((pos, target))
+        assert refs(block, dest) == expected
+        lines.append(dict(rva=hex(dest), orig='00'*len(block), patch=block.hex()))
+    hook['patch'] = (b'\xe9' + struct.pack('<i', pieces[0][2]-int(hook['rva'],16)-5)).hex()
+    return lines + [hook]
+
+
 def build():
     d = json.load(open(SRC))
     keys = re.findall(r'<Metadata[^>]*Name="([^"]+)"', open(XML, encoding='utf-8').read())
@@ -143,7 +171,16 @@ def build():
             if s < e2 and s2 < e and n != n2 and frozenset((n, n2)) not in excl:
                 sys.exit(f'overlap: {n} and {n2} at {s:#x}')
     out += ['', f'#define XP3_GROUP_COUNT {len(rows)}u', 'static const struct xp3_group XP3_GROUPS[] = {']
-    out += rows + ['};', '', '#endif', '']
+    out += rows + ['};', '']
+    split = npc_split()
+    for i, line in enumerate(split):
+        for label in ('orig', 'patch'):
+            values = ', '.join(f'0x{x:02x}' for x in bytes.fromhex(line[label]))
+            out.append(f'static const uint8_t npc_{label}_{i}[] = {{ {values} }};')
+    out.append('static const struct xp3_line npc_fg_lines[] = {')
+    for i, line in enumerate(split):
+        out.append(f'    {{ {line["rva"]}u, sizeof npc_patch_{i}, npc_orig_{i}, npc_patch_{i} }},')
+    out += ['};', 'static const struct xp3_group npc_fg = { "no_clothing_nearby_npcs", "", 3, npc_fg_lines };', '', '#endif', '']
     return '\n'.join(out)
 
 

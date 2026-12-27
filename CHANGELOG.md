@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.30
+
+The 003 Nearby NPCs toggle now installs during the delayed patch pass. With FGNG it uses two smaller code regions and skips installation if either is occupied. The player clothing patch is unchanged. Console testing is pending.
+
 **New in v2.0.29:** after a kernel panic on the maintainer's console (cause not known yet; Water Sun Fix may have been on). **Writes through the kernel's direct map are cut to 4 KB** (Leonida Enhanced Edition 3.2.0 found it: one `kernel_copyin` of 8 KB or more can wait for ever, and one far over 64 KB is a panic). Ours only takes that way when the normal one is refused; the Manifesticks' price list went in pieces of 64 KB. **Water Sun Fix**'s guard is on the disk before its search starts, not only once it writes, and tells a console that went down from a game that closed. New test: `tests/ptwalk_host.c`.
 
 ## v2.0.28
