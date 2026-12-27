@@ -203,12 +203,12 @@ def npc_run(uc,c,combo):
     c['vcalls'].clear(); c['clothes'].clear(); c['st'].misaligned.clear()
     SENT=0x20009000; rsp=0x7f080008; q(uc,rsp,SENT)   # entered by a jmp at a frameless tail call: rsp % 16 == 8
     init,xm=seed(uc,rsp)
-    uc.emu_start(npc_patch[1][0],SENT,count=300000)
+    uc.emu_start(npc_patch[-1][0],SENT,count=300000)
     ok=uc.reg_read(UC_X86_REG_RSP)==rsp+8 and all(uc.reg_read(GPR[k])==init[k] for k in ('rbx','rbp','r12','r13','r14','r15'))
     return ok,c['st'],c['vcalls'],c['clothes']
-for version in (2,3):
+for version in (2,3,"003 FGNG"):
     npc_patch = (entry('No clothing (Nearby NPCs)') if version==2 else
-                 [(0x800000000+int(l['rva'],16),bytes.fromhex(l['patch'])) for l in b3.npc_lines()])
+                 [(0x800000000+int(l['rva'],16),bytes.fromhex(l['patch'])) for l in (b3.npc_lines() if version==3 else b3.npc_split())])
     print('== No clothing (Nearby NPCs)',version)
     uc,ARR,VF=npc_world(); ctx=npc_stubs(uc,VF)
     ok,st,vc,cl=npc_run(uc,ctx,False)
