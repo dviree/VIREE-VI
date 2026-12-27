@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.32
+
+Max Focus stays enabled across quick game exits, including crashes. The web UI shows a pending search while character data is missing. Save backup and validation checks remain in place.
+
 ## v2.0.31
 
 Nearby NPCs on 003 uses seven smaller blocks with FGNG, accepts compatible NPC types and logs the number of stored handles. The test build worked on 01.003.002 with FGNG.

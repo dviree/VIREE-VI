@@ -18,6 +18,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      RELEASE_32: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'f7da76c08557c0ac4e4ca4e00164d7d27ff421e4' && startsWith(github.event.head_commit.message, 'Publish VIREE VI v2.0.32') && 'v2.0.32' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +57,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y clang lld llvm
           wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
           sudo unzip -q -d /opt ps5-payload-sdk.zip
-          V="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}"
+          V="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version || env.RELEASE_32 }}"
           V="${V#v}"
           make -C payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk XP_VERSION="${V:-dev}"
           sha256sum payload/VIREE_VI.elf
@@ -68,10 +70,10 @@ jobs:
             payload/VIREE_VI.elf
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
+        if: env.RELEASE_32 == 'v2.0.32' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version || env.RELEASE_32 }}
         run: |
           [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $TAG"; exit 1; }
           gh release create "$TAG" src/PPSA38500.xml payload/VIREE_VI.elf \
@@ -80,9 +82,9 @@ jobs:
             --notes-file .github/release-notes.md
 
       - name: Update the Payload Manager catalog (repo.json on main)
-        if: github.event_name == 'workflow_dispatch' && inputs.version != '' && github.ref == 'refs/heads/main'
+        if: env.RELEASE_32 == 'v2.0.32' || github.event_name == 'workflow_dispatch' && inputs.version != '' && github.ref == 'refs/heads/main'
         env:
-          TAG: ${{ inputs.version }}
+          TAG: ${{ inputs.version || env.RELEASE_32 }}
         run: |
           python3 - <<'PY'
           import hashlib, json, os, datetime

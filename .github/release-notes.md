@@ -1,11 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
-## New in v2.0.31
+## New in v2.0.32
 
-- **No clothing (Nearby NPCs)** on 01.003 now uses seven smaller code blocks with FGNG. It checks all seven before installation and skips the patch if any block is busy.
-- More NPC types qualify when they share the same type check. The log shows the number of NPCs tracked after a toggle. This count does not confirm a visible outfit change for each model.
-- Enable `no_clothing_nearby_npcs=1`, hold **D-pad Left** and press **R3**. Repeat to restore clothing. The limit remains 20 NPCs within 25 m.
-- The test build worked on PS5 Pro with FGNG and 01.003.002. Coverage of every NPC model is unverified. These changes apply to the ELF only. The separate player option is unchanged.
+- **Max Focus** stays enabled when GTA VI closes within a minute of a write. The ELF logs the exit and retries at the next game start, including after a crash. Disable Max Focus manually if crashes recur.
+- The web UI shows a pending search when a character's Focus data is missing. Backup and record checks still run before writing.
+- This change applies to the ELF only. Host tests cover a game exit 42 seconds after a write. Console verification is pending.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
