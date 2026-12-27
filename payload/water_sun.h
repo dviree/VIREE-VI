@@ -8,8 +8,11 @@
  * shadow = shadow * cloud. The shaders are game data in the GPU's memory, so they are found by their exact 32 bytes;
  * nothing is written until all four are found. Searched in slices from the main loop.
  *
- * XP_WS_MARK_PATH holds "<game pid> <1 = patched less than 60 s ago>" while shaders may be patched: a restarted ELF
- * then knows, and a game that died within the 60 s turns the fix off (it crashed the game on one console once). */
+ * XP_WS_MARK_PATH holds "<game pid> <state> <when the console started>" while it searches or shaders may be patched:
+ * state 1 = patched less than 60 s ago, 2 = searching, 0 = else. A restarted ELF then knows, a game that died within the
+ * 60 s turns the fix off (it crashed the game on one console once), and so does a console that went down in 1 or 2: the
+ * search reads physical memory. */
+#include <time.h>
 #include "core/ptwalk.h"
 
 #ifndef XP_WS_MARK_PATH
@@ -37,7 +40,7 @@ static const uint64_t WS_RANGE[2][2] = { {0x1068000000ull, 0x1076000000ull}, {0x
 static struct {
     uint32_t pid;
     uint64_t space;                /* the game's page tables at the attach */
-    int on, done, mark, armed;     /* mark: shaders may be patched (file on disk) */
+    int on, done, mark, armed, hunt; /* hunt: the file says searching; mark: shaders may be patched (file on disk) */
     int n, more, range, tries, seen, back, bad;
     uint64_t at;                   /* where the search goes on, 0 = start a new one */
     unsigned long since, next, t0, armed_ms;
@@ -78,13 +81,28 @@ static int ws_all(int on) {
     return bad ? -1 : 0;
 }
 
-static int ws_mark(int armed) {
+#ifndef WS_BOOT
+static long long ws_boot(void) { /* when the console started: a pid can come back after that */
+    struct timespec t;
+    return clock_gettime(CLOCK_MONOTONIC, &t) ? 0 : (long long)time(NULL) - (long long)t.tv_sec;
+}
+#define WS_BOOT() ws_boot()
+#endif
+static int ws_file(int state) { /* on the disk before anything goes on: a panic loses what is not */
     FILE *f = fopen(XP_WS_MARK_PATH, "w");
     if (!f) return -1;
-    int bad = fprintf(f, "%u %d\n", ws.pid, armed) < 0;
-    if (fclose(f) || bad) return -1;
+    int bad = fprintf(f, "%u %d %lld\n", ws.pid, state, WS_BOOT()) < 0 || fflush(f) || fsync(fileno(f));
+    return fclose(f) || bad ? -1 : 0;
+}
+static int ws_mark(int armed) {
+    if (ws_file(armed)) return -1;
     ws.mark = 1;
     return 0;
+}
+/* the search is over or given up: back to what the file said before it */
+static void ws_calm(void) {
+    if (ws.hunt) { if (ws.mark) ws_file(0); else remove(XP_WS_MARK_PATH); }
+    ws.hunt = 0;
 }
 
 static void ws_look(const uint8_t *buf, uint64_t base) { /* one chunk plus the 32 bytes after it */
@@ -130,18 +148,26 @@ static int ws_search(void) { /* 1 = a whole search is finished */
 
 static void ws_attach(uint32_t pid, unsigned long now) {
     unsigned p = 0;
-    int armed = 0;
+    int armed = 0, down;
+    long long boot = 0;
     FILE *f = fopen(XP_WS_MARK_PATH, "r");
     memset(&ws, 0, sizeof(ws));
     ws.pid = pid; ws.since = now;
     if (!f) return;
-    if (fscanf(f, "%u %d", &p, &armed) != 2) p = 0;
+    if (fscanf(f, "%u %d %lld", &p, &armed, &boot) < 2) p = 0;
     fclose(f);
-    if (p == pid) { ws.mark = 1; return; } /* this ELF was started again: the same game */
+    boot -= WS_BOOT();
+    down = boot < -120 || boot > 120; /* the console was started since */
+    if (p == pid && !down) { ws.mark = 1; return; } /* this ELF was started again: the same game */
     remove(XP_WS_MARK_PATH);
-    if (!armed || !g_water) return;
+    if (!armed || (armed == 2 && !down) || !g_water) return;
     g_water = 0;
     config_save();
+    if (down) {
+        logmsg("WARN", "water_sun_fix: the console went down while it was %s -> water_sun_fix=0", armed == 2 ? "searching" : "new in the game");
+        notify_raw("VIREE VI | The console went down last time, Water Sun Fix turned off");
+        return;
+    }
     logmsg("WARN", "CrashGuard 60s: game died within 60 s of water_sun_fix last time -> water_sun_fix=0 (set it back to 1 in config.txt to retry)");
     notify_raw("VIREE VI | CrashGuard: game crashed last time, Water Sun Fix turned off");
 }
@@ -151,6 +177,7 @@ static void ws_tick(uint32_t pid, unsigned long now) {
     if ((int)g_water != ws.on) {
         int all = 0;
         if (ws.on) all = !ws.at && ws.done && !ws_all(0);
+        ws_calm();
         if (ws.mark) ws_mark(0); /* turned off by hand: no crash to blame */
         if (all) logmsg("INFO", "water_sun_fix: off, %d place(s) put back", ws.n);
         ws.on = (int)g_water;
@@ -177,7 +204,12 @@ static void ws_tick(uint32_t pid, unsigned long now) {
         ws.done = ws.tries = 0; ws.next = now + 5000ul;
         return;
     }
+    if (!ws.hunt) { /* never without the guard */
+        if (ws_file(2)) { ws.next = now + 60000ul; return; }
+        ws.hunt = 1;
+    }
     if (!ws_search()) return;
+    ws_calm();
     ws.tries++;
     int n = 0;
     for (int k = 0; k < WS_N; k++) n += ws.seen >> k & 1;

@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **KERNEL PANIC on the user's console 2026-12-27 after v2.0.27's good log, cause OPEN.** User thinks a patch like Water Sun Fix was switched on; kstuff-ng 1.06 is the other suspect. No log seen yet: ask for viree_vi-prev.log + water_sun.mark. v2.0.28 = kernel writes cut to 4 KB, Water Sun Fix guard covers the search. Offered, not answered: remove Water Sun Fix. Leonida 3.2.0 also has No Relationship Loss, First Person Sights, More Map Markers (NOT taken, ask). The naked NPC patch was asked for again and declined.
 0. **v2.0.27 on a console: first log 2026-12-27 10:48-10:50, no crash** up to its last line (72 s after the attach, story loaded): region word 0x1001, `coke_baggie: in`, `manifesticks: in` (2 menu places, 4 shop lists, both $5), thunder storm 60 -> 100 %, station on the wheel, game's memory through the station works. NOT confirmed by the user yet: longer play, using a baggie, buying a stick, the locked thunderstorm's closed sky (the lock was `rain`). Watch: `max_focus_save: 1 record(s) for Jason, 0 for Lucia` at the story's load. No Yellow Tint was removed on the user's request: do not add it again unless asked. No item pictures (Leonida's bagpic.h not ported).
 Waiting on hardware results from the user. Do not change patch code before these arrive.
 1. **Radio station in the car** (`radio_station=1`, v2.0.3-test2) and **no visible snow** (v2.0.2): waiting for the user's log. Max Strength / Cardio were removed on request (2026-12-24), Max Focus was put back the same day; do not add them again unless asked.

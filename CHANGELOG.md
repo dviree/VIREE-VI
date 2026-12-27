@@ -2,6 +2,8 @@
 
 What each release said when it came out.
 
+**New in v2.0.28:** after a kernel panic on the maintainer's console (cause not known yet; Water Sun Fix may have been on). **Writes through the kernel's direct map are cut to 4 KB** (Leonida Enhanced Edition 3.2.0 found it: one `kernel_copyin` of 8 KB or more can wait for ever, and one far over 64 KB is a panic). Ours only takes that way when the normal one is refused; the Manifesticks' price list went in pieces of 64 KB. **Water Sun Fix**'s guard is on the disk before its search starts, not only once it writes, and tells a console that went down from a game that closed. New test: `tests/ptwalk_host.c`.
+
 **New in v2.0.27:** a second console log of v2.0.25, with No Yellow Tint off, ended the same way: the game was gone 1.3 s after the **Manifesticks** had put their one call of the game's malloc into the game's frame. That call is out. The radio station's code, which gets its own memory from the game, asks for theirs too, so the sticks need the radio station (`radio_station=1`, songs in the folder). Not confirmed on a console yet.
 
 **New in v2.0.26:** **No Yellow Tint is removed.** It took the game down in v2.0.25: it kept its numbers behind its code, and the game's code memory can be executed but not read. The other new parts go in one at a time, 15 s apart, and one that takes the game down rests at the next start until it is switched off and on. The same guard for Remove Regional Censorship covers 40 s of the start instead of 60, so it is not blamed for another part. Not confirmed on a console yet.

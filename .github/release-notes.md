@@ -1,6 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Safer for the console**: writes through the kernel are at most 4 KB at a time now. A larger one can hang the console or take it down.
+- **Water Sun Fix** (off by default) turns itself off if the console went down while it searched or was new in the game.
 - **Crash fix**: the Manifesticks asked the game for memory in a way that took it down. They use the radio station's way now, so they need `radio_station=1` and songs in the radio folder.
 - **No Yellow Tint is out again.**
 - **New parts go in one at a time**, 15 seconds apart. If the game closes right after one, only that one rests at the next start; the web UI and the log say which.
