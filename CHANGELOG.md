@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.31
+
+Nearby NPCs on 003 uses seven smaller blocks with FGNG, accepts compatible NPC types and logs the number of stored handles. The test build worked on 01.003.002 with FGNG.
+
 ## v2.0.30
 
 The 003 Nearby NPCs toggle now installs during the delayed patch pass. With FGNG it uses two smaller code regions and skips installation if either is occupied. The player clothing patch is unchanged. Console testing is pending.

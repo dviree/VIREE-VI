@@ -1,10 +1,11 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
-## New in v2.0.30
+## New in v2.0.31
 
-- **No clothing (Nearby NPCs)** on 01.003 now waits for the delayed patch pass. With FGNG running, VIREE VI checks two smaller code regions and the NPC list before installing the patch. It skips the patch if either region is occupied. Mandy can use the same space.
-- Enable `no_clothing_nearby_npcs=1` and hold **D-pad Left** while pressing **R3**. The separate player option (`no_clothing`) can still conflict with FGNG.
-- The 003 change is ELF-only. Emulator and host tests cover the split layout. Console verification is pending.
+- **No clothing (Nearby NPCs)** on 01.003 now uses seven smaller code blocks with FGNG. It checks all seven before installation and skips the patch if any block is busy.
+- More NPC types qualify when they share the same type check. The log shows the number of NPCs tracked after a toggle. This count does not confirm a visible outfit change for each model.
+- Enable `no_clothing_nearby_npcs=1`, hold **D-pad Left** and press **R3**. Repeat to restore clothing. The limit remains 20 NPCs within 25 m.
+- The test build worked on PS5 Pro with FGNG and 01.003.002. Coverage of every NPC model is unverified. These changes apply to the ELF only. The separate player option is unchanged.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
