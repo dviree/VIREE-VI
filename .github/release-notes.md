@@ -1,15 +1,11 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
-## New
-- **Crash fix**: the Manifesticks asked the game for memory in a way that took it down. They use the radio station's way now, so they need `radio_station=1` and songs in the radio folder.
-- **No Yellow Tint is out again.**
-- **New parts go in one at a time**, 15 seconds apart. If the game closes right after one, only that one rests at the next start; the web UI and the log say which.
+## New in v2.0.28
 
-From [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) 3.1.0 by lowbit, newer game update only, all on by default. Not confirmed on a console with this ELF yet.
-- **Heavier thunder rain** (`heavy_thunder`): thunderstorms rain as hard as the game can, under a closed sky when locked with `weather_lock=thunderstorm`. Snow has to be off.
-- **Coke Baggie** (`coke_baggie`) works, and Basic Beach and The Lock Box sell the **Manifesticks** (`manifesticks`), $5 each. Both need Remove Regional Censorship, which now goes in at the game's start, where it has an effect.
-- **Keep a copy of your save**: loading a save while these items are hidden removes the ones you have.
-- **PSSR sky flash fix** is the same patch as Leonida's *PSSR auto exposure*; on a PS5 Pro it is on by itself.
+- **No clothing (Nearby NPCs)** is back for 01.002. The ELF also includes an experimental 01.003 port. The XML version of this patch is for 01.002 only.
+- Enable `no_clothing_nearby_npcs=1` in the ELF configuration. Hold **D-pad Left** and press **R3** to toggle clothing for up to 20 NPCs within 25 metres. The player toggle stays on **D-pad Down + R3**.
+- The NPC option defaults to off. On 003 it skips installation if another mod occupies the required memory. This can happen with FGNG.
+- Tested in emulation and host tests. Console testing is still pending.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
@@ -26,6 +22,7 @@ Use **one** of them, not both:
 | Remove Regional Censorship | 1.3 | exploitizm |
 | Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
 | Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
+| No clothing (Nearby NPCs, D-pad Left + R3) | 2.1 | [Miami Complete Edition](https://github.com/deFIATer/ps-patch-miami-complete-edition), deFIATer / ZiZc3 |
 | No clothing (D-pad Down + R3) | 2.2 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | First person (R3 + D-pad Right) | 1.0 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | Smooth steering | 1.1 | Diner0l ([GTA6-Car-Smooth-Control](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT), hot-wiring fix by lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
