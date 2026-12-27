@@ -272,10 +272,11 @@ static void web_patches(int fd) {
                           !thu ? "off" : old || (lxr && lx.rest & 12u) ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : lxr && lx.rest & 12u ? "rested" : "");
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said || lx.rest & 2u)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
                           !stk ? "" : old ? "build" : lxr && lx.rest & 2u ? "rested" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
-    int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && (fs.stop || fs_hold || (fs.said & 2 && !(fs.at[0] && fs.at[1])));
+    int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && fs.stop;
+    int searching = same && (fs.said & 2) && (!fs.at[0] || !fs.at[1]);
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
-                          foc ? nob || bad ? "skip" : same && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",
-                          foc ? nob ? "build" : bad ? "stats" : "" : undo ? bad ? "stats" : fs.did[0] || fs.did[1] ? "undone" : "undo" : "");
+                          foc ? nob || bad ? "skip" : same && !searching && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",
+                          foc ? nob ? "build" : bad ? "stats" : searching ? "focus_search" : "" : undo ? bad ? "stats" : fs.did[0] || fs.did[1] ? "undone" : "undo" : "");
     const char *h = game && build ? g_hz_why : "wait";
     int hz_on = !strcmp(h, "on"), hz_wait = !strcmp(h, "wait"), was_off = !strcmp(h, "off"), off = hz60;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"refresh_hz\":[\"%s\",\"%s\",\"\"]}}",

@@ -105,9 +105,7 @@ static void fs_scan(uint32_t pid, uint64_t arena) {
 #define XP_FOCUS_BK XP_DATA_DIR "/max_focus_backup.txt"
 #endif
 #define FS_CALM  2              /* looks 15 s apart */
-#define FS_GUARD_MS 60000ul
-static int fs_hold;             /* the game ended right after a write: hands off until switched off and on, or a new start */
-
+#define FS_EXIT_LOG_MS 60000ul
 /* 12 bytes, only if the record is still what was read. proc_write, as every other patch: the plain write (proc_write_rw)
  * was refused on the console (user's log 2026-12-26, v2.0.10).
  * 1 = the game changed it meanwhile: later */
@@ -221,9 +219,7 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         fs.next = now + 60000ul;    /* the save must be loaded first */
         return;
     }
-    static int was_on;
-    if (on != was_on) { was_on = on; fs_hold = 0; }
-    if (fs.stop || fs_hold || (!on && !fs_bk.have[0] && !fs_bk.have[1])) return;
+    if (fs.stop || (!on && !fs_bk.have[0] && !fs_bk.have[1])) return;
     if (fs.idx < fs.n) {            /* searching */
         fs_scan(pid, fs.arena[fs.idx++]);
         if (fs.idx < fs.n) return;
@@ -263,10 +259,8 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         }
 }
 
-/* The game is gone: right after a write of ours, the next start stays untouched */
+/* A quick exit can be intentional. Record it without changing the next start. */
 static void focus_gone(uint32_t pid, unsigned long now) {
-    if (fs.pid != pid || !fs.wrote || now - fs.wrote >= FS_GUARD_MS) return;
-    fs_hold = 1;
-    logmsg("WARN", "max_focus_save: the game ended %lu s after the write: rests now (switch it off and on to try again)", (now - fs.wrote) / 1000ul);
-    notify_raw("VIREE VI | Max Focus rests: the game closed right after it");
+    if (fs.pid != pid || !fs.wrote || now - fs.wrote >= FS_EXIT_LOG_MS) return;
+    logmsg("INFO", "max_focus_save: game ended %lu s after the write, settings unchanged", (now - fs.wrote) / 1000ul);
 }

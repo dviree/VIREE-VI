@@ -407,16 +407,15 @@ int main(void){
     NEWGAME(); RUN(150000); CHECK(LV(JA)==1, "focus save: closed without saving -> undone again at the next start");
     NEWGAME(); RUN(480000); { FILE *bf=fopen(XP_FOCUS_BK,"r"); CHECK(!bf && !fs_bk.have[0] && !fs_bk.have[1], "focus save: save has own levels -> undo finished"); if(bf) fclose(bf); }
     P32(SG,JA+0x34,3); NEWGAME(); RUN(150000); CHECK(LV(JA)==3, "focus save: 4/4 earned by playing later is never lowered");
-    /* a save that is still loading, and the guard */
+    /* a save that is still loading, and a quick exit */
     memcpy(SG,keep,sizeof SG); remove(XP_FOCUS_BK); memset(&fs_bk,0,sizeof fs_bk); on=1; NEWGAME(); RUN(62000);
     for(int k=0;k<8;k++){ P32(SG,LU+0x20,100+k); P32(SG,JA+0x20,200+k); RUN(15000); }
     CHECK(LV(LU)==0 && LV(JA)==1 && !fs.wrote, "focus save: record still changing (a save loads) -> nothing written");
     RUN(90000); CHECK(LV(LU)==3 && LV(JA)==3, "focus save: calm for 30 s -> written");
     { uint32_t was[9], v[3]={0,0,0}; fs_record(9,fs.at[0],0,was); P32(SG,LU+0x2c,99); CHECK(fs_put(9,0,was,v,t)==1 && LV(LU)==3, "focus save: changed between look and write -> not written"); }
-    fs.wrote=t; focus_gone(9,t+61000); CHECK(!fs_hold, "focus save: game closed a minute later -> no guard");
-    focus_gone(9,t+5000); CHECK(fs_hold==1, "focus save: game gone right after a write -> guard");
-    P32(SG,LU+0x34,1); NEWGAME(); RUN(200000); CHECK(LV(LU)==1, "focus save: guard: next start untouched");
-    on=0; RUN(400); on=1; RUN(200000); CHECK(!fs_hold && LV(LU)==3, "focus save: switched off and on -> tries again");
+    fs.wrote=t; focus_gone(9,t+42000);
+    P32(SG,LU+0x34,1); NEWGAME(); RUN(200000);
+    CHECK(on && LV(LU)==3 && !fs.stop, "focus save: quick exit does not require toggling Max Focus on next start");
     memcpy(SG,keep,sizeof SG); remove(XP_FOCUS_BK); memset(&fs_bk,0,sizeof fs_bk);
     memcpy(SG,keep,sizeof SG); mkdir(XP_FOCUS_BK ".tmp",0755); on=1; NEWGAME(); RUN(150000); CHECK(!memcmp(keep,SG,sizeof SG) && fs.stop, "focus save: own level cannot be kept -> nothing changed"); rmdir(XP_FOCUS_BK ".tmp");
     memset(&fs_bk,0,sizeof fs_bk); REC(0x30000,0x072b3ff4u,0,0,0); NEWGAME(); RUN(150000); CHECK(LV(LU)==0 && LV(0x30000)==0 && LV(JA)==3, "focus save: two records for one character -> that one is not written");
@@ -893,7 +892,8 @@ int main(void){
     memset(&fm,0,sizeof fm); PT_(1,0)=100; PLAY(75000); CHECK(seen==32 && PT_(1,0)==75 && PT_(0,0)==53, "max focus: off, next start, not saved before: put back then");
     memset(&fm,0,sizeof fm); on=1; deaf=1; seen=0; PLAY(400000); CHECK(fm.a[0].bad==3 && PT_(0,0)==53, "max focus: the game does not take it: three tries, then left alone"); deaf=0;
     memset(&fm,0,sizeof fm); *(uint32_t*)(MEM+DF+0x18)=32; seen=0; PLAY(300000); CHECK(!(seen&48) && fm.blind<0 && PT_(0,0)==53, "max focus: the table says another attribute: nothing asked"); *(uint32_t*)(MEM+DF+0x18)=33;
-    memset(&fm,0,sizeof fm); fs_hold=1; seen=0; PT_(1,0)=100; on=0; PLAY(200000); CHECK(!seen && PT_(1,0)==100, "max focus: resting after a crash: neither up nor back"); fs_hold=0; on=1;
+    memset(&fm,0,sizeof fm); seen=0; PT_(1,0)=100; on=1; PLAY(200000);
+    CHECK(PT_(0,0)==100 && PT_(1,0)==100, "max focus: automatic retry on new game without toggling");
     memcpy(MEM+FM_SITE,"\xe9\x40\x05\xb8\x04",5); MEM[FM_RELCAVE]=0xe8; put32(MEM+FM_RELCAVE+1,FM_REL-(FM_RELCAVE+5u)); memcpy(own,MEM+FM_RELCAVE,16); memset(&fm,0,sizeof fm); FRUN(63000);
     CHECK(*(uint32_t*)(MEM+FM_RELCAVE+1)==FM_CAVE-(FM_RELCAVE+5u) && MEM[FM_SITE]==0xe9, "max focus: beside Max Relationship: its first call is used"); FRUN(300200); CHECK(!memcmp(own,MEM+FM_RELCAVE,16) && fm.phase==4, "max focus: never passed there: given back after 5 minutes");
     memcpy(MEM+FM_SITE,"\xe8\x30\x54\x43\xfd",5); MEM[S1]=0x90; memset(&fm,0,sizeof fm); PT_(0,0)=53; PLAY(90000); CHECK(!fm.stop && fm.meter_off && MEM[S1]==0x90 && PT_(0,0)==100, "max focus: other code at the meter: only the log is without it");
@@ -901,7 +901,7 @@ int main(void){
     MEM[FM_SETATTR+20]^=1; memset(&fm,0,sizeof fm); PLAY(90000); CHECK(fm.stop && PT_(0,0)==53, "max focus: another setter: left alone");
     memcpy(MEM+FM_LOOK[2].at,FM_LOOK[2].is,12); ((uint32_t*)(MEM+TH))[100]=35000; memset(&fm,0,sizeof fm); PT_(0,0)=5300; PLAY(90000); CHECK(PT_(0,0)==35000, "max focus: points in thousands are fine too"); ((uint32_t*)(MEM+TH))[100]=100;
     g_build=2; memset(&fm,0,sizeof fm); seen=0; PLAY(90000); CHECK(!seen && !fm.in, "max focus: older build: story data only, as before");
-    fs_hold=0; fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0; remove(XP_FOCUS_ATTR);
+    fs.wrote=0; memset(&fm,0,sizeof fm); g_build=0; remove(XP_FOCUS_ATTR);
     memcpy(MEM+FM_CAVE,kc,sizeof kc); memcpy(MEM+S1,k1,16); memcpy(MEM+S2,k2,16); memcpy(MEM+FM_SITE,k3,16); memcpy(MEM+FM_RELCAVE,k4,16); memcpy(MEM+FM_METER,ks,32); memcpy(MEM+OB,ko,sizeof ko); memcpy(MEM+FM_CHARTAB,kt,8); }
   { /* ---- extras.h: Coke Baggie, Manifesticks, heavier thunder (newer game update) ---- */
     int keep_b=g_build, keep_snow=g_snow_live; g_build=3; g_snow_live=0; g_wx_lock=0; g_markov=0;

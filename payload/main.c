@@ -1513,7 +1513,7 @@ int main(void) {
             rain_tick(pid, base, (int)g_rain, now);
             stuck_tick(pid, base, g_stuck && !g_markov && !g_wx_lock, now);
             focus_tick(pid, base, (int)g_focus, now);
-            fm_tick(pid, base, g_focus && !fs_hold, fs.pid == pid ? fs.top : (const int[2]){ 0, 0 }, now);
+            fm_tick(pid, base, g_focus, fs.pid == pid ? fs.top : (const int[2]){ 0, 0 }, now);
             ws_tick(pid, now);
             lx_tick(pid, base, region_on() ? 1 + g_region_rests : 0, now);
             relation_tick(pid, base, now);

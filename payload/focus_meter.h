@@ -192,7 +192,7 @@ static int fm_code(uint32_t pid, uint64_t base) {
     if (!have && (proc_write(pid, base + FM_CAVE, FM_CODE, sizeof FM_CODE) || rd(pid, base + FM_CAVE, cur, sizeof cur) || memcmp(cur, FM_CODE, sizeof cur))) return -1;
     if (proc_write(pid, base + FM_METER, zero, sizeof zero)) return -1; /* METER, ASK, DONE, VAL0, VAL1 */
     if (fm.meter_off) return 0;
-    fs.wrote = elapsed_ms();        /* the game gone within a minute of this: rests (focus_gone) */
+    fs.wrote = elapsed_ms();        /* time for the exit log */
     int stop = !xp_kill(pid, SIGSTOP), bad = 0;
     for (unsigned i = 0; i < 2; i++) {
         want[0] = 0xe9; put32(want + 1, to[i] - (site[i] + 5u)); want[5] = want[6] = 0x90;
@@ -307,7 +307,7 @@ static void fm_tick(uint32_t pid, uint64_t base, int on, const int top[2], unsig
     if (fm.pid != pid) { memset(&fm, 0, sizeof fm); fm.pid = pid; fm.start = now; fm.next = now + 60000ul; fm_bk_read(); return; }
     if (!B3 || fm.stop || (long)(now - fm.next) < 0) return;
     fm.next = now + (fm.site ? 200ul : 1000ul);
-    if (fs_hold || (!on && !fm_bk.have[0] && !fm_bk.have[1])) { if (fm.site) fm_off(pid, base); return; }
+    if (!on && !fm_bk.have[0] && !fm_bk.have[1]) { if (fm.site) fm_off(pid, base); return; }
     if (!on && (fm.phase == 1 || fm.phase == 3)) fm_off(pid, base);
     if (!fm.in) {
         if (fm_code(pid, base)) { fm.stop = 1; logmsg("WARN", "max_focus: left alone until the next start"); return; }
