@@ -1374,7 +1374,7 @@ int main(void) {
         config_defaults();
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
-    if (g_web && !web_start()) tile_setup();
+    if (g_web && !web_start()) tile_setup(0);
     {
         uint8_t on[XP_GROUP_COUNT];
         char list[1024];

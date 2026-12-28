@@ -437,6 +437,7 @@ static void web_car(int fd, const char *q) {
     web_text(fd, 200, "ok");
 }
 
+static int tile_setup(int again); /* tile.h */
 static void web_handle(int fd) {
     static char req[16384];
     char *hend = NULL, *q, *path, *sp;
@@ -497,6 +498,10 @@ static void web_handle(int fd) {
         web_text(fd, 200, m);
     } else if (post && !strcmp(path, "/api/radio")) web_radio(fd, q);
     else if (post && !strcmp(path, "/api/car")) web_car(fd, q);
+    else if (post && !strcmp(path, "/api/tile")) {
+        if (tile_setup(1) < 0) web_text(fd, 400, "PS5:an tog inte emot appen, se loggen");
+        else web_text(fd, 200, "Klart: VIREE VI ligger under Media");
+    }
     else if (post && !strcmp(path, "/api/delete")) {
         char p2[400], name[128];
         if (web_path(q, p2, sizeof(p2), name, sizeof(name)) || remove(p2)) web_text(fd, 400, "not deleted");

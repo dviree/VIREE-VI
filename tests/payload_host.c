@@ -26,6 +26,7 @@ static long long g_boot=1000000;
 #define XP_RADIO_CTL_PORT 18112
 #define XP_RADIO_LOCK_PORT 18118
 #define XP_WEB_PORT 18095
+#define XP_TILE_OK "/tmp/xp_host_tile.txt"
 #define XP_FOCUS_BK "/tmp/xp_host_focus_bk.txt"
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_MODE_DONE "/tmp/xp_host_fgmode.done"
@@ -768,7 +769,8 @@ int main(void){
       CHECK(strstr(ob,"[FGNG] launch: stopped; console PS5 Pro") && !strstr(ob,"old line") && !strstr(ob," ms 2026"), "log: FGNG's new black box lines mirrored (head cut, old lines not)"); }
     CHECK(fg_left_pid("launch ended: code 11, pid 241, hooked 0, Auto-Launch is Off: FGNG is off for this start only, and Auto-Launch is On again for the next start")==241, "FGNG: a start it leaves alone is seen in its log");
     CHECK(!fg_left_pid("launch ended: code 0, pid 241, hooked 1, ok") && !fg_left_pid("launch ended: code 11, pid 241, hooked 0, ps5-mvfg runs") && !fg_left_pid("launch ended: code 7, pid 241, hooked 0, x") && !fg_left_pid("launch: stopped"), "FGNG: every other start keeps the 45 s wait");
-    CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
+    unlink(XP_TILE_OK); CHECK(tile_setup(0)==1 && !access(XP_TILE_OK,F_OK), "tile: noted once the PS5 took it"); unlink(XP_TILE_OK);
+    CHECK(tile_setup(0)==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
 
     fails+=station_tests();

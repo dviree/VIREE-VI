@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.36
+
+The **VIREE VI app in the PS5's Media tab** is installed again when an earlier install failed: the ELF only looked whether its files were there and never tried again. The Log page has a button that installs it again.
+
 ## v2.0.35
 
 The web UI is on port **42069** now (was 8095, which Dump Forge uses too). The VIREE VI tile on the PS5 follows by itself; bookmarks and home screen icons on a phone must be made again.
