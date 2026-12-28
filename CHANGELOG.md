@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.74
+
+- **Fair races** (`fair_races`, page Bil: Rättvisa lopp, on by default): in a race the game no longer helps the others. Its rubber banding is turned off, their extra power and top speed are taken away, they do not go faster than their cars can, and the check that puts a stuck one back is off. Also when you drive yourself. The idea is No Rubberbanding's; the code is our own. Unlike that mod it does not move a car back that the game has put near you.
+- Not confirmed on a console yet.
+
 ## v2.0.73
 
 - **Own driver and Racing, the steering**: two console logs showed that the car never did what our driver told it, so the game's driver drove, and slowly. The names of the wheel, gas and brakes were given to the game the wrong way round; it is corrected after the game's own code. The nitrous had the same fault.

@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Fair races** (page Bil, Rättvisa lopp, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
 - **Own driver and Racing, the steering is corrected**: the car never did what our driver told it, so the game's driver drove, slowly. Not confirmed on a console yet.
 - **Racing**: in a race no waypoint is needed any more.
 - **Auto Drive, new type "Racing"**: as fast as the car can, like Speed 4 of AutoDriveUnlocked 2.0 (EraSoftware, MIT): our own driver, in the traffic and in races. Not confirmed on a console yet.

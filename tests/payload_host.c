@@ -100,7 +100,7 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 /* calls.h: the game's side */
 static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
-  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int nodes, sea; volatile int stars; float mid[4], wide; float hx, hy; volatile int pf[2], sets; volatile uint64_t who; int engine, starts, list, nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int nodes, sea; int nrclear, nrmax, nrpower, nrwarp, law; float nrcap, nrtop; volatile int stars; float mid[4], wide; float hx, hy; volatile int pf[2], sets; volatile uint64_t who; int engine, starts, list, nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 /* k 99ths of a circle, without the math library */
 static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ double n=x*0.997986676472+y*0.063423919657; y=y*0.997986676472-x*0.063423919657; x=n; } *s=(float)x; *c=(float)y; }
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
@@ -130,6 +130,8 @@ static void *game_thread(void *x){ (void)x;
       case 0x6bf7c70: { float p[4]; memcpy(p,a,16); cg.nodes++; if(a[2]!=MBASE+SC_ARGS+16||a[3]!=MBASE+SC_ARGS+32||a[4]!=1) printf("FAIL police: road arguments\n"); r[0]=!(cg.sea&&p[0]>cg.pos[0]+50); p[0]+=5; p[2]=7; if(r[0]) memcpy(MEM+SC_ARGS+16,p,16); } break; case 0x6cd0200: r[0]=!cg.engine; break; case 0x6cd0400: cg.starts++; if(a[2]!=1||a[3]!=1||a[4]) printf("FAIL engine: arguments\n"); cg.engine=0; break;
       case 0x6c50ad0: cg.straights++; cg.sdrv=a[0]; { float q[4]; memcpy(q,a+4,16); cg.sx=q[0]; cg.sy=q[1]; } cg.sv=bf(a[6]); if(bf(a[7])!=2.f||a[8]||a[9]||a[2]!=0xCC) printf("FAIL straight: arguments\n"); break;
       case EY_CAVE: if(memcmp(MEM+EY_CAVE,EY_MEMORY_CODE,sizeof EY_MEMORY_CODE)||a[0]!=0x800005000ull||a[1]!=EY_SIZE) printf("FAIL own: malloc arguments\n"); r[0]=0xc100000; break;
+      case NR_CLEAR: cg.nrclear++; MEM[NR_ON]=0; break; case NR_MAX: if(a[0]!=0xCC) printf("FAIL fair: whose top speed\n"); cg.nrmax++; cg.nrcap=bf(a[2]); break; case NR_POWER: if(a[0]!=0xCC||bf(a[2])!=1.f) printf("FAIL fair: power\n"); cg.nrpower++; break;
+      case NR_TOP: if(a[0]!=0xCC) printf("FAIL fair: whose percent\n"); cg.nrtop=bf(a[2]); break; case NR_WARP: cg.nrwarp++; break; case NR_LAW: r[0]=cg.law; break; case NR_EST: { float w=50; memcpy(r,&w,4); } break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
     memcpy(MEM+SC_ARGS,r,16); __sync_synchronize(); *st=3; }
@@ -1135,6 +1137,16 @@ int main(void){
         for(int i=0;i<100;i++) CIRC(99-i,1); ONIT(0); cg.hx=1; DRV(1600); CHECK(ad.mode==AD_RACE && rc.back && ad.to[0]>2050, "race: the next course, stored backwards: the way the car points"); for(int i=0;i<100;i++) CIRC(99-i,0); U32(SL+RC_SLOT+0x10)=99; ONIT(3); DRV(1600); CHECK(!rc.back && rc.n==99 && ad.to[0]>2050, "race: and one stored forwards again");
         cg.temp=0; cg.speed=0; DRV(9000); CHECK(cg.temp==3||ad.push||ad.backing, "race: stuck once it has started: gets loose"); cg.speed=50; DRV(3000);
         U32(SL+RC_SLOT+0x10)=0; DRV(2400); CHECK(ad.mode==AD_RACE, "race: the course gone for a moment"); cg.temp=0; DRV(3600); CHECK(cg.temp==1 && ad.mode==AD_STOPPING, "race: over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"race is over") && !ad.race, "race: and says so");
+        { /* rubber.h */ static const struct { uint32_t at; uint64_t id; } nid[6]={{NR_CLEAR+0x16b,0xfddb022b453e91adull},{NR_MAX+0xbe,0xd264ee6c33562751ull},{NR_TOP+0xe4,0x8b353295ca526c73ull},{NR_POWER+0x123,0xad41e5e73182066bull},{NR_WARP+0x471,0x52d51748927c61ddull},{NR_LAW+0x157,0x1a222320871fded3ull}};
+          uint32_t was=U32(OB+0xe8); uint64_t blk=U64(AI+0x100+8); U64(AI+0x100+8)=OB; SQ(VO,1000,500); SQ(OB,1100,500); for(int i=0;i<6;i++) U64(nid[i].at)=nid[i].id; memset(&nr,0,sizeof nr); U32(OB+0xe8)=0x180000; DRV(3000); CHECK(!nr.on && !cg.nrmax, "fair: no race: nothing is touched");
+          U32(SL+RC_SLOT+0x10)=100; g_fair=0; MEM[NR_ON]=1; DRV(3000); CHECK(!nr.on && !cg.nrmax && !cg.nrclear, "fair: turned off: nothing"); g_fair=1;
+          DRV(2000); CHECK(nr.on && cg.nrclear==1 && !MEM[NR_ON], "fair: the help for all is turned off"); CHECK(cg.nrmax==1 && cg.nrcap>52.4f && cg.nrcap<52.6f && cg.nrwarp==1 && cg.nrtop==0.f && cg.nrpower==1 && nr.n==1, "fair: a car of the race: held to what it can do");
+          MEM[NR_ON]=1; DRV(9000); CHECK(cg.nrclear==2 && cg.nrpower>=3 && cg.nrmax==1, "fair: again and again, the top speed once");
+          U32(SL+RC_SLOT+0x10)=0; DRV(3000); CHECK(nr.on && cg.nrmax==1, "fair: the course gone for a moment"); DRV(5000); CHECK(!nr.on && cg.nrmax==2 && cg.nrcap==0.f, "fair: over: its own again");
+          U32(SL+RC_SLOT+0x10)=100; U32(OB+0xe8)=0x100000; cg.nrpower=0; DRV(4000); CHECK(nr.on && !nr.n && cg.nrmax==2, "fair: the ordinary traffic is left alone"); U32(OB+0xe8)=0x180000; cg.law=1; DRV(4000); CHECK(nr.n==1 && cg.nrmax==2 && !cg.nrpower, "fair: so are the police"); cg.law=0;
+          memset(&nr,0,sizeof nr); DRV(2000); CHECK(cg.nrmax==3, "fair: held once more"); g_fair=0; DRV(1600); CHECK(cg.nrmax==4 && cg.nrcap==0.f && !nr.on, "fair: turned off in the middle: let go at once");
+          config_save(); g_fair=1; config_load(); CHECK(!g_fair, "fair: kept in config.txt"); config_defaults(); CHECK(g_fair==1, "fair: on unless turned off"); config_save(); config_load();
+          U32(NR_CLEAR+0x16b)=0; memset(&nr,0,sizeof nr); cg.nrmax=0; DRV(3000); CHECK(nr.in<0 && !cg.nrmax, "fair: another game: left alone"); U32(SL+RC_SLOT+0x10)=0; U32(OB+0xe8)=was; U64(AI+0x100+8)=blk; memset(&nr,0,sizeof nr); T+=10000; }
         cg.stars=0; cg.hx=0; cg.hy=1; U64(RC_ROUTES)=0; memcpy(cg.pos,kp,16); g_way=kw; g_ad_type=kt; U64(0xd211078)=0; cg.speed=20; T+=20000; }
       { /* flee.h */ int kw=g_way, kt=g_ad_type; g_way=0; g_ad_ask=3; DRV(1000); U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.apno=0; T+=20000;
         /* models: the car ahead's one is the police's */
