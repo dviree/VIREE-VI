@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.91
+
+- **Auto drive in the cinematic camera, done as AutoDriveUnlocked 2.0 does it** (EraSoftware, MIT). The user: it does not work (v2.0.90). Found by reading, no log yet: ours was given to the car while the game's own auto drive stayed on, and when the game then said that its own was off, ours took that for the player's stop. Now the game's own is switched off first (SET_PLAYER_AUTOPILOT_DISABLED), holding Circle for half a second stops ours, and the game has its own back when Circle is up. The start is also seen by the driving task in the car, should the game's function say no. L2 gives the game's Speed 3 again. More lines in the log ("cinematic:").
+
 ## v2.0.90
 
 - **Hotel fast travel: no longer in the ceiling.** The game puts a person 1.03 m above the height it is given, and ours was the middle of the body: 1 m too high on every trip on foot. In The Y Hotel's corridor (2.70 m high) the head went into the ceiling, and twice the player hung there (the console's logs, v2.0.88). Now the feet are put on the floor. It was not the door, as v2.0.89 took it to be: the place outside the room is the old one again. If the game should take a height as it is, it is put right before the player is let go. The check after each trip stays.

@@ -116,7 +116,7 @@ static void travel_fn(int i, const uint64_t *a, uint64_t *r){ float f[4]; tw.n++
     case TF_LIGHT: if((uint32_t)a[2]==0xE3A0BAC9u&&a[3]) tw.beam++; break; case TF_BLINK: if(a[3]) tw.blink++; break; } }
 /* helps.h's functions, at HFN+i*0x100, and what its thread asks in every frame */
 #define CNF 0x6f07800u /* cine.h: at CNF+i*0x100 */
-static struct { int on, cam; } cw;
+static struct { volatile int on, cam, off; } cw;
 #define QF 0x6f07000u /* siren.h: at QF+i*0x100 */
 static struct { volatile int on, act, puts; } qw;
 static volatile int g_half; /* another driver with the player's first half, as on the console */
@@ -143,7 +143,7 @@ static void *game_thread(void *x){ (void)x;
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
     if(f>=TS&&f<TS+TF_N*0x100){ travel_fn((f-TS)/0x100,a,r); f=1; }
-    if(f>=CNF&&f<CNF+CN_N*0x100){ r[0]=(f-CNF)/0x100==CN_DRIVES?cw.on:cw.cam; f=1; }
+    if(f>=CNF&&f<CNF+CN_N*0x100){ switch((f-CNF)/0x100){ case CN_DRIVES: r[0]=cw.on; break; case CN_CAMERA: r[0]=cw.cam; break; case CN_MAY: r[0]=!cw.off; break; case CN_BLOCK: cw.off=(int)(((uint64_t*)(MEM+SC_ARGS))[0]); if(cw.off) cw.on=0; } f=1; }
     if(f>=QF&&f<QF+0x600){ int i=(f-QF)/0x100; if(a[0]!=0xCA) printf("FAIL quiet siren: whose\n"); if(i==QS_ISON) r[0]=qw.on; else { qw.act=(int)a[2]; qw.puts++; } f=1; }
     if(f>=SIN&&f<SIN+0x400){ int i=(f-SIN)/0x100; if(i!=SI_INSIDE&&a[1]!=0x3F) printf("FAIL sprint: whose pace\n"); if(i==SI_WHERE) r[0]=sq_in?77:0; else if(i==SI_INSIDE) r[0]=(uint32_t)a[0]==77; else if(i==SI_PACE){ sq_pace=bf(a[2]); sq_set++; } else sq_free++; f=1; }
     if(f>=HFN&&f<HFN+HF_N*0x100){ helps_fn((f-HFN)/0x100,a,r); f=1; }
@@ -1321,16 +1321,21 @@ int main(void){
         #define OWNDRIVE() do{ cw.on=cw.cam=1; U32(TK+0xd0)=0x3f9e2; U32(TK+0x244)=U32(TK+0x248)=1; U32(TK+0x140)=0x4000003; F32(TK+0x1d4)=15.f; F32(TK+0x210)=5.f; F32(TK+0x214)=6.f; }while(0)
         #define TAP(b) do{ *(uint16_t*)(MEM+SC_CTL+2)|=(b)|1; DRV(400); }while(0)
         memset(&cn,0,sizeof cn); cg.autos=0; DRV(32000); CHECK(cn.in==1 && !cn.on && !cg.autos, "cinematic: the functions by their ids; the game's does not drive: nothing");
-        OWNDRIVE(); DRV(2000); CHECK(cn.on && ad.pad && ad.mode==AD_OFF && !cg.autos && cn.at==2 && cn.style==0x4000003, "cinematic: the game's drives, and is left alone");
-        TAP(0x200); CHECK(cn.at==3 && ad.mode==AD_OFF, "cinematic: R2: the game's Speed 3"); *(uint16_t*)(MEM+SC_CTL+2)|=0x200; DRV(200); *(uint16_t*)(MEM+SC_CTL+2)|=0x200; DRV(200);
-        CHECK(ad.mode==AD_WAY && ad.type==AD_PARTNER && ad.cine && cg.amode==3 && cg.aspeed==120.f && cg.ato[0]==0.f && g_ad_type==1, "cinematic: R2 at Speed 3: Speed it up (Jason), the chosen type stays");
-        F32(TK+0x1d4)=120.f; DRV(3000); { int n=cg.autos; DRV(6000); CHECK(cg.autos==n && ad.mode==AD_WAY, "cinematic: drives, asked once"); U32(TK+0x248)=2; F32(TK+0x1d4)=15.f; DRV(1000); CHECK(cg.autos>n && cg.amode==3, "cinematic: the game sets its own speed: ours again"); F32(TK+0x1d4)=120.f; }
-        *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(2000); CHECK(ad.mode==AD_WAY, "cinematic: a stick only turns the camera"); cg.vclear=0; TAP(0x100);
-        CHECK(ad.mode==AD_OFF && cn.on && cn.at==3 && cg.amode==1 && cg.aspeed==15.f && cg.astyle==0x4000003 && cg.ato[0]==5.f && !cg.vclear && ad.pad, "cinematic: L2: the game's own again, in the same task"); DRV(1000);
-        TAP(0x200); CHECK(ad.mode==AD_WAY && ad.cine, "cinematic: R2: ours again"); DRV(2000); cw.on=0; DRV(1400); CHECK(ad.mode==AD_OFF && cg.vclear && !ad.cine && !ad.pad, "cinematic: stopped as in the game: off");
-        OWNDRIVE(); DRV(1600); TAP(0x200); DRV(400); TAP(0x200); DRV(2000); CHECK(ad.cine, "cinematic: once more"); cw.on=cw.cam=0; *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(1600); CHECK(ad.mode==AD_WAY && !ad.cine, "cinematic: the camera is left: drives on"); *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(400); CHECK(ad.mode==AD_OFF, "cinematic: then a stick ends it");
-        g_cine=2; OWNDRIVE(); DRV(2000); CHECK(ad.mode==AD_WAY && ad.cine, "cinematic: in place of the game's: at once"); g_ad_ask=3; DRV(3000); CHECK(ad.mode==AD_OFF, "cinematic: stopped on the web page: not again by itself"); cw.on=0; DRV(2000);
-        cg.way=0; OWNDRIVE(); DRV(3000); CHECK(ad.mode==AD_OFF && cn.wait, "cinematic: no waypoint: the game's own drives on"); cw.on=0; DRV(2000); cg.way=1;
+        #define CIRCLE(ms) do{ for(int q_=0;q_<(ms);q_+=200){ *(uint16_t*)(MEM+SC_CTL+2)|=0x2000; DRV(200); } }while(0)
+        cw.cam=1; U32(TK+0xd0)=0; DRV(2000); CHECK(!cn.on && !cg.autos, "cinematic: the camera alone: nothing");
+        OWNDRIVE(); DRV(2000); CHECK(cn.on && ad.pad && ad.mode==AD_OFF && !cg.autos && !cw.off && cn.at==2 && cn.style==0x4000003, "cinematic: the game's drives, and is left alone");
+        TAP(0x200); CHECK(cn.at==3 && ad.mode==AD_OFF, "cinematic: R2: the game's Speed 3"); TAP(0x200);
+        CHECK(ad.mode==AD_WAY && ad.type==AD_PARTNER && ad.cine && cg.amode==3 && cg.aspeed==120.f && cg.ato[0]==0.f && g_ad_type==1, "cinematic: R2 at Speed 3: Speed it up (Jason), the chosen type stays"); CHECK(cw.off && !cw.on, "cinematic: the game's own is switched off");
+        F32(TK+0x1d4)=120.f; { int n=cg.autos; DRV(9000); CHECK(cg.autos==n && ad.mode==AD_WAY && ad.cine, "cinematic: drives on though the game's says it is off"); }
+        *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(2000); CHECK(ad.mode==AD_WAY, "cinematic: a stick only turns the camera"); CIRCLE(200); DRV(1000); CHECK(ad.mode==AD_WAY, "cinematic: a tap on Circle does not stop it");
+        cg.vclear=0; TAP(0x100); CHECK(ad.mode==AD_OFF && cn.calm && cw.off && cg.amode==1 && cg.aspeed==15.f && cg.astyle==0x4000003 && cg.ato[0]==5.f && !cg.vclear && ad.pad, "cinematic: L2: the game's Speed 3 again"); DRV(3000); CHECK(cn.calm, "cinematic: and it stays");
+        TAP(0x200); CHECK(ad.mode==AD_WAY && ad.cine && !cn.calm, "cinematic: R2: ours again"); DRV(2000);
+        cg.vclear=0; CIRCLE(1000); CHECK(ad.mode==AD_OFF && cg.vclear && !ad.cine && cw.off, "cinematic: Circle held: off"); CIRCLE(2000); CHECK(cw.off && ad.mode==AD_OFF, "cinematic: still held: the game does not see it as a start"); DRV(1400); CHECK(!cw.off && !ad.pad && !cn.block, "cinematic: then the game has its own back");
+        OWNDRIVE(); DRV(1600); TAP(0x200); TAP(0x200); TAP(0x100); CHECK(cn.calm, "cinematic: Speed 3 once more"); cg.vclear=0; CIRCLE(1000); CHECK(!cn.calm && cg.vclear, "cinematic: Circle stops that too"); DRV(1400); CHECK(!cw.off && !ad.pad, "cinematic: and the game has its own back");
+        OWNDRIVE(); DRV(1600); TAP(0x200); TAP(0x200); DRV(2000); CHECK(ad.cine, "cinematic: once more"); cw.cam=0; *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(1600); CHECK(ad.mode==AD_WAY && !ad.cine && cw.off, "cinematic: the camera is left: drives on"); *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(400); CHECK(ad.mode==AD_OFF, "cinematic: then a stick ends it"); DRV(1600); CHECK(!cw.off, "cinematic: the game has its own back then too");
+        OWNDRIVE(); cw.on=0; DRV(2000); CHECK(cn.on, "cinematic: the game says no, but its task drives: seen by that"); cw.cam=0; U32(TK+0xd0)=0; DRV(1600); CHECK(!cn.on && !ad.pad, "cinematic: over");
+        g_cine=2; OWNDRIVE(); *(uint16_t*)(MEM+SC_CTL+2)|=0x2000; DRV(600); CIRCLE(1400); CHECK(ad.mode==AD_WAY && ad.cine && cw.off, "cinematic: in place of the game's: at once, Circle still held from the start"); DRV(400); g_ad_ask=3; DRV(3000); CHECK(ad.mode==AD_OFF && !cw.off, "cinematic: stopped on the web page"); U32(TK+0xd0)=0; DRV(2000);
+        cg.way=0; OWNDRIVE(); DRV(3000); CHECK(ad.mode==AD_OFF && cn.wait && cw.on && !cw.off, "cinematic: no waypoint: the game's own drives on"); cw.on=0; U32(TK+0xd0)=0; DRV(2000); cg.way=1;
         g_cine=0; OWNDRIVE(); cg.autos=0; DRV(4000); CHECK(!cn.on && !cg.autos && !ad.pad, "cinematic: turned off: nothing"); cw.on=cw.cam=0; config_save(); g_cine=1; config_load(); CHECK(g_cine==0, "cinematic: kept in config.txt"); config_defaults(); CHECK(g_cine==1, "cinematic: on unless turned off"); config_save();
         g_ad_type=kc; g_flee=kf; g_way=kw2; DRV(1000); }
       CHECK(!g_quiet && !qw.puts, "quiet siren: off unless turned on"); { struct ent c0={0xCA,1};

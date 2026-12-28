@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Auto drive in the cinematic camera**: R2 after Speed 3 gives "Speed it up (Jason)", L2 goes back. On the page Bil it can also take over at once, or be turned off. Needs a waypoint. Not confirmed on a console yet.
+- **Auto drive in the cinematic camera**: redone after AutoDriveUnlocked 2.0: the game's own is switched off first, so they no longer take the car from each other. R2 after Speed 3 gives "Speed it up (Jason)", L2 goes back, hold Circle to stop. On the page Bil it can also take over at once. Needs a waypoint. Not confirmed on a console yet.
 - **Hotel fast travel**: you were put 1 m too high, at The Y Hotel with the head in the ceiling, and got stuck. Now your feet are on the floor. Not confirmed on a console yet.
 - **Driving helps** (page Bil, Körhjälp): seat belt, sturdy vehicle, tyres that never burst, steady launches and cornering, engine power up to x2 (after better-driving, MIT). Our own driver uses the indicators. Not confirmed on a console yet.
 - **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). It works on a console; at The Y Hotel you no longer get stuck behind the room's door. If you do get stuck: a button on the page Bil takes you back to the door.
