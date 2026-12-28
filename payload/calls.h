@@ -182,8 +182,8 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[9
 #define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
 #define AD_CAP 130.f
 #define AD_CRASH 23.f
-enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING, AD_FLEE }; /* AD_FLEE: flee.h */
-static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver, 6 = read the police, both on and off, 7 = away from the police */
+enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING, AD_FLEE, AD_RACE }; /* AD_FLEE: flee.h, AD_RACE: race.h */
+static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver, 6 = read the police, both on and off, 7 = away from the police, 8 = the race */
 static struct {
     uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
@@ -299,6 +299,7 @@ static int gw_behind(struct ent car, uint32_t ms);
 /* is the script function there: its code holds its id */
 static int sc_is(uint32_t fn, uint32_t at, uint64_t id) { uint64_t v = 0; return !rd(sc.pid, sc.base + fn + at, &v, 8) && v == id; }
 static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
+static int rc_moved(void), rc_tick(const float at[4], float v, unsigned long now), rc_go(const float at[4], unsigned long now); /* race.h */
 static int ad_race(int want) {
     int bad = 0;
     if ((want ^ ad.race) & 2) {
@@ -348,8 +349,8 @@ static void ad_end(const char *lvl, const char *why) {
 }
 
 static int ad_task(void) {
-    int far = ad.mode == AD_WAY || ad.mode == AD_FLEE;
-    uint32_t gone = ad.mode == AD_FLEE ? AD_GPS : 0; /* away from the police: no route of the map */
+    int far = ad.mode == AD_WAY || ad.mode == AD_FLEE || ad.mode == AD_RACE;
+    uint32_t gone = ad.mode == AD_FLEE || ad.mode == AD_RACE ? AD_GPS : 0; /* away from the police, or along a race's course: no route of the map */
     uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(AD_GPS | AD_JOIN);
     ad.hold = 0.f;
     if (ad.ap > 0 && (!AD_AP(t) || !far || ad.straight)) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; }
@@ -362,7 +363,7 @@ static int ad_task(void) {
         int no = 0;
         if (t != 4) {
             f = AD_PT_FLAGS & ~gone;
-            no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, 2, q[0], q[1], sc_f(ad.slow ? 40.f / 3.6f : 35.f), AD_PT_USUAL & ~gone }, NULL);
+            if (ad.mode != AD_RACE || ad.ap != 2) no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, 2, q[0], q[1], sc_f(ad.slow ? 40.f / 3.6f : 35.f), AD_PT_USUAL & ~gone }, NULL);
         }
         no |= sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, AD_HURRY, q[0], q[1], v, f }, NULL);
         logmsg(no ? "WARN" : "OK", "autodrive: asked for %s driving, pace %d, %.0f km/h%s", t == 4 ? "RydeMe's" : "the partner's", AD_HURRY, (double)ad_speed() * 3.6, no ? ": no answer" : "");
@@ -383,7 +384,7 @@ static int ad_task(void) {
     ad.flags = f;
     bad |= sc_ent(SC_DSTYLE, ad.me, f, NULL);
     bad |= sc_ent(SC_DSPEED, ad.me, v, NULL);
-    logmsg(bad ? "WARN" : "OK", "autodrive: %s, %s, %.0f km/h%s", ad.mode == AD_AROUND ? "around" : gps ? "along the GPS route" : ad.mode == AD_FLEE ? "away from the police" : "straight to the waypoint",
+    logmsg(bad ? "WARN" : "OK", "autodrive: %s, %s, %.0f km/h%s", ad.mode == AD_AROUND ? "around" : gps ? "along the GPS route" : ad.mode == AD_FLEE ? "away from the police" : ad.mode == AD_RACE ? "along the course" : "straight to the waypoint",
            AD[t].name, (double)ad_speed() * 3.6, bad ? ": not every call was answered" : "");
     return bad ? -1 : 0;
 }
@@ -416,8 +417,8 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     int c;
     int then = ad.pid == pid && (ad.mode == AD_WAY || ad.mode == AD_AROUND) ? ad.mode : AD_OFF; /* after the police: on with that */
     if (mode == AD_FLEE && ad.pid == pid && ad.mode == AD_FLEE) return;
-    if (mode != AD_FLEE && g_ad_type == 6 && !g_pl_flags) { ad_say("WARN", "read the police first"); return; }
-    if (mode != AD_FLEE && g_ad_type == 4 && !g_tx_flags) { ad_say("WARN", "learn from a driver first"); return; }
+    if (mode <= AD_AROUND && g_ad_type == 6 && !g_pl_flags) { ad_say("WARN", "read the police first"); return; }
+    if (mode <= AD_AROUND && g_ad_type == 4 && !g_tx_flags) { ad_say("WARN", "learn from a driver first"); return; }
     if (sc_open(pid, base)) { ad_say("WARN", "another mod is in the way"); return; }
     if (ad.mode != AD_OFF) ad_let_go();
     int pad = ad.pad;
@@ -429,6 +430,16 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     if (sc_ent(SC_POS, ad.car, 0, r)) { ad_pad(0); ad_say("WARN", "the game is paused"); return; }
     memcpy(at, r, 16);
     if (mode == AD_WAY && ad_dist(at, to) < 15.f) { ad_pad(0); ad_say("INFO", "you are already there"); return; }
+    if (mode == AD_RACE) {
+        if (ad.type != AD_MAX) ad.type = AD_PARTNER;
+        ad.mode = AD_RACE;
+        ad.since = ad.next = now;
+        ad_pad(1);
+        if ((c = rc_go(at, now))) { ad_end("WARN", c > 0 ? "no race with a course on the map" : "the game did not answer"); return; }
+        ad_touched(1);
+        ad_say("OK", "the race");
+        return;
+    }
     if (mode == AD_FLEE) {
         if (fl_open() < 0) { ad_pad(0); ad_say("WARN", "not in this version of the game"); return; }
         if ((c = fl_ask()) < 1) { ad_pad(0); ad_say(c ? "WARN" : "INFO", c ? "the game is paused" : "the police are not after you"); return; }
@@ -503,15 +514,15 @@ static void ad_tick(unsigned long now) {
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", ad.why ? ad.why : "you are there"); return; }
-    ad_race(ad.type != 2 && ad.type != 5 && !(ad.type == 6 && g_pl_race) ? 0 : (ad.type == 2 ? 2 : 0) | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)));
+    ad_race(ad.mode == AD_RACE ? 2 | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)) : ad.type != 2 && ad.type != 5 && !(ad.type == 6 && g_pl_race) ? 0 : (ad.type == 2 ? 2 : 0) | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)));
     ad_pace(me, v, now);
-    if (ad.mode == AD_WAY || ad.mode == AD_FLEE) ad_ap_look(v, now);
+    if (ad.mode == AD_WAY || ad.mode == AD_FLEE || (ad.mode == AD_RACE && rc_moved())) ad_ap_look(v, now); /* on the grid the car stands */
     if (AD_AP(ad.type) && !ad.dumped && now - ad.since > 15000ul && v > 3.f) { uint64_t ai, t = ln_task(car, &ai); ad.dumped = 1; if (t) ln_dump("ours", t, ai); }
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
     ad_bend(me, at, v, now);
     if (g_way && ad.type) gw_look(me, car, now); /* calm drives like everybody else */
-    if (fl_tick(at, now)) return;
+    if (ad.mode == AD_RACE ? rc_tick(at, v, now) : fl_tick(at, now)) return;
     if (ad.mode == AD_WAY) {
         float left = ad_dist(at, ad.to);
         int there = left < 15.f;
@@ -861,6 +872,8 @@ static void pl_look(unsigned long now) {
 
 #include "give_way.h"
 #include "flee.h"
+#include "race.h"
+static int rc_moved(void) { return rc.moved; }
 
 static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int a;
@@ -874,11 +887,12 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         g_ad_ask = 0;
         if (a == 5) ln_ask(pid, base, now);
         else if (a == 6) pl_ask(pid, base, now);
-        else if (a <= 2 || a == 7) { ln.on = 0; ad_start(pid, base, a == 7 ? AD_FLEE : a, now); }
+        else if (a <= 2 || a == 7 || a == 8) { ln.on = 0; ad_start(pid, base, a == 7 ? AD_FLEE : a == 8 ? AD_RACE : a, now); }
         else if (ad.mode == AD_OFF) ;
         else if (a == 3) ad_end("OK", "off");
         else if (ad.mode == AD_STOPPING) ;
         else if (ad.mode == AD_FLEE) fl.type = (int)g_ad_type; /* for afterwards */
+        else if (ad.mode == AD_RACE) { ad.type = g_ad_type == AD_MAX ? AD_MAX : AD_PARTNER; ad_task(); }
         else if (g_ad_type == 6 && !g_pl_flags) ad_say("WARN", "read the police first");
         else if (g_ad_type == 4 && !g_tx_flags) ad_say("WARN", "learn from a driver first");
         else { ad.type = g_ad_type; ad.cap = AD_CAP; ad.open = 0; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }

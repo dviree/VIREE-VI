@@ -445,6 +445,7 @@ static void web_car(int fd, const char *q) {
     else if (!strcmp(c, "learn")) g_ad_ask = 5;
     else if (!strcmp(c, "police")) g_ad_ask = 6;
     else if (!strcmp(c, "flee")) g_ad_ask = 7;
+    else if (!strcmp(c, "race")) g_ad_ask = 8;
     else if (!strcmp(c, "set")) { if (ad.mode != AD_OFF) g_ad_ask = 4; }
     else { web_text(fd, 400, "bad command"); return; }
     web_text(fd, 200, "ok");

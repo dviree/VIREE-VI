@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.62
+
+**Auto Drive: races**
+- **Kör tävlingen** on the web page: drives along the race's own course instead of to the waypoint, up to 288 km/h (432 with that type). On the grid it waits for the start; when the course is gone it stops. That a race's course is a route of kind 3 in the mission's slot is known from sephirods' Coil FSD (MIT).
+
 ## v2.0.61
 
 **Auto Drive: away from the police**
