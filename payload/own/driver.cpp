@@ -286,19 +286,18 @@ struct Controls {
     bool tell(const Vehicle& v, const pilot::Pedals& p, bool handbrake) {
         const double value[4] = {flip * p.steer, p.gas, p.brake, handbrake ? 1. : 0.};
         if (held != way || !(car == v)) hold(v);
-        const int first = way == kStraight || way == kTaken ? 1 : 0, at = way == kStraight ? 4 : 3;
+        const int first = way == kStraight || way == kTaken ? 1 : 0, each = way == kStraight ? 2 : 1, at = way == kStraight ? 4 : 3;
         for (int i = 0; i < 4; i++) {
             if (value[i] == was[i]) continue;
             was[i] = value[i];
             if (way == kNativeBrakes && i == 2) own_values(first + i, bits(value[i]), 2);
-            else own_values(first + i, bits(value[i]), at);
+            else own_values(first + i * each, bits(value[i]), at);
         }
-        if (boosts != boosted) boosted = boosts, own_values(5, boosts ? 2 : 0, 3);
-        own_keep(40);
+        if (boosts != boosted) boosted = boosts, own_values(8, boosts ? 2 : 0, 3);
         return true;
     }
     bool boosts = false;
-    void letGo(const Vehicle&) { if (held) own_keep(1), held = kNone, boosts = false; }
+    void letGo(const Vehicle&) { if (held) own_release(), held = kNone, boosts = false; }
     const char* why() const { return ""; }
     void explain(const Vehicle&) const {}
 
@@ -313,10 +312,10 @@ private:
         int n = 0;
         held = way, car = v, boosted = false;
         if (way == kStraight) {
-            on[n].fn = kFindControls, on[n].flags = 1 | 4, on[n].a[0] = id, n++;
             for (const uint32_t c : controls) {
                 const uint64_t key = keyOf(c);
-                on[n].fn = kTell, on[n].flags = 1 | 2, on[n].a[1] = key >> 32 | key << 32, on[n].a[2] = 100, on[n].a[3] = 1, n++;  // as SET_VEHICLE_CONTROL_INPUT_FLOAT calls it, but for 100 ms
+                on[n].fn = kFindControls, on[n].flags = 1 | 4, on[n].a[0] = id, n++;  // a car that is gone has none: the next one is left out
+                on[n].fn = kTell, on[n].flags = 1, on[n].a[1] = key >> 32 | key << 32, on[n].a[2] = 100, on[n].a[3] = 1, n++;  // as SET_VEHICLE_CONTROL_INPUT_FLOAT calls it, but for 100 ms
             }
         } else {
             if (way == kTaken) on[n].fn = kOverride, on[n].a[0] = v.e[0], on[n].a[1] = v.e[1], on[n].a[2] = 1, n++;
@@ -326,8 +325,7 @@ private:
                 on[n].fn = kSetFloat, on[n].a[2] = keyOf(controls[i]), on[n].a[4] = way == kOther;
             }
         }
-        for (; n < 5; n++) on[n].fn = 0;
-        if (g_hasNitrous) on[5].fn = kSetInt, on[5].a[0] = v.e[0], on[5].a[1] = v.e[1], on[5].a[2] = keyOf(kBoost), n = 6;
+        if (g_hasNitrous) n = 9, on[8].fn = kSetInt, on[8].a[0] = v.e[0], on[8].a[1] = v.e[1], on[8].a[2] = keyOf(kBoost);
         off[0].fn = kOverride, off[1].fn = kBrake;
         for (own_op& o : off) o.a[0] = v.e[0], o.a[1] = v.e[1];
         own_hold(on, n, off, way == kTaken ? 1 : way == kNativeBrakes ? 2 : 0);
@@ -1568,7 +1566,7 @@ int put(const Ask& a, int n) {
         o->fn = kProbe, o->flags = 4, place(o, 0, a.f[0], a.f[1], a.f[2]), place(o, 2, a.f[3], a.f[4], a.f[5]);
         o->a[4] = 0xffffffff, o->a[5] = a.e.e[0], o->a[6] = a.e.e[1], o->a[7] = 7;
         memset(++o, 0, sizeof *o), n++;
-        o->fn = kProbeResult, o->flags = 2;
+        o->fn = kProbeResult;
         for (int i = 0; i < 4; i++) o->a[1 + i] = own_out(n, i);  // whether, where, which way that faces, and what it is
         o->a[5] = 1;
         return 2;

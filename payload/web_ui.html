@@ -105,6 +105,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 <section id="p-car" class="hide">
   <div class="card">
     <h2>Auto Drive</h2>
+    <div class="row"><label>Fart just nu</label><b id="kmh" style="font-size:28px">–</b></div>
     <div class="row"><label>Körtyp<small id="adt"></small></label>
       <select id="ad_type" onchange="adset()"><option value="calm">Lugn</option><option value="fast">Snabb</option><option value="aggressive">Aggressiv</option><option value="offroad">Terräng</option><option value="driver">Speed it up (RydeMe)</option><option value="follow">Follow (som Jason)</option><option value="police">Polis, 6 stjärnor</option><option value="partner">Speed it up (Jason)</option><option value="max">Speed it up (Jason) 432 km/h</option><option value="own">Egen förare (test)</option></select></div>
     <div class="row"><label>Trafiken väjer<small id="gwt"></small></label><select id="gw" onchange="adset()"><option value="0">Av</option><option value="1">När Auto Drive kör</option><option value="2">Även när jag kör</option></select></div>
@@ -230,7 +231,7 @@ async function upload(){const fs=[...$('files').files];if(!fs.length)return toas
  $('up').textContent=`${fs.length} uppladdade`;$('files').value='';songs();rc('start')}
 async function tile(){toast('Installerar, tar några sekunder');try{toast(await (await api('/api/tile',{method:'POST'})).text())}catch(e){toast('Fel: '+e.message)}loadLog()}
 async function loadLog(){const t=await (await api('/api/log')).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
-loadCfg();status();songs();setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
+loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'–':v+' km/h'}catch(e){$('kmh').textContent='–'}},700);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
 </script>
 </body>
 </html>

@@ -107,6 +107,7 @@ static const char XP_WEB_HTML[] =
     "<section id=\"p-car\" class=\"hide\">\n"
     "  <div class=\"card\">\n"
     "    <h2>Auto Drive</h2>\n"
+    "    <div class=\"row\"><label>Fart just nu</label><b id=\"kmh\" style=\"font-size:28px\">\342\200\223</b></div>\n"
     "    <div class=\"row\"><label>K\303\266rtyp<small id=\"adt\"></small></label>\n"
     "      <select id=\"ad_type\" onchange=\"adset()\"><option value=\"calm\">Lugn</option><option value=\"fast\">Snabb</option><option value=\"aggressive\">Aggressiv</option><option value=\"offroad\">Terr\303\244ng</option><option value=\"driver\">Speed it up (RydeMe)</option><option value=\"follow\">Follow (som Jason)</option><option value=\"police\">Polis, 6 stj\303\244rnor</option><option value=\"partner\">Speed it up (Jason)</option><option value=\"max\">Speed it up (Jason) 432 km/h</option><option value=\"own\">Egen f\303\266rare (test)</option></select></div>\n"
     "    <div class=\"row\"><label>Trafiken v\303\244jer<small id=\"gwt\"></small></label><select id=\"gw\" onchange=\"adset()\"><option value=\"0\">Av</option><option value=\"1\">N\303\244r Auto Drive k\303\266r</option><option value=\"2\">\303\204ven n\303\244r jag k\303\266r</option></select></div>\n"
@@ -232,7 +233,7 @@ static const char XP_WEB_HTML[] =
     " $('up').textContent=`${fs.length} uppladdade`;$('files').value='';songs();rc('start')}\n"
     "async function tile(){toast('Installerar, tar n\303\245gra sekunder');try{toast(await (await api('/api/tile',{method:'POST'})).text())}catch(e){toast('Fel: '+e.message)}loadLog()}\n"
     "async function loadLog(){const t=await (await api('/api/log')).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}\n"
-    "loadCfg();status();songs();setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);\n"
+    "loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'\342\200\223':v+' km/h'}catch(e){$('kmh').textContent='\342\200\223'}},700);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);\n"
     "</script>\n"
     "</body>\n"
     "</html>\n";

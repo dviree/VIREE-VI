@@ -69,8 +69,8 @@ static void told(uint32_t c, double v) {
 static void runHold(const std::vector<own_op>& l) {
     bool found = false;
     for (const own_op& o : l) {
-        if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007) w.bad++; found = true; }
-        else if (o.fn == 0x00780790) { if (!found || !(o.flags & 2) || o.a[2] != 100 || o.a[3] != 1) w.bad++; if (w.accept == 1) told(uint32_t(w.shortKeys ? o.a[1] >> 32 : o.a[1]), asF(o.a[4])); }
+        if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007 || o.flags != 5) w.bad++; found = true; }
+        else if (o.fn == 0x00780790) { if (!found || o.flags != 1 || o.a[2] != 100 || o.a[3] != 1) w.bad++; found = false; if (w.accept == 1) told(uint32_t(w.shortKeys ? o.a[1] >> 32 : o.a[1]), asF(o.a[4])); }
         else if (o.fn == 0x07bda160) { if (o.a[0] != 0x3E || o.a[1] != 0x3F) w.bad++; if (w.accept == 2 && !o.a[4]) told(name(o.a[2]), asF(o.a[3])); }
         else if (o.fn && o.fn != 0x06cd4e20 && o.fn != 0x06cb0dc0 && o.fn != 0x07bda250) w.bad++;
     }
@@ -81,7 +81,7 @@ static void step(double dt) {
     w.states[int(g_own_state)]++;
     const bool mine = g_own_state == OWN_TESTS || g_own_state == OWN_DRIVES || w.left > 0;
     w.steer = w.gas = w.brake = w.hand = 0;
-    if (w.left > 0) { runHold(w.hold); if (!--w.left) w.released++; }
+    if (w.left) runHold(w.hold);
     pilot::Car car;
     static const double measured[] = {1.1, 2.1, 2.4, 1.6};
     std::copy(measured, measured + 4, car.turns);
@@ -126,11 +126,10 @@ static void step(double dt) {
 
 extern "C" {
 int own_ask(own_op* o, int n) {
-    if (w.t > w.pauseAt && w.t < w.pauseAt + 3) { w.t += 0.4; w.left = 0; return -1; }
+    if (w.t > w.pauseAt && w.t < w.pauseAt + 3) { w.t += 0.4; return -1; }
     if (n > OWN_OPS) w.bad++;
     step(1. / 30);
     w.asks++, w.most = std::max(w.most, n);
-    uint64_t kept = 0;
     const auto out = [&](uint64_t a) -> float* { a -= OUT; if (a >= uint64_t(n) * 0x100 || a % 16) { w.bad++; static float no[4]; return no; } return o[a / 0x100].out[a % 0x100 / 16]; };
     for (int i = 0; i < n; i++) {
         own_op& q = o[i];
@@ -138,7 +137,6 @@ int own_ask(own_op* o, int n) {
         float p[4], e[4];
         memcpy(p, q.a, 16), memcpy(e, q.a + 2, 16);
         double s = 0, d = 0;
-        if (q.flags & 2) { if (!kept) continue; q.a[0] = kept; }
         q.ret[0] = q.ret[1] = 0;
         const bool car = q.a[0] == 0x3E && q.a[1] == 0x3F;
         switch (q.fn) {
@@ -151,9 +149,9 @@ int own_ask(own_op* o, int n) {
         case 0x07bd9a90: { const uint32_t c = name(q.a[2]); const double v = c == 0x74D5E091 ? w.steer * w.flip : c == 0xEA0151DC ? w.gas : c == 0x0E83633C ? w.brake : -9; if (v < -8) break; q.ret[0] = 1; out(q.a[3])[0] = float(v); } break;
         case 0x06af1040: w.find({p[0], p[1]}, &s, &d); q.ret[0] = w.height(s) < p[2]; if (q.ret[0]) out(q.a[2])[0] = float(w.height(s)); out(q.a[3])[2] = 1; break;
         case 0x06bf3dd0: w.find({p[0], p[1]}, &s, &d); q.ret[0] = d > -2 && d < 5.6; break;
-        case 0x06beadf0: q.ret[0] = 77; if (uint32_t(q.a[4]) != 0xffffffff || q.a[7] != 7) w.bad++; if (q.flags & 4) kept = 77; {
+        case 0x06beadf0: q.ret[0] = 77; if (uint32_t(q.a[4]) != 0xffffffff || q.a[7] != 7) w.bad++; {
             own_op& r = o[i + 1];
-            if (r.fn != 0x06be9460 || !(r.flags & 2) || r.a[5] != 1) w.bad++;
+            if (r.fn != 0x06be9460 || q.flags != 4 || r.flags || r.a[5] != 1) w.bad++;
             const Vec a{p[0], p[1]}, b{e[0], e[1]};
             const double far = gps::length(b - a);
             uint32_t hit = 0;
@@ -183,9 +181,9 @@ int own_ask(own_op* o, int n) {
     }
     return 0;
 }
-void own_hold(const own_op* o, int n, const own_op* off, int m) { w.hold.assign(o, o + n), w.off.assign(off, off + m), w.left = 0; if (n > OWN_HOLD) w.bad++; }
+void own_hold(const own_op* o, int n, const own_op* off, int m) { w.hold.assign(o, o + n), w.off.assign(off, off + m), w.left = 1; if (n > OWN_HOLD) w.bad++; }
 void own_values(int i, uint64_t v, int at) { if (size_t(i) < w.hold.size()) w.hold[size_t(i)].a[at] = v; }
-void own_keep(int turns) { w.left = turns > 1 ? turns : 0; if (turns <= 1) w.released++; }
+void own_release(void) { w.left = 0; w.released++; }
 uint64_t own_out(int i, int k) { return OUT + uint64_t(i) * 0x100 + uint64_t(k) * 16; }
 double own_load(void) { return 0.6; }
 int own_route(int slot, float (*p)[4], int most, uint32_t* sum) {
