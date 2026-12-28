@@ -181,7 +181,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
-#define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver, and aggressive with the game's racing setup until it has the car. ad.type is 2 then */
+#define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver. Until it has the car the game's drives as the partner (the user's choice, v2.0.77; there it is the bold one with the racing setup) */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_TEST_KMH 60 /* AutoDriveUnlocked's kTestSpeed: until the steering test is done, once per console; in a race too */
 #define AD_PUSH_KMH 30
@@ -204,7 +204,7 @@ static struct {
 
 static int ad_type(const char *s) { for (int i = 0; i < 11; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
 static const char *ad_key(uint32_t t) { return AD[t < 11 ? t : 0].key; }
-static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int)t : 0; ad.type = t == AD_OWN ? AD_PARTNER : t == AD_RACING ? 2 : t; }
+static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 
 /* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */

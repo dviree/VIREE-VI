@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.77
+
+- **Racing**: until the steering test is done the game's driver drives as in "Speed it up (Jason)", not the aggressive way. "Egen förare" was the same then and is gone from the list; who had it chosen has Racing now.
+
 ## v2.0.76
 
 - **Racing, own driver**: the 60 km/h until the steering test is done now hold in races too, as in AutoDriveUnlocked. Leaving races out was our own idea, and the test never got its chance there: three starts on a console, 75 s, always too fast or in a bend. It is needed once; after it there is no limit.
