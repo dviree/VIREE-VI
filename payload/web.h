@@ -201,9 +201,9 @@ static void web_status(int fd) {
     json_str(t, sizeof(t), rs);
     k = (size_t)snprintf(js, sizeof(js),
                          "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
-                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u}",
+                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"drive\":\"%s\",\"driving\":%d}",
                          XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
-                         g_snow);
+                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF);
     web_reply(fd, 200, "application/json", js, k);
 }
 
@@ -411,6 +411,32 @@ static void web_radio(int fd, const char *q) {
     web_text(fd, 200, "ok");
 }
 
+/* c = armour, unarmour, way, around, stop, set; type and speed go with way, around and set */
+static void web_car(int fd, const char *q) {
+    char c[16], v[32];
+    int t;
+    if (!web_q(q, "c", c, sizeof(c))) { web_text(fd, 400, "bad request"); return; }
+    if (web_q(q, "type", v, sizeof(v))) {
+        if ((t = ad_type(v)) < 0) { web_text(fd, 400, "bad type"); return; }
+        if (g_ad_type != (uint32_t)t) { g_ad_type = (uint32_t)t; cfg_set("autodrive_type", ad_key(g_ad_type)); }
+    }
+    if (web_q(q, "speed", v, sizeof(v))) {
+        uint32_t s = (uint32_t)strtoul(v, NULL, 10);
+        s = s < 30 ? 30 : s > 200 ? 200 : s;
+        if (g_ad_kmh != s) { g_ad_kmh = s; snprintf(v, sizeof(v), "%u", s); cfg_set("autodrive_speed", v); }
+    }
+    if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "Spelet är inte igång"); return; }
+    if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Finns inte för den här spelversionen"); return; }
+    if (!strcmp(c, "armour")) g_va_ask = 1;
+    else if (!strcmp(c, "unarmour")) g_va_ask = 2;
+    else if (!strcmp(c, "way")) g_ad_ask = 1;
+    else if (!strcmp(c, "around")) g_ad_ask = 2;
+    else if (!strcmp(c, "stop")) g_ad_ask = 3;
+    else if (!strcmp(c, "set")) { if (ad.mode != AD_OFF) g_ad_ask = 4; }
+    else { web_text(fd, 400, "bad command"); return; }
+    web_text(fd, 200, "ok");
+}
+
 static void web_handle(int fd) {
     static char req[16384];
     char *hend = NULL, *q, *path, *sp;
@@ -470,6 +496,7 @@ static void web_handle(int fd) {
         snprintf(m, sizeof(m), c ? "Sparat (%d ändrade)" : "Inget ändrat", c);
         web_text(fd, 200, m);
     } else if (post && !strcmp(path, "/api/radio")) web_radio(fd, q);
+    else if (post && !strcmp(path, "/api/car")) web_car(fd, q);
     else if (post && !strcmp(path, "/api/delete")) {
         char p2[400], name[128];
         if (web_path(q, p2, sizeof(p2), name, sizeof(name)) || remove(p2)) web_text(fd, 400, "not deleted");

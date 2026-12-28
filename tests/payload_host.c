@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #define main xp_main
 #ifndef XP_CONFIG_PATH
+#define SC_WAIT 3000000 /* usleep is a no-op here */
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
 #define XP_ST_GUARD_PATH "/tmp/xp_host_station.guard"
@@ -91,6 +92,28 @@ static void answer_mem(void){ uint64_t *q=(uint64_t*)(MEM+SP_ASK); if(g_answer &
 static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+WX_CLOCK_RVA,c,sizeof c); }
 #define U32(a) (*(uint32_t*)(MEM+(a)))
 #define U64(a) (*(uint64_t*)(MEM+(a)))
+/* calls.h: the game's side */
+static struct { volatile int run, paused; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
+  uint32_t slot[3], style, wflags, cflags, part_at; int wgps; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
+static void *game_thread(void *x){ (void)x;
+  while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(cg.paused||*st!=1||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
+    if(!__sync_bool_compare_and_swap(st,1,2)) continue;
+    uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
+    if(cg.n<4096) cg.fn[cg.n++]=f;
+    int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
+    switch(f){ case SC_ME: r[0]=0x3E; r[1]=0x3F; break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
+      case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
+      case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
+      case SC_REMOVE: if(s>=0) cg.slot[s]=0; break; case SC_TANK: cg.tank=(int)a[2]; break; case SC_FIRES: cg.fires=(int)a[2]; break;
+      case SC_POS: memcpy(r,cg.pos,16); break; case SC_SPEED: memcpy(r,&cg.speed,4); break; case SC_WAY: r[0]=cg.way; break; case SC_WAYPOS: memcpy(r,cg.to,16); break;
+      case SC_WANDER: cg.wander[2]=a[2]; cg.wander[3]=a[0]; cg.wspeed=bf(a[4]); cg.wflags=(uint32_t)a[5]; cg.wgps=(int)a[6]; break;
+      case SC_COORD: cg.coord++; memcpy(cg.cto,a+4,16); cg.cspeed=bf(a[6]); cg.cflags=(uint32_t)a[9]; break;
+      case SC_DSPEED: cg.cruise=bf(a[2]); break; case SC_DSTYLE: cg.style=(uint32_t)a[2]; break; case SC_AGGR: cg.aggr=bf(a[2]); break; case SC_ABILITY: cg.able=bf(a[2]); break;
+      case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
+    memcpy(MEM+SC_ARGS,r,16); __sync_synchronize(); *st=3; }
+  return NULL; }
+
 #define HF(a) (*(float*)(HI+((a)-HIB)))
 #define HU(a) (*(uint32_t*)(HI+((a)-HIB)))
 #define H64(a) (*(uint64_t*)(HI+((a)-HIB)))
@@ -612,6 +635,10 @@ int main(void){
     CHECK(strstr(out,"\"display\":\"standalone\""), "web: manifest served");
     HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
     CHECK(strstr(out,"\"songs\":1") && strstr(out,"\"radio_on\":1"), "web: status JSON");
+    { uint32_t kp=g_st_pid; int kb=g_build; g_st_pid=0; HTTP("POST /api/car?c=way HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"400") && !g_ad_ask, "web: Auto Drive without a game is refused");
+      g_st_pid=5; g_build=3; HTTP("POST /api/car?c=way&type=offroad&speed=500 HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"200 OK") && g_ad_ask==1 && g_ad_type==3 && g_ad_kmh==200, "web: Auto Drive: type, speed (at most 200), start");
+      HTTP("POST /api/car?c=armour HTTP/1.1\r\n\r\n", out); CHECK(g_va_ask==1, "web: armour"); HTTP("POST /api/car?c=set&type=nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"400") && g_ad_type==3, "web: an unknown type is refused");
+      HTTP("GET /api/car?c=stop HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404") && g_ad_ask==1, "web: only by POST"); g_va_ask=g_ad_ask=0; g_ad_type=0; g_ad_kmh=90; g_st_pid=kp; g_build=kb; }
     { char v[16]; const char *pp="/tmp/xp_host_root/user/appmeta/PPSA38500/param.json", *pm="/tmp/xp_host_root/mnt/sandbox/PPSA38500_001/app0/sce_sys/param.json";
       #define PJ(path,ver) do{ FILE *f=fopen(path,"w"); fprintf(f,"{\n \"masterVersion\": \"01.00\",\n \"contentVersion\" : \"%s\",\n \"titleId\": \"PPSA38500\"}",ver); fclose(f);}while(0)
       system("rm -rf /tmp/xp_host_root; mkdir -p /tmp/xp_host_root/user/appmeta/PPSA38500 /tmp/xp_host_root/mnt/sandbox/PPSA38500_001/app0/sce_sys");
@@ -1000,5 +1027,49 @@ int main(void){
     g_region_rests=0; region_look(); CHECK(g_region_rests, "region guard: still rests at the next start of this ELF");
     g_on[g]=0; region_look(); g_on[g]=1; region_look(); CHECK(!g_region_rests, "region guard: off and on again: tried again");
     g_on[g]=was; g_wx_lock=0; g_fg_on=had_fg; g_build=keep_b; g_snow_live=keep_snow; config_defaults(); }
+  { /* ---- calls.h: Vehicle Armour and Auto Drive. A thread plays the game: it takes a call as asm/calls.s does ---- */
+    unsigned long T=5000000; int kb=g_build; g_build=3; memset(MEM+SC_CAVE,0,sizeof SC_CODE); memset(MEM+SC_CTL,0,16); memset(MEM+SC_TAIL,0,16); memset(MEM+SC_ARGS,0,48);
+    memcpy(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5); U64(SC_PAD_SLOT)=0x123456789aull;
+    const uint32_t L=0xd000000, D=0xd100000; uint32_t ids[5]={0x06F8B9A9,0x11111111,0x814A5969,0xB8F23806,0xF0000000};
+    U64(SC_CATALOGUE)=L; U64(SC_DATA)=D; U32(L+0x14)=5; U64(L+0x18)=L+0x100; MEM[L+0x20]=MEM[L+0x21]=1;
+    for(int i=0;i<5;i++){ U32(L+0x100+i*4)=0x40+i*0x80; U32(D+0x40+i*0x80+0x1c)=ids[i]; MEM[D+0x40+i*0x80+0x19]=i!=3; }
+    memset(&cg,0,sizeof cg); cg.car=0xCA; cg.seat=0x3E; cg.parts=1; cg.pos[0]=1000; cg.run=1; cg.part_at=D+0x40; pthread_t th; pthread_create(&th,NULL,game_thread,NULL);
+    #define DRV(ms) do{ for(unsigned long e=T+(ms);T<e;) calls_tick(77,0,T+=200); }while(0)
+    #define ASKED(f) ({ int n=0; for(int i=0;i<cg.n;i++) n+=cg.fn[i]==(f); n; })
+    DRV(2000); CHECK(!cg.n && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && all_byte(MEM+SC_CAVE,sizeof SC_CODE,0) && U64(SC_PAD_SLOT)==0x123456789aull, "cars: nothing in the game before a button is pressed");
+    g_va_ask=1; DRV(200); CHECK(!memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5) && !memcmp(MEM+SC_CAVE,SC_CODE,sizeof SC_CODE), "armour: the way in is there");
+    CHECK(cg.slot[0]==0xB8F23806 && cg.slot[1]==0x814A5969 && cg.slot[2]==0x06F8B9A9 && cg.tank==1 && cg.fires==1 && !strcmp(g_va_say,"on 3 3"), "armour: glass, tyres, body and tank");
+    CHECK(MEM[D+0x40+3*0x80+0x19]==0 && MEM[D+0x40+0x19]==1, "armour: the list of parts as it was");
+    g_va_ask=2; DRV(200); CHECK(cg.slot[0] && !cg.slot[1] && !cg.slot[2] && !cg.tank && !cg.fires, "armour off: tyres, body and tank; the glass stays");
+    cg.parts=0; cg.n=0; g_va_ask=1; DRV(200); CHECK(!ASKED(SC_FIT) && strstr(g_va_say,"no parts"), "armour: a vehicle without a part list is left alone"); cg.parts=1;
+    cg.car=0; g_va_ask=1; DRV(200); CHECK(!ASKED(SC_FIT) && strstr(g_va_say,"get in"), "armour: on foot");
+    g_ad_ask=1; DRV(200); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"get in") && U64(SC_PAD_SLOT)==0x123456789aull, "autodrive: on foot"); cg.car=0xCA;
+    cg.seat=0; g_ad_ask=1; DRV(200); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"driver"), "autodrive: as a passenger"); cg.seat=0x3E;
+    g_ad_ask=1; DRV(200); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"waypoint"), "autodrive: no waypoint");
+    cg.way=1; cg.to[0]=0; cg.speed=20; g_ad_type=0; g_ad_kmh=90; g_ad_ask=1; DRV(200);
+    CHECK(ad.mode==AD_WAY && cg.wander[3]==0x3E && cg.wander[2]==0xCA && cg.wflags==(786603u|0x4000000u) && cg.wgps==1 && cg.wspeed==25.f && cg.style==(786603u|0x4000000u) && cg.cruise==25.f && cg.aggr==0.f && cg.able==1.f, "autodrive: calm, along the GPS route, 90 km/h");
+    CHECK(U64(SC_PAD_SLOT)==SC_PADR && U64(SC_CTL+8)==0x123456789aull, "autodrive: the controller is watched, the one before stays behind it");
+    *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(400); CHECK(ad.mode==AD_WAY, "autodrive: a finger from before the start does not count");
+    static const uint32_t want[4]={786603u,786468u,1074528293u|256|512|2097152,786468u|256|512|2097152|4194304};
+    for(uint32_t t=1;t<4;t++){ cg.coord=0; g_ad_type=t; g_ad_kmh=60+t*10; g_ad_ask=4; DRV(200); float v=(60+t*10)/3.6f;
+      CHECK(cg.style==(want[t]|(t<3?0x4000000u:0)) && cg.cruise==v && (t<3 ? !cg.coord : cg.coord==1 && cg.cflags==want[3] && cg.cspeed==v && cg.cto[0]==0.f), "autodrive: another type and speed while it drives"); }
+    g_ad_type=0; g_ad_kmh=90; g_ad_ask=4; DRV(2000); cg.n=0; *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200);
+    CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && U64(SC_PAD_SLOT)==0x123456789aull && strstr(g_ad_say,"you are driving"), "autodrive: a stick or trigger takes over, the controller's way is back");
+    g_ad_ask=1; DRV(2000); cg.pos[0]=70; DRV(400); CHECK(ad.slow && cg.cruise>11.f && cg.cruise<11.2f, "autodrive: 40 km/h on the last stretch");
+    cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING && cg.temp==1, "autodrive: brakes at the waypoint"); cg.speed=0; cg.n=0; DRV(400); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && !strcmp(g_ad_say,"you are there"), "autodrive: there");
+    cg.pos[0]=1000; cg.speed=20; g_ad_ask=1; DRV(2000); cg.way=0; DRV(400); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"gone"), "autodrive: the waypoint taken away"); cg.way=1;
+    g_ad_ask=1; DRV(50000); CHECK(ad.straight && cg.coord && ad.mode==AD_WAY, "autodrive: 45 s without getting closer: straight to the point"); 
+    cg.to[0]=5000; DRV(400); CHECK(!ad.straight && ad.to[0]==5000.f, "autodrive: a new waypoint");
+    g_ad_ask=2; cg.wgps=9; DRV(200); CHECK(ad.mode==AD_AROUND && cg.wgps==0 && cg.wflags==786603u, "autodrive: around");
+    cg.speed=0; g_ad_type=1; g_ad_ask=4; cg.temp=0; DRV(75000); CHECK(ad.mode==AD_OFF && cg.temp==3 && strstr(g_ad_say,"anywhere"), "autodrive: stuck: backs up, then gives up"); cg.speed=20;
+    g_ad_ask=2; DRV(200); cg.car=0; DRV(400); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"left the car"), "autodrive: out of the car"); cg.car=0xCA;
+    g_ad_ask=2; DRV(200); cg.paused=1; DRV(1000); CHECK(ad.mode==AD_AROUND && *(uint16_t*)(MEM+SC_CTL)==0, "autodrive: the game is paused: waits, no call is left behind"); cg.paused=0; DRV(1000); CHECK(ad.mode==AD_AROUND, "autodrive: and goes on");
+    calls_off(77,0); CHECK(ad.mode==AD_OFF && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && U64(SC_PAD_SLOT)==0x123456789aull, "cars: this ELF ends: the game's own code back");
+    memset(&sc,0,sizeof sc); g_va_ask=1; DRV(200); CHECK(!strcmp(g_va_say,"on 3 3"), "cars: this ELF started again: in again"); calls_off(77,0);
+    memset(&sc,0,sizeof sc); MEM[SC_CAVE+5]^=1; g_va_ask=1; cg.n=0; DRV(200); CHECK(!cg.n && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && strstr(g_va_say,"another mod"), "cars: the place is somebody else's: nothing written"); MEM[SC_CAVE+5]^=1;
+    g_build=2; g_va_ask=1; g_ad_ask=1; cg.n=0; DRV(400); CHECK(!cg.n && !g_va_ask && !g_ad_ask, "cars: the older game: nothing");
+    CHECK(ad_type("offroad\n")==3 && ad_type("aggressive")==2 && ad_type("x")==-1, "autodrive: the types' names");
+    { char b[40000]; config_defaults(); g_ad_type=2; g_ad_kmh=140; config_save(); g_ad_type=0; g_ad_kmh=90; config_load(); CHECK(g_ad_type==2 && g_ad_kmh==140, "autodrive: type and speed are kept in config.txt"); config_defaults(); config_save(); (void)b; }
+    cg.run=0; pthread_join(th,NULL); g_build=kb; memset(&sc,0,sizeof sc); memset(&ad,0,sizeof ad); }
   printf("FAILS: %d\n",fails); return fails;
 }

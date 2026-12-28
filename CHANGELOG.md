@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.34
+
+**Vehicle armour and Auto Drive**, new page **Bil** in the web UI (newer game update; after [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit, MIT).
+- **Vehicle armour**: bulletproof glass, tyre armour, the strongest body armour and a protected fuel tank on the vehicle you sit in. It is a button on the web page, not an item in the game's own mod shops.
+- **Auto Drive**: to the waypoint along the GPS route, or around the city. Type: calm, fast, aggressive or off-road; 30 to 200 km/h; both can be changed while driving. The left stick, L2 or R2 takes over. Cars only.
+- Nothing of it goes into the game before you press a button. Not confirmed on a console yet.
+
 ## v2.0.33
 
 **Heavier thunder rain has no crash guard any more** (the maintainer's request): the rain and the closed sky go in as soon as `heavy_thunder` is on and never rest after a crash. If the game keeps closing in a thunderstorm, turn it off yourself. The Coke Baggie and the Manifesticks keep their guard.

@@ -16,6 +16,11 @@
 - Region patch: 8 bytes in place at 0x083f26a4, at the launch (no longer in xp3_late); guard file region_at_start.trying (60 s).
 - The 1 MB price list: asm/station.c calls the game's malloc for the ELF (struct RS +0x50 fn, +0x58 answer, +0x60 size). A one-time jump at 0x014c0e60 to malloc took the game down (v2.0.25, twice, 1.3 s after it): do not do that again.
 
+## Script calls, newer game update (v2.0.34, asm/calls.s, tools/calls.py, payload/calls.h)
+- Cave RVA 0x08ecbdf0 (325 B, up to 0x08ecbf40), hook = the last jump of GET_ENTITY_COORDS 0x06a7ebff, in only after the first button. Data: control 0x0e6e2cb0 (16 B), tail 0x0e6e2fe0 (16 B), arguments 0x0e6e3f60 (48 B). All free words of that page are now used.
+- One call at a time: the ELF writes arguments, function RVA and state 1; the game's script thread runs it and sets 3. Function 0 = the vehicle's part list (0 = none: the game's fit function would crash on it).
+- While Auto Drive drives, scePadReadState's import (0x0a346878, FGNG's hook stays behind) goes through the cave's second half: notes a pressed stick or trigger.
+
 ## Patches (cave -> hook)
 | Patch | Source | Cave | Hook |
 |---|---|---|---|
@@ -43,6 +48,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- 2026-12-28 v2.0.34: vehicle armour and Auto Drive (page Bil in the web UI). Waiting for the user's word and log. The user also sent an OpenLeonidaMenu-based Auto Drive source (another tool's work, no ELF): only its base's controller import was of use.
 - 2026-12-26/27 v2.0.23 (RELEASED), user asked: Rain fix from Leonida 3.1.0 (33b309f): all rain types under a dry sky get the RAIN clouds, none OVERCAST any more. Leonida's storm_sky.h (closed sky for picked storms) is NOT taken over. User wants no other new patches ("Nej inget"). Waiting for the user's word on the console.
 - 2026-12-26 v2.0.22 (RELEASED): no code change. Release text shortened, old news moved to `CHANGELOG.md`; add new news there too.
 - 2026-12-26: **Max Focus v2.0.21 confirmed by the user on the console ("it works").** Log: #33 53 -> 100 (character 1) and 75 -> 100 (character 2), limit 100, rank = points; still 100 a minute later. Not touched: #3 53 / 75, #27 100 / 100, #28 1 / 1 (limit 6), #35 50 / 50. Meter = #33 / 5 fits both sizes seen earlier (10.60 = 53, 15.00 = 75), so 100 should give 20.00; no meter line after the raise in that log, so not measured. Restore on switch-off not seen on a console. Do not change this code without a reason.
