@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.81
+
+- **Driving helps** (page Bil, Körhjälp), after better-driving (mirrox1337, sephirods; MIT), with its numbers and defaults: steady launches, steady cornering, motorcycles too, more help in the rain, engine power x1.25 / x1.5 / x2, sturdy vehicle, tyres that never burst, seat belt. The switches go through the game's own script functions every 3 s. Steadying and power need every frame and use the own driver's way into the game; the push is worked out from the frame before. Left out: the speed limit hold, the sport gearbox and its own autodrive.
+- **Our own driver uses the indicators** before a street corner and when it changes lanes, not in races.
+
 ## v2.0.80
 
 - **Hotel fast travel** (`hotel_travel`, on by default), the other half of Derksniff's Sprint Indoors & Hotel Fast Travel, left out in v2.0.58: into and out of Bayside Apartments, The Y Hotel and Pegassi Residences, with its places. Differs from the original: the choices are a notification, not drawn on the screen; the floors are offered at once, without a press before; the game sees the D-pad too; it does not know whether you are in a mission.

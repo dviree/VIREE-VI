@@ -868,6 +868,7 @@ static void pl_look(unsigned long now) {
 #include "rubber.h"
 #include "eyes.h"
 #include "trip.h"
+#include "helps.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
@@ -913,6 +914,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     }
     sp_look(pid, base, now);
     nr_tick(pid, base, now);
+    helps_tick(pid, base, now);
     if (ln.on) ln_look(now);
     if (pl.on) pl_look(now);
     if (ad.mode != AD_OFF) { if (gw.pid == pid && (!g_way || !ad.type)) gw_quiet(now); ad_tick(now); }
@@ -930,6 +932,7 @@ static void calls_off(uint32_t pid, uint64_t base) {
     nr_off(pid);
     if (gw.pid == pid) { gw.next = 0; gw_quiet(1); memset(&gw, 0, sizeof gw); }
     ey_stop();
+    helps_off(pid);
     ey_out(pid, base);
     lx_switch(pid, base, SC_HOOKS, 1, 0);
     sc.in = 0;

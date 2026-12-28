@@ -104,6 +104,14 @@ static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
+/* helps.h: page Bil, Körhjälp; the order is the web page's */
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1;
+static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[9] = {
+    { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
+    { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
+    { "engine_power", &g_power, 3, 0, "0 = the game's own, 1 = x1.25, 2 = x1.5, 3 = x2" }, { "sturdy_vehicle", &g_strong, 1, 1, "1 = axles hold, wheels stay on, the engine does not wear out" },
+    { "tyres_never_burst", &g_tyres, 1, 0, "1 = bullets and kerbs leave the tyres whole" }, { "seatbelt", &g_belt, 1, 1, "1 = never thrown off a bike or out through the windscreen" },
+    { "auto_indicators", &g_ind, 1, 1, "1 = our own driver signals turns and lane changes" } };
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the player's own driving too */
@@ -168,6 +176,7 @@ static void config_defaults(void) {
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
     g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    for (int i = 0; i < 9; i++) *HP_CFG[i].v = HP_CFG[i].own;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -227,6 +236,9 @@ static int config_save(void) {
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n"
                "# hotel_travel: 1 = fast travel into and out of three hotels, with the D-pad at their doors (newer game update)\nhotel_travel=%u\n\n", g_sprint, g_hotel);
+    fprintf(f, "# --- the vehicle you drive, after better-driving (newer game update) ---\n");
+    for (int i = 0; i < 9; i++) fprintf(f, "# %s\n%s=%u\n", HP_CFG[i].what, HP_CFG[i].key, *HP_CFG[i].v);
+    fputc('\n', f);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -234,10 +246,14 @@ static int config_save(void) {
     return 0;
 }
 
+static int help_key(const char *key, uint32_t v) {
+    for (int i = 0; i < 9; i++) if (!strcmp(key, HP_CFG[i].key)) { *HP_CFG[i].v = v <= HP_CFG[i].most ? v : HP_CFG[i].own; return 1; }
+    return 0;
+}
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 34, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 43, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -282,6 +298,7 @@ static int config_load(void) {
         else if (!strcmp(p, "refresh_hz") || !strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
+        else if (help_key(p, v)) missing--;
         else if (!strcmp(p, "hotel_travel")) { g_hotel = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "auto_flash")) { g_flash = v <= 2 ? v : 2; missing--; }
         else if (!strcmp(p, "sprint_indoors")) { g_sprint = v ? 1 : 0; missing--; }

@@ -79,7 +79,7 @@ int ptwalk_write(uint32_t pid,uint64_t a,const void*d,uint64_t n){(void)pid; uin
 #include "../payload/main.c"
 #undef main
 /* the own driver itself is tested in own_host.cpp; here: one that says what the test wants */
-volatile int g_own_stop, g_own_state; volatile uint32_t g_own_line; static volatile int ow_want, ow_runs, ow_starts, ow_asks; static struct own_trip ow_trip;
+volatile int g_own_stop, g_own_state, g_own_turn; volatile uint32_t g_own_line; static volatile int ow_want, ow_runs, ow_starts, ow_asks; static struct own_trip ow_trip;
 const char *own_why(void){ return "why not"; }
 void own_drive(const struct own_trip *t){ static struct own_op o[2]; struct own_op h[1]={{0}}; ow_trip=*t; ow_starts++; ow_runs=1; int held=0;
   while(!g_own_stop){ int w=ow_want; g_own_state=w; if(w>=OWN_GAVE_UP) break; if(w==OWN_DRIVES&&!held){ h[0].fn=0x6001000; h[0].a[0]=5; own_hold(h,1,h,1); own_values(0,6,0); held=1; }
@@ -114,10 +114,21 @@ static void travel_fn(int i, const uint64_t *a, uint64_t *r){ float f[4]; tw.n++
     case TF_FOCUS: tw.focus=1; break; case TF_CLEAR: tw.focus=0; break; case TF_SCENE: tw.scenes=1; break; case TF_STOP: tw.scenes=0; break; case TF_LOADED: r[0]=tw.loaded; break;
     case TF_GROUND: r[0]=tw.loaded; memcpy(f,a,16); memcpy(MEM+SC_ARGS+16,&tw.ground,4); break; case TF_CLOCK: tw.clock=(int)(a[0]*3600+a[1]*60+a[2]); break;
     case TF_LIGHT: if((uint32_t)a[2]==0xE3A0BAC9u&&a[3]) tw.beam++; break; case TF_BLINK: if(a[3]) tw.blink++; break; } }
+/* helps.h's functions, at HFN+i*0x100, and what its thread asks in every frame */
+#define HFN 0x6f04000u
+static struct { volatile int v[HF_N], n[HF_N], hand, hit, wet, up, pushes, powers; volatile float side, ahead, push, power; int kind; } hw;
+static void helps_fn(int i, const uint64_t *a, uint64_t *r){ hw.n[i]++; if(i<=HF_TYRES){ if(a[1]!=1&&a[1]!=0x3F&&a[1]!=0) printf("FAIL helps: whom\n"); if(i==HF_BELT&&a[0]!=0x3E) printf("FAIL helps: whose belt\n"); if(i!=HF_BELT&&a[0]!=cg.car) printf("FAIL helps: which car\n"); hw.v[i]=(int)a[2]; }
+  else if(i==HF_MODEL) r[0]=0x1234; else r[0]=a[0]==0x1234&&((i==HF_CAR&&hw.kind==1)||(i==HF_BIKE&&(hw.kind==2||hw.kind==3))||(i==HF_BICYCLE&&hw.kind==3)); }
+static int helps_op(struct own_op *o){ float f[4]={0}; if(o->fn==HS_VELOCITY){ f[0]=hw.ahead; f[1]=-hw.side; } else if(o->fn==HS_FORWARD) f[0]=1; else if(o->fn==HS_GROUNDED){ o->ret[0]=hw.up?0:1; return 1; }
+  else if(o->fn==HS_INPUT){ if(o->a[2]!=0x281E61A5u) printf("FAIL helps: which control\n"); f[0]=hw.hand; memcpy(MEM+o->a[3],f,4); o->ret[0]=1; return 1; } else if(o->fn==HFN+HF_HIT*0x100){ o->ret[0]=hw.hit; return 1; } else if(o->fn==HFN+HF_RAIN*0x100) f[0]=hw.wet;
+  else if(o->fn==HFN+HF_PUSH*0x100){ memcpy(f,&o->a[3],16); if(o->a[0]!=hs.car.a||o->a[2]||f[1]||f[2]||o->a[5]||o->a[6]!=1||o->a[7]!=1||o->a[8]!=1) printf("FAIL helps: the push's arguments\n"); hw.push=f[0]; hw.pushes++; return 1; }
+  else if(o->fn==NR_POWER){ memcpy(f,&o->a[2],4); hw.power=f[0]; hw.powers++; return 1; } else return 0;
+  memcpy(o->ret,f,16); return 1; }
 static volatile int ow_released; static volatile uint64_t ow_held;
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
       if(__sync_bool_compare_and_swap(e+2,1,2)){ uint32_t n=e[3]; for(uint32_t i=0;i<n;i++){ struct own_op *o=(struct own_op*)(MEM+b+0x100+i*0x100); if(o->args!=b+0x120+i*0x100||o->back!=b+0x1c0+i*0x100||o->many!=12) printf("FAIL own: the call's own places\n");
+          if(helps_op(o)) continue;
           if(o->fn==0x6001000){ if(n==1) ow_released++; else ow_held=o->a[0]; } o->ret[0]=0x99; if(o->a[3]){ float f=7; memcpy(MEM+o->a[3],&f,4); } } e[3]=0; __sync_synchronize(); e[2]=3; } }
     volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||(memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)&&memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5))) continue;
     if(!__sync_bool_compare_and_swap(st,1,2)) continue;
@@ -125,6 +136,7 @@ static void *game_thread(void *x){ (void)x;
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
     if(f>=TS&&f<TS+TF_N*0x100){ travel_fn((f-TS)/0x100,a,r); f=1; }
+    if(f>=HFN&&f<HFN+HF_N*0x100){ helps_fn((f-HFN)/0x100,a,r); f=1; }
     switch(f){ case 1: break; case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
       case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
       case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
@@ -1229,6 +1241,29 @@ int main(void){
         ow_want=OWN_GAVE_UP; for(int i=0;i<2000&&ow_runs;i++) (usleep)(1000); cg.autos=0; DRV(4000); CHECK(ad.mode==AD_WAY && ad.gave && !ad.own && cg.autos && cg.aspeed>79.f && ow_starts==2, "own: gives up: the game's driver, at its own speed");
         ow_want=OWN_DRIVES; g_ad_ask=4; DRV(1200); SEE(1); DRV(800); CHECK(ad.own==2 && ow_starts==3, "own: chosen again: tries again"); g_ad_ask=4; g_ad_type=1; DRV(800); CHECK(!ad.own && ad.type==1 && !ow_runs && ad.mode==AD_WAY, "own: another type"); g_ad_type=AD_OWN; g_ad_ask=4; DRV(1200); SEE(1); DRV(800);
         cg.temp=0; cg.pos[0]=10; cg.pos[1]=0; DRV(800); CHECK(ad.mode==AD_STOPPING && cg.temp==1 && !ow_runs, "own: there: lets go and brakes"); cg.speed=0; DRV(5000); CHECK(ad.mode==AD_OFF, "own: done"); cg.speed=20; cg.pos[0]=1000; cg.pos[1]=500;
+        { /* helps.h */
+          uint64_t kc=cg.car; float ks=cg.speed; for(int i=0;i<HF_N;i++){ uint32_t q=HFN+i*0x100; memset(MEM+q-16,0xcc,0x100); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=HF[i]; }
+          for(int i=0;i<TF_N;i++) if(TF[i].id==HF[HF_MODEL]) U64(TS+i*0x100+0x22)=0; U64(NR_POWER+0x123)=0xad41e5e73182066bull;
+          #define HLP(ms) do{ for(unsigned long e=T+(ms);T<e;) calls_tick(77,0,T+=200); (usleep)(80000); }while(0)
+          #define FRESH do{ hs_stop(0); memset(&hp,0,sizeof hp); hp.pid=77; }while(0)
+          CHECK(hs_assist(1,0,1,5)<-1.499f&&hs_assist(1,0,1,5)>-1.501f&&hs_assist(2,0,1,5)<-2.99f&&hs_assist(2,0,1,14)==0&&hs_assist(0,1,1,30)<-.599f&&hs_assist(0,1,1,30)>-.601f&&hs_assist(1,0,-1,5)>1.499f&&hs_assist(2,2,15,30)==0&&hs_assist(2,2,6,5)==0&&hs_assist(2,2,2,-5)==0&&hs_assist(2,2,0.f/0.f,20)==0, "helps: the source's own numbers");
+          CHECK(hs_deg(1,1)>44.98f&&hs_deg(1,1)<45.02f&&hs_deg(3,1)>71.5f&&hs_deg(3,1)<71.6f&&hs_deg(0,0)==0, "helps: angles");
+          config_defaults(); FRESH; memset((void*)&hw,0,sizeof hw); hw.kind=1; hw.ahead=30; hw.side=1; g_hotel=0; g_sprint=0; HLP(3000); for(int i=0;i<300&&!hw.pushes;i++) (usleep)(1000);
+          CHECK(hp.in==1&&hw.v[HF_BELT]==1&&hw.v[HF_AXLES]==1&&hw.n[HF_WHEELS]&&!hw.v[HF_WHEELS]&&hw.n[HF_ENGINE]&&!hw.v[HF_ENGINE]&&!hw.n[HF_TYRES], "helps: belt and sturdy as in the source, the tyres left alone");
+          CHECK(hs.runs&&hw.pushes&&hw.push<-.59f&&hw.push>-.61f&&!hw.powers, "helps: a slide to the right is pushed to the left; no power asked for");
+          #define NONE(m) do{ (usleep)(60000); int p_=hw.pushes; (usleep)(120000); CHECK(hw.pushes==p_,m); }while(0)
+          hw.hand=1; NONE("helps: the handbrake: the slide is yours"); hw.hand=0; hw.up=1; NONE("helps: in the air: nothing"); hw.up=0; hw.side=20; NONE("helps: a spin: nothing"); hw.side=1; hw.hit=1; NONE("helps: it hit something: nothing"); hw.hit=0; (usleep)(700000); CHECK(hw.push<-.59f, "helps: and again");
+          hw.wet=1; (usleep)(1300000); CHECK(hw.push<-.89f&&hw.push>-.91f, "helps: half as much again in the rain"); hw.wet=0; hs.mine=0; NONE("helps: Auto Drive has the car: nothing"); hs.mine=1;
+          { int b=hw.n[HF_BELT]; HLP(3400); CHECK(hw.n[HF_BELT]>b, "helps: sent again now and then"); }
+          g_power=2; HLP(1400); CHECK(hw.power==1.5f&&hw.powers>1, "helps: power x1.5 every frame"); g_power=0; HLP(1400); CHECK(hw.power==1.f&&!ey.power.fn&&hs.runs, "helps: and back to the game's own"); { int p=hw.powers; (usleep)(100000); CHECK(p==hw.powers, "helps: then left alone"); }
+          g_launch=g_corner=0; HLP(1400); CHECK(!hs.runs, "helps: no steadying, no power: no thread"); g_power=1; HLP(1400); CHECK(hs.runs&&hw.power==1.25f, "helps: only the power"); cg.car=0; HLP(1400); CHECK(!hs.runs&&hw.power==1.f&&!ey.power.fn, "helps: out of the car: its power back"); cg.car=kc; g_power=0; g_launch=g_corner=1;
+          hw.kind=2; HLP(1400); NONE("helps: a motorcycle: left alone"); g_bikes=1; HLP(1400); (usleep)(1300000); CHECK(hw.push<-.29f&&hw.push>-.31f, "helps: half of it when wanted"); cg.car=0; HLP(1400); cg.car=kc; hw.kind=3; g_power=0; HLP(1400); CHECK(!hs.runs&&hp.kind==0, "helps: a bicycle: never");
+          g_tyres=1; HLP(1400); CHECK(hw.n[HF_TYRES]&&!hw.v[HF_TYRES], "helps: tyres hold"); g_tyres=g_belt=g_strong=0; HLP(1400); CHECK(hw.v[HF_TYRES]==1&&hw.v[HF_BELT]==0&&hw.v[HF_AXLES]==0&&hw.v[HF_WHEELS]==1&&hw.v[HF_ENGINE]==1, "helps: turned off: all given back"); { int b=hw.n[HF_BELT]; HLP(5000); CHECK(b==hw.n[HF_BELT], "helps: once"); }
+          cg.car=0; HLP(1400); cg.car=kc; hw.kind=1; g_power=3; HLP(1400); CHECK(hw.power==2.f, "helps: x2"); g_ad_type=AD_OWN; ow_want=OWN_DRIVES; cg.pos[0]=1000; cg.pos[1]=500; g_ad_ask=1; DRV(1400); SEE(1); DRV(800); hw.power=0; SEE(3); CHECK(ad.own==2&&!hs.runs&&hw.power==2.f, "helps: the own driver has the car, with the same power, and nothing of ours pushes");
+          { memset(&tf,0,sizeof tf); tw.blink=0; memset(&fp,0,sizeof fp); g_own_turn=1; DRV(600); CHECK(hp.ind==1&&tw.blink==1, "helps: the indicators: left"); DRV(1000); CHECK(tw.blink==1, "helps: said once"); g_own_turn=-1; DRV(400); CHECK(hp.ind==-1&&tw.blink==2, "helps: right"); g_own_turn=0; DRV(400); CHECK(!hp.ind, "helps: off"); g_own_turn=1; DRV(400); g_ad_ask=3; DRV(800); CHECK(!hp.ind&&ad.mode==AD_OFF, "helps: Auto Drive ends: off"); g_own_turn=0; }
+          HLP(1400); CHECK(hs.runs, "helps: ours again afterwards"); cg.paused=1; HLP(2000); CHECK(hs.runs, "helps: paused: waits"); cg.paused=0; HLP(4000); CHECK(hw.power==2.f, "helps: goes on");
+          g_launch=2; g_bikes=0; g_ind=0; config_save(); config_defaults(); CHECK(g_launch==1&&g_corner==1&&!g_bikes&&g_wet&&!g_power&&g_strong&&!g_tyres&&g_belt&&g_ind, "helps: as in the source unless changed"); config_load(); CHECK(g_launch==2&&!g_ind&&g_power==3&&!g_belt, "helps: kept in config.txt"); CHECK(help_key("steady_launch",9)&&g_launch==1&&!help_key("nobelt",1), "helps: a number that is none");
+          helps_off(77); CHECK(!hs.runs&&hw.power==1.f&&!ey.power.fn, "helps: this ELF ends: the power back"); for(int i=0;i<9;i++) *HP_CFG[i].v=0; config_save(); memset(&hp,0,sizeof hp); hp.pid=77; hp.in=-1; cg.car=kc; cg.speed=ks; g_way=0; g_flee=1; g_ad_type=AD_OWN; ow_want=OWN_DRIVES; }
         g_ad_ask=1; DRV(1400); SEE(1); DRV(800); CHECK(ad.own==2, "own: once more"); { uint16_t one=1; memcpy(MEM+SC_CTL+2,&one,2); } DRV(400); CHECK(ad.mode==AD_OFF && !ow_runs && strstr(g_ad_say,"you are driving"), "own: a stick: yours at once"); { uint16_t no=0; memcpy(MEM+SC_CTL+2,&no,2); }
         { const uint32_t GM=0xd21e000; const uint64_t SL=0xc000000; U64(RC_ROUTES)=GM; U64(GM+0x30)=SL; U32(SL+RC_SLOT+0x10)=100; MEM[SL+RC_SLOT+RC_KIND]=3; for(int i=0;i<100;i++) CIRC(i,0); ONIT(0); cg.hx=1; cg.hy=0; cg.speed=0;
           g_ad_ask=8; DRV(1400); SEE(1); cg.autos=0; DRV(6000); CHECK(ad.mode==AD_RACE && ad.own==2 && ow_trip.race==1 && ow_trip.slot==1 && !cg.autos, "own: a race: from the grid on");

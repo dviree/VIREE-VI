@@ -18,7 +18,8 @@
 static struct {
     uint32_t pid; int in, n, m; uint64_t b; pthread_t th; int runs, told; double asked, load, book;
     struct own_trip t;
-    struct own_op hold[OWN_HOLD], off[OWN_HOLD], all[OWN_OPS + OWN_HOLD];
+    struct own_op hold[OWN_HOLD], off[OWN_HOLD], all[OWN_OPS + OWN_HOLD + 1];
+    struct { volatile uint32_t fn; uint64_t car[2]; volatile float x; } power; /* helps.h: with every list */
 } ey;
 
 static int ey_wr(uint64_t a, const void *v, uint32_t n) {
@@ -93,19 +94,28 @@ uint64_t own_out(int i, int k) { return ey.b + 0x100 + (uint64_t)i * 0x100 + 0x8
 /* the calls, and what is held after them */
 static int ey_run(const struct own_op *o, int n, const struct own_op *h, int m) {
     uint32_t s = 0, w[2] = { 1, (uint32_t)(n + m) }, took = 0;
-    if (n + m < 1 || n > OWN_OPS || m > OWN_HOLD || ey.in <= 0) return -1;
+    int p = ey.power.fn != 0;
+    if (n + m + p < 1 || n > OWN_OPS || m > OWN_HOLD || ey.in <= 0) return -1;
+    w[1] += (uint32_t)p;
     for (int i = 0; i < 20 && own_now() - ey.asked < .014; i++) usleep(1000); /* no more than once a frame */
     if (rd(ey.pid, ey.b + 8, &s, 4) || s == 1 || s == 2) return -1; /* the one before still runs */
     if (n) memcpy(ey.all, o, (size_t)n * sizeof *o);
     if (m) memcpy(ey.all + n, h, (size_t)m * sizeof *h);
-    for (int i = 0; i < n + m; i++) {
+    if (p) {
+        struct own_op *q = ey.all + n + m;
+        float x = ey.power.x;
+        memset(q, 0, sizeof *q);
+        q->fn = ey.power.fn; q->a[0] = ey.power.car[0]; q->a[1] = ey.power.car[1];
+        memcpy(&q->a[2], &x, 4);
+    }
+    for (int i = 0; i < n + m + p; i++) {
         uint64_t at = ey.b + 0x100 + (uint64_t)i * 0x100;
         struct own_op *q = ey.all + i;
         q->args = at + 0x20; q->many = 12;
         q->back = q->flags & 4 && i + 1 < n + m ? at + 0x120 : at + 0xc0;
         if (!q->fn) q->flags = 0;
     }
-    if (ey_wr(ey.b + 0x100, ey.all, (uint32_t)(n + m) * 0x100u) || wr(ey.pid, ey.b + 0xc, w + 1, 4) || wr(ey.pid, ey.b + 8, w, 4)) return -1;
+    if (ey_wr(ey.b + 0x100, ey.all, (uint32_t)(n + m + p) * 0x100u) || wr(ey.pid, ey.b + 0xc, w + 1, 4) || wr(ey.pid, ey.b + 8, w, 4)) return -1;
     for (int i = 0; i < 300 * EY_WAIT; i++) {
         usleep(i < 40 ? 500 : 1000);
         if (rd(ey.pid, ey.b + 8, &s, 4)) return -1;
@@ -248,11 +258,13 @@ static void ey_stop(void) {
     ey.runs = 0;
     ey_quiet();
 }
+static void hs_stop(int keep); /* helps.h */
 static int ey_start(int race) {
     pthread_attr_t at;
     uint64_t obj = ln_obj(ad.car);
     int bad;
     ey_stop();
+    hs_stop(1);
     if (ey_open()) return -1;
     memset(&ey.t, 0, sizeof ey.t);
     if (!obj || rd(sc.pid, obj + 0x9c, &ey.t.id, 4)) { logmsg("WARN", "own driver: the car was not found"); return -1; }

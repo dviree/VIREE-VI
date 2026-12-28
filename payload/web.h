@@ -471,6 +471,14 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("auto_flash", v);
     }
+    if (web_q(q, "help", v, sizeof(v)) && strlen(v) == 9) /* helps.h: one digit each */
+        for (int i = 0; i < 9; i++) {
+            char d[2] = { v[i], 0 };
+            uint32_t to = (uint32_t)(v[i] - '0');
+            if (to > HP_CFG[i].most || to == *HP_CFG[i].v) continue;
+            *HP_CFG[i].v = to;
+            cfg_set(HP_CFG[i].key, d);
+        }
     if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "Spelet är inte igång"); return; }
     if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Finns inte för den här spelversionen"); return; }
     if (!strcmp(c, "armour")) g_va_ask = 1;
