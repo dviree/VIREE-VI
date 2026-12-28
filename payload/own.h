@@ -1,0 +1,58 @@
+/* own.h - Auto Drive's own driver (type "own"): between the ELF's C and the driver in own/driver.cpp.
+ * The driver is AutoDriveUnlocked 2.0's (EraSoftware, MIT: own/LICENSE.txt), on this ELF's way into the game. */
+#ifndef OWN_H
+#define OWN_H
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* one call into the game, as asm/eyes.s has it */
+struct own_op {
+    uint32_t fn, flags;     /* RVA, 0 = none; 1 = plain function, 2 = its first argument is the kept answer, 4 = its answer is kept */
+    uint64_t spare;
+    uint64_t ret[2], a[12];
+    float out[4][4];        /* the arguments may point here: own_out */
+    uint8_t rest[0x40];
+};
+#define OWN_OPS 120
+#define OWN_HOLD 8
+
+struct own_trip {
+    uint64_t me[2], car[2];
+    uint32_t id;            /* the car's number in the game */
+    int slot, race;         /* which of the game's routes; race: along its course, as often as it goes round */
+    float to[3];
+};
+struct own_car { uint64_t obj, model; uint32_t id; float at[3], way[2]; };
+
+/* what the driver needs: eyes.h (in the tests: a made-up game) */
+int  own_ask(struct own_op *o, int n);                        /* all of them in one go. 0 = done, -1 = the game does not answer */
+void own_hold(const struct own_op *o, int n, const struct own_op *off, int m); /* every frame from now on; off: once, when it ends */
+void own_values(int i, uint64_t v, int at);                   /* another argument for one that is held */
+void own_keep(int turns);                                     /* how much longer they are held. 1 = off now */
+uint64_t own_out(int i, int k);                               /* where op i's out[k] is in the game */
+double own_load(void);                                        /* ms that the last list took of the game's time */
+int  own_route(int slot, float (*p)[4], int most, uint32_t *sum); /* the points; the same sum = nothing new, p untouched; -1 = not now */
+int  own_cars(struct own_car *c, int most);                   /* every vehicle, the player's own first; 0 = not to be read */
+int  own_kind(const uint64_t e[2]);                           /* 2 = vehicle, 3 = person, 1 = something else, 0 = nothing */
+int  own_entity(uint64_t obj, uint64_t e[2]);
+int  own_model(uint64_t model, uint64_t *key);
+double own_now(void);                                         /* s */
+void own_wait(int ms);
+void own_log(const char *lvl, const char *fmt, ...);
+int  own_get(const char *key, char *text, size_t size);       /* what was learned, from the file */
+void own_set(const char *key, const char *text);
+
+/* what it gives */
+/* idle: the game's driver has it; needs: that one has to take it to a good place for the test, 60 km/h; tests, drives: nobody else touches the car */
+enum { OWN_IDLE, OWN_NEEDS, OWN_TESTS, OWN_DRIVES, OWN_GAVE_UP, OWN_AT_END };
+extern volatile int g_own_stop, g_own_state;
+extern volatile uint32_t g_own_line;                          /* counts up while it lives */
+const char *own_why(void);
+void own_drive(const struct own_trip *t);                     /* until g_own_stop, or it gives up */
+#ifdef __cplusplus
+}
+#endif
+#endif

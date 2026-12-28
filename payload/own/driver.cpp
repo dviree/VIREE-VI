@@ -1,0 +1,1848 @@
+// The own driver of AutoDriveUnlocked 2.0 (EraSoftware, MIT: LICENSE.txt) on VIREE VI's way into the game. The class OwnDriver and what it
+// looks at are theirs; new is everything above it: there the driver asks the game one thing at a time from inside a script, here it runs in
+// the ELF, and the game answers a list of questions once a frame (asm/eyes.s). So a piece of looking around is gone through several times:
+// what isn't known yet is guessed and asked for, until all of it is known (Job).
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "../own.h"
+#include "pilot.h"
+#include "side_road.h"
+
+volatile int g_own_stop, g_own_state;
+volatile uint32_t g_own_line;
+
+namespace {
+
+using gps::Vec;
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kFastestEvery = 0.1, kBumper = 0.6, kBoostFrom = 11, kSmall = 0.7, kLow = 1.4;
+
+// The game's script functions: from the game's own program (RVA, newer game update).
+enum : uint32_t {
+    kCoords = 0x06a7eb20, kVelocity = 0x06a81e80, kRotation = 0x06a8d820, kForward = 0x06a88f70, kWheels = 0x06cbba30, kReadInput = 0x07bd9a90,
+    kGround = 0x06af1040, kProbe = 0x06beadf0, kProbeResult = 0x06be9460, kOnRoad = 0x06bf3dd0, kBox = 0x06a8d740, kModelBox = 0x06ae9710,
+    kSetFloat = 0x07bda160, kSetInt = 0x07bda250, kOverride = 0x06cd4e20, kBrake = 0x06cb0dc0, kHasNitrous = 0x06cb55c0, kNitrousOn = 0x06cc14d0,
+    kTop = 0x06cd0b60, kClear = 0x06c38560, kClearCar = 0x06c4fd40, kInSeat = 0x06cb8560, kVehicleOf = 0x06a10cc0, kFindControls = 0x001b34f0, kTell = 0x00780790
+};
+constexpr uint32_t kSteering = 0x74D5E091, kThrottle = 0xEA0151DC, kBrakes = 0x0E83633C, kHandbrakes = 0x281E61A5, kBoost = 0x0ED3880E;
+
+double g_clock = 0;      // s of the game: stands still while it is paused
+double g_paused = 0;
+
+void log(const char* format, ...) {
+    char text[600];
+    va_list args;
+    va_start(args, format), vsnprintf(text, sizeof text, format, args), va_end(args);
+    own_log("INFO", "%s", text);
+}
+
+struct Pos { double x = 0, y = 0, z = 0; };
+struct Vector3 { double x = 0, y = 0, z = 0; };
+struct Entity {
+    uint64_t e[2] = {0, 0};
+    bool operator==(const Entity& o) const { return e[0] == o.e[0] && e[1] == o.e[1]; }
+    bool operator!=(const Entity& o) const { return !(*this == o); }
+    bool valid() const { return e[0] != 0; }
+};
+using Vehicle = Entity;
+
+struct Way { Vec at; };
+struct Trip {
+    Vehicle vehicle, ped;
+    Pos wp;
+    double roadLeft = 0;
+    bool gpsLost = false, race = false;
+};
+
+uint64_t bits(double value) { const float f = float(value); uint32_t u; memcpy(&u, &f, 4); return u; }
+float asFloat(uint64_t w) { float f; const uint32_t u = uint32_t(w); memcpy(&f, &u, 4); return f; }
+void place(own_op* o, int at, double x, double y, double z) {
+    const float f[4] = {float(x), float(y), float(z), 0};
+    memcpy(&o->a[at], f, 16);
+}
+double flatDist(const Pos& a, const Pos& b) { return std::hypot(a.x - b.x, a.y - b.y); }
+bool sane(double x) { return std::isfinite(x) && std::fabs(x) < 1e6; }
+
+// ---- What it asks the game ----
+
+struct Ask {
+    enum Kind { Ground, Road, Ray, Box, Seat, Uses } kind = Ground;
+    float f[6] = {};
+    Entity e;
+    bool operator==(const Ask& o) const { return kind == o.kind && !memcmp(f, o.f, sizeof f) && e == o.e; }
+};
+struct Told {
+    bool good = false;
+    double z = 0;                 // ground
+    int ray = 0;                  // 0 unknown, 1 free, 2 hit
+    float at[3] = {}, up = 0;
+    Entity what;
+    int is = 0;                   // own_kind of that
+    double size[3] = {};
+};
+// Something that takes many answers. It is gone through from the start each time, with what is known by then.
+struct Job {
+    std::vector<std::pair<Ask, Told>> known;
+    std::vector<Ask> wants;
+    double clock = -1;            // when it began: the others stay where they were then, or the questions would never end
+    bool guessed = false;         // the height of some ground isn't known yet: places that depend on it aren't asked for
+    void begin() { wants.clear(), guessed = false; if (clock < 0) clock = g_clock; }
+    const Told* find(const Ask& a) {
+        for (const auto& k : known) if (k.first == a) return &k.second;
+        if (std::none_of(wants.begin(), wants.end(), [&](const Ask& w) { return w == a; })) wants.push_back(a);
+        return nullptr;
+    }
+};
+Job* g_job = nullptr;
+
+// ---- The car, as the last frame had it ----
+
+struct Frame {
+    Pos at;
+    Vector3 velocity;
+    double turns = 0;
+    Vec nose;
+    double climbs = 0;
+    bool wheels = true, onRoad = true, nitrous = false;
+    double steer = 0, gas = 0, brake = 0;
+    bool reads = false;           // the car said what its controls read
+    double dt = 0;
+} g_frame;
+bool g_hasNitrous = false, g_clearTasks = false;
+uint64_t g_keyShift = 32;         // the script's way to name a control: its number in the upper half, as the PC's
+
+uint64_t keyOf(uint32_t control) { return g_keyShift ? uint64_t(control) << 32 : control; }
+
+struct Trip g_now;
+bool coords(const Vehicle&, Pos* at) { return *at = g_frame.at, true; }
+Vec facing(const Vehicle&) { return g_frame.nose; }
+
+std::vector<gps::Other> g_others;
+std::vector<Vec> g_route;
+std::vector<double> g_routeZ;
+double g_lookedAround = -9;
+
+double roadHeight(double x, double y) {
+    double best = 30, z = NAN;
+    if (g_routeZ.size() != g_route.size()) return z;
+    for (size_t i = 0; i + 1 < g_route.size(); i++) {
+        const Vec a = g_route[i], b = g_route[i + 1];
+        const double dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+        if (l2 < 1e-4 || std::fabs(a.x - x) + std::fabs(a.y - y) > 400) continue;
+        const double k = std::fmax(0, std::fmin(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)), d = std::hypot(a.x + dx * k - x, a.y + dy * k - y);
+        if (d < best) best = d, z = g_routeZ[i] + (g_routeZ[i + 1] - g_routeZ[i]) * k;
+    }
+    return z;
+}
+
+// ---- Looking, as a script would. Only inside a Job ----
+
+float cut(double x, double step) { return float(std::round(x / step) * step); }
+
+bool loadedGround(double x, double y, double fromZ, double* z) {
+    Ask a;
+    a.kind = Ask::Ground, a.f[0] = cut(x, 0.01), a.f[1] = cut(y, 0.01), a.f[2] = float(std::ceil(fromZ * 2 - 0.01) / 2);
+    if (const Told* t = g_job->find(a)) {
+        if (!t->good) return false;
+        return *z = t->z, true;
+    }
+    return g_job->guessed = true, *z = fromZ - 2, true;
+}
+bool underWater(double, double, double z) { return z < -0.3; }  // the sea's level is 0
+bool onRoad(double x, double y, double z) {
+    Ask a;
+    a.kind = Ask::Road, a.f[0] = cut(x, 0.01), a.f[1] = cut(y, 0.01), a.f[2] = cut(z, 0.5);
+    const Told* t = g_job->find(a);
+    return !t || t->good;
+}
+
+enum class Ray { Unknown, Free, Hit };
+struct Struck {
+    Pos at;
+    Entity what;
+    int is = 0;
+    bool upright = false;
+};
+Ray look(const Entity& without, const Pos& from, const Pos& to, Struck* struck) {
+    if (g_job->guessed) return Ray::Free;
+    Ask a;
+    a.kind = Ask::Ray, a.e = without;
+    const double f[6] = {from.x, from.y, from.z, to.x, to.y, to.z};
+    for (int i = 0; i < 6; i++) a.f[i] = cut(f[i], 0.01);
+    const Told* t = g_job->find(a);
+    if (!t || t->ray == 1) return Ray::Free;
+    if (!t->ray) return Ray::Unknown;
+    struck->at = {t->at[0], t->at[1], t->at[2]}, struck->upright = std::fabs(t->up) < 0.7, struck->what = t->what, struck->is = t->is;
+    return Ray::Hit;
+}
+bool givesWay(const Entity& object) {
+    Ask a;
+    a.kind = Ask::Box, a.e = object;
+    const Told* t = g_job->find(a);
+    return t && t->good && t->size[0] > 0 && t->size[1] > 0 && t->size[2] > 0 && t->size[0] < kSmall && t->size[1] < kSmall && t->size[2] < kLow;
+}
+bool sitsInCar(const Entity& ped) {
+    Ask a;
+    a.kind = Ask::Uses, a.e = ped;
+    const Told* t = g_job->find(a);
+    return t && t->good;
+}
+bool insideOther(const Pos& p) {
+    for (const gps::Other& o : g_others) {
+        const Vec to = Vec{p.x, p.y} - (o.at + o.velocity * std::clamp((g_job ? g_job->clock : g_clock) - g_lookedAround, 0., 1.));
+        if (std::fabs(to.x) + std::fabs(to.y) > 25) continue;
+        const Vec nose = gps::length(o.nose) > 0 ? o.nose : Vec{1, 0};
+        const double wide = (gps::length(o.nose) > 0 ? o.width : o.length) / 2 + 0.35;
+        if (std::fabs(gps::dot(to, nose)) < o.length / 2 + 0.6 && std::fabs(gps::dot(to, gps::leftOf(nose))) < wide) return true;
+    }
+    return false;
+}
+const char* g_solidWas = "";
+bool solidBetween(const Vehicle& mine, Pos from, const Pos& to, Pos* at = nullptr, bool people = false) {
+    Entity without = mine;
+    for (int i = 0; i < 6; i++) {
+        Struck struck;
+        if (look(without, from, to, &struck) != Ray::Hit || !struck.upright) return false;
+        const bool named = struck.is != 0, person = struck.is == 3, inside = insideOther(struck.at);
+        const bool passes = inside || (named && (struck.is == 2 || (person && (!people || sitsInCar(struck.what))) || (!person && givesWay(struck.what))));
+        if (!passes) {
+            if (at) *at = struck.at;
+            g_solidWas = person ? "a person" : named ? "an object" : struck.what.valid() ? "something that the game doesn't name" : "a part of the map";
+            return true;
+        }
+        if (named) without = struck.what;
+        from = struck.at;
+        const double left = std::hypot(to.x - from.x, to.y - from.y);
+        for (double gone = 0.4; insideOther(from); gone += 0.4) {
+            if (gone >= left) return false;
+            const double k = gone / left;
+            from = {struck.at.x + (to.x - struck.at.x) * k, struck.at.y + (to.y - struck.at.y) * k, struck.at.z + (to.z - struck.at.z) * k};
+        }
+    }
+    return false;
+}
+
+bool frame(Job* fore = nullptr);       // one frame of the game: asks, looks, and moves the wheel
+double frameFor(const own_op& one, own_op* back);
+// Goes through `body` until all that it asked for is known. False when the game doesn't answer, or it takes too long.
+template <typename F>
+bool resolve(F body) {
+    Job job;
+    for (int i = 0; i < 14; i++) {
+        job.begin(), g_job = &job;
+        body();
+        g_job = nullptr;
+        if (job.wants.empty()) return true;
+        while (!job.wants.empty()) if (g_own_stop || !frame(&job)) return false;
+    }
+    return false;
+}
+
+// What was learned stays in a file of the ELF's.
+const char* const g_ini = "";
+void GetPrivateProfileStringA(const char*, const char* key, const char* none, char* text, size_t size, const char*) {
+    if (!own_get(key, text, size)) snprintf(text, size, "%s", none);
+}
+void WritePrivateProfileStringA(const char*, const char* key, const char* text, const char*) { own_set(key, text ? text : ""); }
+int iniNumber(const char* key, int none, int least, int most) {
+    char text[40];
+    if (!own_get(key, text, sizeof text)) return none;
+    const int n = atoi(text);
+    return n < least || n > most ? none : n;
+}
+void say(const char* text) { own_log("OK", "own driver: %s", text); }
+
+struct Size { double length = 4.8, width = 2, height = 1.5; bool measured = false; };
+bool sizeFrom(const own_op& o, Size* size) {
+    const double x = o.out[1][0] - o.out[0][0], y = o.out[1][1] - o.out[0][1], z = o.out[1][2] - o.out[0][2];
+    if (!sane(x) || !sane(y) || !sane(z) || x < 0.3 || y < 0.8 || z < 0.4 || x > 8 || y > 30 || z > 10) return false;
+    return *size = {std::fmax(x, y), std::fmin(x, y), z, true}, true;
+}
+Size sizeOfCar(const Vehicle& v);
+double topSpeedOf(const Vehicle& v);
+uint64_t modelOf(const Vehicle& v);
+
+// ---- The wheel and the pedals ----
+
+// Which way of telling them this game takes isn't known beforehand. So they are tried one after the other, as in AutoDriveUnlocked.
+struct Controls {
+    enum Way { kNone, kStraight, kNative, kTaken, kOther, kNativeBrakes, kWays };
+    int way = kNone;
+    double flip = 1;
+    static const char* name(int way) {
+        static const char* const names[] = {"none", "straight to the car's controls", "the script function for a control", "that one, with the car's inputs taken over", "that one in its second mode",
+                                            "that one, and the one for the brakes"};
+        return names[way];
+    }
+    bool tell(const Vehicle& v, const pilot::Pedals& p, bool handbrake) {
+        const double value[4] = {flip * p.steer, p.gas, p.brake, handbrake ? 1. : 0.};
+        if (held != way || !(car == v)) hold(v);
+        const int first = way == kStraight || way == kTaken ? 1 : 0, at = way == kStraight ? 4 : 3;
+        for (int i = 0; i < 4; i++) {
+            if (value[i] == was[i]) continue;
+            was[i] = value[i];
+            if (way == kNativeBrakes && i == 2) own_values(first + i, bits(value[i]), 2);
+            else own_values(first + i, bits(value[i]), at);
+        }
+        if (boosts != boosted) boosted = boosts, own_values(5, boosts ? 2 : 0, 3);
+        own_keep(40);
+        return true;
+    }
+    bool boosts = false;
+    void letGo(const Vehicle&) { if (held) own_keep(1), held = kNone, boosts = false; }
+    const char* why() const { return ""; }
+    void explain(const Vehicle&) const {}
+
+private:
+    int held = kNone;
+    bool boosted = false;
+    Vehicle car;
+    double was[4];
+    void hold(const Vehicle& v) {
+        own_op on[OWN_HOLD] = {}, off[2] = {};
+        const uint32_t controls[4] = {kSteering, kThrottle, kBrakes, kHandbrakes};
+        int n = 0;
+        held = way, car = v, boosted = false;
+        if (way == kStraight) {
+            on[n].fn = kFindControls, on[n].flags = 1 | 4, on[n].a[0] = id, n++;
+            for (const uint32_t c : controls) {
+                const uint64_t key = keyOf(c);
+                on[n].fn = kTell, on[n].flags = 1 | 2, on[n].a[1] = key >> 32 | key << 32, on[n].a[2] = 100, on[n].a[3] = 1, n++;  // as SET_VEHICLE_CONTROL_INPUT_FLOAT calls it, but for 100 ms
+            }
+        } else {
+            if (way == kTaken) on[n].fn = kOverride, on[n].a[0] = v.e[0], on[n].a[1] = v.e[1], on[n].a[2] = 1, n++;
+            for (int i = 0; i < 4; i++, n++) {
+                on[n].a[0] = v.e[0], on[n].a[1] = v.e[1];
+                if (way == kNativeBrakes && i == 2) { on[n].fn = kBrake; continue; }
+                on[n].fn = kSetFloat, on[n].a[2] = keyOf(controls[i]), on[n].a[4] = way == kOther;
+            }
+        }
+        for (; n < 5; n++) on[n].fn = 0;
+        if (g_hasNitrous) on[5].fn = kSetInt, on[5].a[0] = v.e[0], on[5].a[1] = v.e[1], on[5].a[2] = keyOf(kBoost), n = 6;
+        off[0].fn = kOverride, off[1].fn = kBrake;
+        for (own_op& o : off) o.a[0] = v.e[0], o.a[1] = v.e[1];
+        own_hold(on, n, off, way == kTaken ? 1 : way == kNativeBrakes ? 2 : 0);
+        for (double& w : was) w = 0;
+    }
+public:
+    uint64_t id = 0;
+} g_controls;
+
+enum class Front { Nobody, Somebody, Parked };
+Front inFront(double reach);
+
+struct OwnDriver {
+    bool on = false;           // it drives right now
+    const char* quits = nullptr;  // why there is no Speed 4
+    const char* lost = nullptr;  // why it doesn't get any further
+    bool owes = false;         // the game's driver needs his task back
+    pilot::Plan plan;
+    pilot::Hands hands;
+    pilot::Pedals told;        // what the controls were told last
+    pilot::Rescue rescue;
+
+    bool started = false;      // the race has
+    bool isCarNow() const { return isCar || !vehicle.valid(); }
+    double sees() const { return known; }
+    int state() const { return on ? rescue.on ? 3 : astray ? 4 : 2 : probing ? 1 : 0; }
+    // It has the car to itself at Speed 4, from now on or already.
+    bool takes() const { return mine() && (g_controls.way || probing) && !failed; }
+    // It still has to find out how, and the game's driver takes the car to a good place for that.
+    bool tests() const { return mine() && !g_controls.way && !probing && !failed; }
+    static constexpr const char* kCantMove = "it cannot move the wheel here";
+
+    // Ten times a second at looks around, and plans.
+    void think(const Trip& t, const Pos& at, double speed) {
+        if (t.vehicle != vehicle) getIn(t.vehicle);
+        if (!mine()) return;
+        if (failed) return void(quits = kCantMove);
+        readPose(t.vehicle, at);
+        (void)0;
+        const Vec me{at.x, at.y}, nose = facing(t.vehicle);
+        pilot::Line now;
+        // It goes on straight behind its end, so that there is something to steer by up to there.
+        std::vector<Vec> way = g_route;
+        if (way.size() >= 2) {
+            Vec last = way.back() - way[way.size() - 2];
+            for (size_t i = way.size() - 2; i-- > 0 && gps::length(last) < 2;) last = way.back() - way[i];
+            if (gps::length(last) > 0.1) way.push_back(way.back() + last * (60 / gps::length(last)));
+        }
+        now.set(way, me, nose, 420);
+        if (now.length() < 24) now.set(way, me, {}, 420);  // it faces another way, and is some way off it
+        const bool gps = now.length() >= 24 && !t.gpsLost;
+        if (gps) byGps = now, lineSeen = gpsSeen = g_clock;
+        if (astray) line = roadAhead(me, nose), astray = line.length() >= 24;
+        if (!astray) turnsBack = false;
+        if (!astray && !gps && on && g_clock >= nextStray) {
+            // It is so far from the line by now that there is none.
+            nextStray = g_clock + 0.5, side.begin(me, pose.v > 3 ? Vec{std::cos(pose.course), std::sin(pose.course)} : nose, groundBy(at), {t.wp.x, t.wp.y});
+            const pilot::Line other = roadAhead(me, nose, 14);
+            if (other.length() >= 36) line = other, goStray(0, 0, "no GPS line here");
+        }
+        if (astray && g_clock - gpsSeen > 60) astray = false, nextStray = g_clock + 60;  // there won't be one any more: it stops, and gives up
+        if (astray) lineSeen = g_clock;
+        else if (gps) {
+            // The game's line jumps from lane to lane now and then. What is known beside it stays where it is.
+            double s0 = 0, d0 = 0, s1 = 0, d1 = 0;
+            if (line.length() >= 24 && oncoming < 1e8) line.find(me, &s0, &d0), now.find(me, &s1, &d1), oncoming += std::fabs(d1 - d0) < 8 ? d1 - d0 : 0;
+            line = now;
+        }
+        else if (on && g_clock - lineSeen > 8) return void(lost = "the GPS line is gone");
+        else if (!on && g_controls.way && g_clock - std::fmax(lineSeen, asked) > 3) return void(quits = "there is no GPS line");
+        if (g_frame.nitrous) nitrousAt = g_clock;
+        if (g_clock - lineSeen > 0.05) return;  // it stops until there is one again
+        pilot::Me mine = lookFrom(at, nose);
+        if (!g_controls.way || probing) return notGood = probing ? nullptr : badForTest(mine), findOut(t);
+        if (!on) begin(t, mine.d);
+
+        const auto think = [&] { return planOn(planner, mine, t); };
+        plan = think();
+        if (lookAlong(at)) plan = think();  // something new stands there
+        if (otherRoad(t, at, nose, gps)) {
+            mine = lookFrom(at, nose), plan = think();
+            if (lookAlong(at)) plan = think();
+        }
+        hands.take(plan, line, g_clock);
+        hurry.look(plan, mine.v, kFastestEvery);
+
+        // Whether it has to be got out of somewhere first.
+        const double d = mine.d;
+        const Vec goes = line.goes(0), aim = line.at(std::fmin(std::fmax(9, std::fabs(d) * 0.8), line.length() - 4), 0) - me;
+        trouble.now = g_clock, trouble.v = along(), trouble.d = d, trouble.ok = plan.ok;
+        trouble.aside = std::atan2(gps::dot(gps::leftOf(goes), nose), gps::dot(goes, nose)), trouble.aim = std::atan2(gps::dot(gps::leftOf(nose), aim), gps::dot(nose, aim));
+        trouble.waits = (!strcmp(plan.why, "car") || !strcmp(plan.why, "oncoming")) && !(pose.v < 1.5 && inFront(3.4) == Front::Parked);  // even where that stands only half in its way
+        bool car = false;
+        trouble.patience = pose.v < 1.5 && freeSide(d) != 0 ? 3 : 9;  // with a free lane beside it nobody waits for long
+        trouble.ahead = trouble.behind = 10;  // when it is faster nobody asks
+        if (pose.v < 5) {
+            double behind = 10, ahead = 10;
+            bool one = false;
+            if (resolve([&] { one = false, behind = freeAlong(at, nose * -1), ahead = freeAlong(at, nose, -0.1, &one); })) trouble.behind = behind, trouble.ahead = ahead, car = one;
+        }
+        const double front = toOthers(nose), back = toOthers(nose * -1);
+        if (front < trouble.ahead) trouble.ahead = front, car = true;
+        trouble.behind = std::fmin(trouble.behind, back);
+        // Whether there is room to steer past what it stands in front of. Behind a car it waits, as that will go on.
+        const double aside2 = std::fabs(plan.to - d), circle = 1 / std::fmax(pilot::Hands::turnsBy(3) * hands.car.turning(3), 0.05);
+        const bool close = (pose.v < 2.5 && trouble.ahead < 1.6 && plan.v[pilot::Plan::kTicks] > 2) || (pose.v < 3.5 && trouble.ahead < 9.5 && aside2 > 0.6 && trouble.ahead < 0.8 * std::sqrt(std::fmax(4 * circle * std::fmin(aside2, circle) - aside2 * aside2, 0)));
+        trouble.tight = close && !car, holdsBack = close && car && trouble.ahead < 2;
+        trouble.gets = plan.s[pilot::Plan::kTicks];
+        // Its tail swings out to the side that the line isn't on.
+        trouble.straight = false;
+        if (const double tail = trouble.aim > 0 ? -1 : 1, edge = d + tail * hands.car.width / 2; pose.v < 5)
+            for (size_t i = 0; i < 2 && i < slices.size(); i++) trouble.straight |= (slices[i].solid & pilot::cells(std::fmin(edge, edge + tail * 0.7), std::fmax(edge, edge + tail * 0.7))) != 0;
+        // Between two parked cars, or a car and a wall.
+        bool past = true;  // the way along the road is free from here
+        for (const pilot::Other& o : others) past &= std::fabs(o.vs) > 2 || o.s < -1 || o.s > 12 || std::fabs(o.d - d) > (o.width + hands.car.width) / 2 + 0.2;
+        if (pose.v > 4 || (past && trouble.ahead > 5)) trouble.between = 0;
+        else if (!trouble.between && pose.v < 1.5 && trouble.ahead < 5.5 && trouble.behind < 5.5) trouble.between = freeSide(d);
+        trouble.comes = comesFromBehind(nose), trouble.passes = passesBy();
+        if (t.race && !started) {
+            if (pose.v < 4) return void((rescue.forget(g_clock), anchor = at, anchored = g_clock));
+            started = true;
+        }
+        const bool was = rescue.on;
+        if (rescue.wanted(trouble) && !was && notes++ < 300)
+            log("own driver has to get out of something at %.0f, %.0f, %.0f: %.1f m beside the line, %.0f degrees off its way, %.0f m free ahead and %.0f behind, kept by %s", at.x, at.y, at.z, d,
+                trouble.aside * 180 / kPi, trouble.ahead, trouble.behind, *plan.why ? plan.why : "nothing"), explainWay();
+        if (was && !rescue.on && notes++ < 300) log("own driver is back on its way");
+        metres += speed * kFastestEvery;
+        if (flatDist(at, anchor) > 15) anchor = at, anchored = g_clock;
+        if (g_clock - anchored > 40) lost = "it got nowhere";
+        if (g_clock > nextSave) save();
+    }
+
+    // Everything that a plan on `line` needs: what stands along it, and who drives there.
+    pilot::Me lookFrom(const Pos& at, Vec) {
+        scan(at);
+        double s = 0, d = 0;
+        line.find({at.x, at.y}, &s, &d);
+        const Vec goes = line.goes(0), moves{std::cos(pose.course), std::sin(pose.course)};
+        const double v = std::fmax(along(), 0);
+        pilot::Me mine{d, gps::dot(gps::leftOf(goes), moves) * v, v, hands.car.length, hands.car.width};
+        seeOthers(mine);
+        return mine;
+    }
+    pilot::Plan planOn(pilot::Planner& by, const pilot::Me& mine, const Trip& t) {
+        // Along a road that it didn't mean to take it isn't in such a hurry, as the new way may turn off soon.
+        const bool slow = tries || (astray && g_clock - strayedAt > 2);
+        if (turnsBack && !tries) return by.plan(hands.car, line, slices, others, mine, known, oncoming, 0, std::fmax(mine.v - 2.5, 1), hurry.is);
+        return by.plan(hands.car, line, slices, others, mine, known, oncoming, slow ? 0 : t.race ? 1e9 : t.roadLeft - 14, slow ? std::fmax(kStrayV, mine.v - 1) : 4, hurry.is);
+    }
+
+    // ---- When it is on another road than the GPS line ----
+
+    bool astray = false;  // it follows the road that it is on, and not the GPS line
+
+    // Whether it changes from the one to the other now. It leaves the GPS line where that can't be reached any more: behind the barrier of an exit ramp, or past
+    // a turn that it missed. Backing up on a road costs more than going on until the game has a new way from there, as a driver would.
+    bool otherRoad(const Trip& t, const Pos& at, Vec nose, bool gps) {
+        const Vec me{at.x, at.y};
+        const auto endOf = [](const pilot::Plan& p) { return p.s[pilot::Plan::kTicks]; };
+        // A plan along the other line, as if it had changed already.
+        const auto test = [&](const pilot::Line& to, pilot::Plan* is, pilot::Me* mine) {
+            line = to, tries = true, oncoming = 1e9;
+            *mine = lookFrom(at, nose), *is = planOn(trial, *mine, t), tries = false, trial.forget();
+        };
+        double s = 0, d = 0;
+        if (gps) byGps.find(me, &s, &d);
+        const Vec goes = gps ? byGps.goes(0) : nose;
+        const double aside = std::fabs(std::atan2(gps::dot(gps::leftOf(goes), nose), gps::dot(goes, nose)));
+        const pilot::Line was = line;
+        const double wasOncoming = oncoming, wasSeen = oncomingSeen;
+        pilot::Plan is;
+        pilot::Me mine;
+        if (!astray) {
+            const bool blocked = !plan.ok || (plan.v[pilot::Plan::kTicks] < 7 && (!strcmp(plan.why, "solid") || !strcmp(plan.why, "narrow") || !*plan.why));
+            // Or it is much too fast for a turn that the line takes, as that was only just put there.
+            const auto tooFast = [&](const pilot::Line& way) {
+                for (double ahead = 6; ahead < std::fmin(130, way.length()); ahead += 6)
+                    if (pose.v * pose.v > 1.6 * hands.car.holds / std::fmax(std::fabs(way.bend(ahead)), 1e-4) + 1.7 * hands.car.brakes * ahead) return true;
+                return false;
+            };
+            const bool late = gps && pose.v > 12 && tooFast(byGps);
+            const bool off = late || std::fabs(d) > 14 || (aside > 1.1 && (aside < 2 || pose.v > 8)), waits = pose.v < 3 && !strcmp(plan.why, "car"), wants = gps && ((blocked && std::fabs(d) > 4) || off || waits);
+            wantsFor = wants ? wantsFor + kFastestEvery : 0;
+            if (wantsFor < (waits ? 1.2 : 0.25) || g_clock < nextStray) return false;
+            nextStray = g_clock + 0.4;
+            side.begin(me, pose.v > 3 ? Vec{std::cos(pose.course), std::sin(pose.course)} : nose, groundBy(at), {t.wp.x, t.wp.y});
+            const pilot::Line other = roadAhead(me, nose, 14);
+            if (other.length() < 36 || (late && tooFast(other))) return false;
+            test(other, &is, &mine);
+            // From a stand it may take a moment until there is a way out; at speed the other road has to be better right away.
+            if ((is.ok && endOf(is) > endOf(plan) + (waits ? 25 : 10)) || (off && pose.v > 3 && is.ok) || (rescue.on && is.ok && endOf(is) > endOf(plan) + 10)) {
+                return goStray(d, aside, plan.ok ? "the other way is better" : "no way back to it"), true;
+            }
+            line = was, oncoming = wasOncoming, oncomingSeen = wasSeen;
+            return lookFrom(at, nose), false;
+        }
+        // It took the road for going another way than it does: from the car once more.
+        badFor = !plan.ok || (plan.v[pilot::Plan::kTicks] < 3 && strcmp(plan.why, "car") && strcmp(plan.why, "oncoming") && !side.ends) ? badFor + kFastestEvery : 0;
+        if (badFor > 0.25) {
+            badFor = -0.4;
+            const side_road::Road old = side;
+            side.begin(me, pose.v > 3 ? Vec{std::cos(pose.course), std::sin(pose.course)} : nose, groundBy(at), {t.wp.x, t.wp.y});
+            const pilot::Line other = roadAhead(me, nose, 14);
+            if (other.length() >= 36) {
+                test(other, &is, &mine);
+                if (is.ok && endOf(is) > endOf(plan) + 5) return planner.forget(), true;
+                line = was, oncoming = wasOncoming, oncomingSeen = wasSeen, lookFrom(at, nose);
+            }
+            side = old;
+        }
+        const double left = side.ahead(me);
+        const char* over = nullptr;
+        if (side.ends && left < 14 + pose.v) over = "this road ends";
+        if (g_clock - strayedAt > 90) over = "there was no new way for too long";
+        // The new way leads back the way it came: then it has to turn round. It slows down in its lane for that, and the rest is what Rescue does.
+        if (gps && g_clock - strayedAt > 1) backwards = aside > 2 && std::fabs(d) < 15 ? backwards + kFastestEvery : aside < 1.2 ? 0 : backwards;
+        turnsBack = backwards > 2.5;
+        if (turnsBack && gps && pose.v < 3.5) over = "the way goes back";
+        if (over) {
+            astray = turnsBack = false, nextStray = g_clock + 25, planner.forget();
+            if (gps) line = byGps, oncoming = 1e9;
+            if (notes++ < 300) log("own driver: %s after %.0f s and %.0f m, so it gets back to the GPS line, which is %.0f m beside it", over, g_clock - strayedAt, metres - strayFrom, d);
+            return gps;
+        }
+        if (!gps || turnsBack || std::fabs(d) > 6 || aside > 0.6 || g_clock < nextTest) return goodFor = std::fabs(d) > 6 || !gps ? 0 : goodFor, false;
+        nextTest = g_clock + 0.15;
+        test(byGps, &is, &mine);
+        goodFor = is.ok && endOf(is) > 0.8 * endOf(plan) - 3 ? goodFor + 0.2 : 0;
+        if (goodFor >= 0.6) {
+            astray = false, wantsFor = 0, nextStray = g_clock + 1, planner.forget();
+            if (notes++ < 300) log("own driver: back on the GPS line after %.0f s and %.0f m", g_clock - strayedAt, metres - strayFrom);
+            return true;
+        }
+        line = was, oncoming = wasOncoming, oncomingSeen = wasSeen;
+        return lookFrom(at, nose), false;
+    }
+
+    void goStray(double d, double aside, const char* why) {
+        astray = true, strayedAt = g_clock, strayFrom = metres, goodFor = backwards = 0, turnsBack = false, oncoming = 1e9, planner.forget(), rescue.forget(g_clock);
+        if (notes++ < 300) log("own driver: off the GPS line's road, %.1f m beside it and %.0f degrees off its way (%s), so it goes on along this one until there is a new way", d, aside * 180 / kPi, why);
+    }
+
+    static double groundBy(const Pos& at) { double z = 0; bool good = false; resolve([&] { good = loadedGround(at.x, at.y, at.z + 1, &z); }); return good ? z : at.z - 0.5; }
+
+    // The line along the road that it is on.
+    pilot::Line roadAhead(Vec me, Vec nose, int steps = 5) {
+        const side_road::Eyes eyes{
+            [](Vec p, double about, double* z) { return loadedGround(p.x, p.y, about + 2, z) && *z > about - 1.8 && !underWater(p.x, p.y, *z); },
+            [this](Vec p, double z) { return onRoad(p.x, p.y, z); },
+            [this](Vec a, double za, Vec b, double zb) { return solidBetween(vehicle, {a.x, a.y, za + kBumper + 0.1}, {b.x, b.y, zb + kBumper + 0.1}); }};
+        side_road::Road now;
+        if (!resolve([&] { now = side, now.look(eyes, me, steps); })) return {};
+        side = now;
+        pilot::Line line;
+        line.set(side.p, me, pose.v > 3 ? Vec{std::cos(pose.course), std::sin(pose.course)} : nose, side_road::kSees);
+        return line;
+    }
+
+    // On which side of the car there is room for it: 1 for the left, -1 for the right, and 0 for none.
+    double freeSide(double d) const {
+        for (const double side : {d <= 0.5 ? 1. : -1., d <= 0.5 ? -1. : 1.}) {
+            const double to = d + side * 3.2, half = hands.car.width / 2;
+            bool free = true;
+            for (size_t i = 0; i < 3 && i < slices.size(); i++) free &= !(slices[i].solid & pilot::cells(to - half, to + half));
+            for (const pilot::Other& o : others) free &= std::fabs(o.vs) > 2 || o.s < -5 || o.s > 14 || std::fabs(o.d - to) > o.width / 2 + half + 0.1;
+            if (free) return side;
+        }
+        return 0;
+    }
+
+    // m to the next other vehicle in front of the car or behind it.
+    double toOthers(Vec way) const {
+        double least = 99;
+        for (const gps::Other& o : g_others) {
+            const Vec to = o.at - pose.at, nose = gps::length(o.nose) > 0 ? o.nose : way;
+            const double along = gps::dot(to, way), turned = std::fabs(gps::dot(nose, way)), across = std::sqrt(std::fmax(1 - turned * turned, 0));
+            const double length = o.length * turned + o.width * across, width = o.width * turned + o.length * across;
+            if (along > 0 && std::fabs(gps::dot(to, gps::leftOf(way))) < (width + hands.car.width) / 2 + 0.2) least = std::fmin(least, std::fmax(along - (length + hands.car.length) / 2, 0));
+        }
+        return least;
+    }
+
+    // s until somebody who comes from behind would be where the car backs up to; 0 when he is there.
+    double comesFromBehind(Vec nose) const {
+        double least = 99;
+        for (const gps::Other& o : g_others) {
+            const double v = gps::length(o.velocity);
+            if (v < 1.5 || gps::dot(o.velocity, nose) < 0.5 * v) continue;
+            // Where its own way passes the place that the car would back up to.
+            const Vec to = pose.at - nose * (hands.car.length / 2 + 3) - o.at, goes = o.velocity * (1 / v);
+            const double left = gps::dot(to, goes), beside = std::fabs(gps::dot(to, gps::leftOf(goes)));
+            if (left < 0 || beside > (o.width + hands.car.width) / 2 + 0.7) continue;
+            least = std::fmin(least, std::fmax(left - o.length / 2 - 3, 0) / v);
+        }
+        return least;
+    }
+
+    // s until somebody drives past within a car's turning circle.
+    double passesBy() const {
+        double least = 99;
+        for (const gps::Other& o : g_others) {
+            const Vec to = o.at - pose.at;
+            const double v2 = gps::dot(o.velocity, o.velocity);
+            if (v2 < 9) continue;
+            const double when = -gps::dot(to, o.velocity) / v2;  // it is nearest then
+            if (when > -0.3 && gps::length(to + o.velocity * when) < 9) least = std::fmin(least, std::fmax(when, 0));
+        }
+        return least;
+    }
+
+    // On every frame at the wheel and the pedals. `stop`: the trip is over, and it only has to come to a stop.
+    void drive(const Trip& t, double dt, bool boosted, bool stop) {
+        if (!on && !probing) return;
+        Pos at;
+        if (!coords(t.vehicle, &at)) return letGo("the car is gone");
+        readPose(t.vehicle, at);
+        if (probing) return probe(at, dt);
+        compare(dt);
+        noteHit(at, dt);
+        const bool odd = boosted || g_clock - hitAt < 1 || !onWheels();
+        trouble.now = g_clock, trouble.v = along();
+        bool holds = false;
+        const bool blind = stop || !hands.has(g_clock);
+        if (blind) told = {0, 0, stop ? 0.6 : 0.4}, holds = pose.v < 0.7;
+        else if (t.race && !started) told = {0, 1, 0};
+        else if (rescue.on) told = rescue.look(trouble, dt);
+        else if (along() < -0.5) told = {0, 0, 0.6};
+        else if (trouble.tight || holdsBack) told = {0, 0, 0.4};
+        else told = hands.look(pose, planner.grip, dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
+        if (holds) told = {0, 0, 0.3};
+        if (!g_controls.tell(vehicle, told, holds)) return blame("the controls can't be told anything", false);
+        watchAnswers(dt, odd || blind);
+        if (!stop) stopFrom = -1;
+        else if (stopFrom < 0) stopFrom = g_clock, stopSpeed = pose.v;
+    }
+    bool stopsBadly(double speed) const { return stopFrom >= 0 && g_clock - stopFrom > 1.2 && speed > 3 && speed > stopSpeed - 2.5; }
+
+    // When Speed 4 ends, or the trip.
+    void letGo(const char* why) {
+        g_controls.letGo(vehicle);
+        if (!on && !probing) return;
+        if (on && notes++ < 300) {
+            log("own driver off after %.0f s and %.0f m, at %.0f km/h: %s", g_clock - since, metres, pose.v * 3.6, why);
+            if (frames > 30) log("  the wheel read what it was told on %.0f%% of %d frames, the gas on %.0f%%, the brakes on %.0f%%", 100. * same[0] / frames, frames, 100. * same[1] / frames, 100. * same[2] / frames);
+        }
+        if (on) save();
+        if (probing) g_controls.way = 0;
+        on = probing = astray = turnsBack = holdsBack = false, wantsFor = badFor = goodFor = backwards = nextStray = 0, trouble.tight = false, trouble.between = 0, told = {}, owes = true, planner.forget(), rescue.forget(g_clock);
+    }
+
+    // A clear road ahead and the car straight on it: good for nitrous. Once lit it is held down as long as there is speed to gain and nothing to brake or to turn
+    // hard for: a short press gains next to nothing.
+    bool boosts() {
+        const bool may = on && !rescue.on && plan.ok && told.brake < 0.02 && g_clock - hitAt > 1;
+        // Only the next seconds count: further on it always slows down in its plan, as it hasn't seen the road there yet.
+        const auto gains = [&](double seconds) { double most = 0; for (int k = 0; k * pilot::Plan::kTick <= seconds; k++) most = std::fmax(most, plan.v[size_t(k)]); return most - pose.v; };
+        const auto brakes = [&](double seconds) { double most = 0; for (int k = 0; (k + 1) * pilot::Plan::kTick <= seconds; k++) most = std::fmax(most, (plan.v[size_t(k)] - plan.v[size_t(k) + 1]) / pilot::Plan::kTick); return most; };
+        if (boosting) boosting = may && told.gas > 0.3 && std::fabs(told.steer) < 0.25 && gains(2) > 0.5 && brakes(1.2) < 1.5;
+        else boosting = may && told.gas > 0.9 && std::fabs(told.steer) < 0.1 && gains(3) > 5 && brakes(2.4) < 1 && pose.v > kBoostFrom;
+        return boosting;
+    }
+    bool boosting = false;
+
+    // For the log, when something went wrong.
+    void explain() const {
+        double s = 0, d = 0;
+        if (line.p.size() > 2) line.find(pose.at, &s, &d);
+        log("  own driver: %.1f m beside the line, on its way to %.1f m, kept down by %s, plan %s, %.1f m off it, wants %.0f km/h; steering %.2f, gas %.2f, brakes %.2f; the road |%s|%s", d, plan.to,
+            *plan.why ? plan.why : "nothing", plan.ok ? "good" : "bad", hands.off, hands.wantsSpeed * 3.6, told.steer, told.gas, told.brake, across(0).c_str(), across(int(pose.v / pilot::kSlice)).c_str());
+    }
+
+    std::string across(int slice) const { return drawn(size_t(slice) < slices.size() ? slices[size_t(slice)] : pilot::Slice()); }
+    double comesFrom() const { return oncoming; }  // m to the left of the line, from where on others come towards the car
+    double hurries() const { return hurry.is; }
+
+    void newTrip() {
+        lost = quits = nullptr, blames = alarms = 0, asked = g_clock, stopFrom = -1;
+        if (!g_controls.way) failed = false, trying = tried = 0, std::fill(std::begin(failures), std::end(failures), 0);  // another try: the last time may have been unlucky
+    }
+    void newSpeed() { quits = nullptr, asked = g_clock; }
+
+private:
+    static constexpr double kSees = 220, kAcross = 15.5;  // m ahead, and to each side
+
+    Vehicle vehicle;
+    uint64_t model = 0;
+    bool isCar = false, failed = false;
+    pilot::Planner planner;
+    pilot::Planner trial;       // for a look at the other road
+    pilot::Line line, byGps;    // what it drives along, and the GPS line
+    side_road::Road side;
+    static constexpr double kStrayV = 27;  // m/s along another road at most
+    bool tries = false, holdsBack = false, turnsBack = false;
+    double wantsFor = 0, badFor = 0, goodFor = 0, backwards = 0, strayedAt = -99, strayFrom = 0, nextStray = 0, nextTest = 0;
+    pilot::Pose pose;
+    pilot::Hurry hurry;
+    pilot::Rescue::Look trouble;
+    pilot::Feel feel;  // for others' driving
+    std::vector<pilot::Slice> slices;
+    std::vector<pilot::Other> others;
+    double known = 0, oncoming = 1e9, oncomingSeen = -99, lineSeen = -99, gpsSeen = -99;
+    std::deque<std::pair<double, double>> speeds;  // when, and m/s: the last tenth of a second
+    double since = 0, metres = 0, nextSave = 0, watched = 0, hitAt = -9, lastV = 0, anchored = 0, stopFrom = -1, stopSpeed = 0, nitrousAt = -99, wheelsAt = -99, nextWhy = 0;
+    bool wheelsKnown = false;
+    Pos anchor;
+    int notes = 0;
+
+    // What was seen across the road at one place of it. A single look can be wrong: something that the game doesn't name may just have driven there. So it looks
+    // again, and what counts is what two of the last three looks saw.
+    struct Scan {
+        Vec at, goes;
+        double z = 0, when = 0, first = 0;  // when it looked last, and for the first time
+        double from = 0;                    // m from the car the last time
+        int looks = 0, number = 0;
+        pilot::Slice is;
+        pilot::Cells saw[3] = {};           // the last looks, the newest first
+        const char* what = "";              // for the log: what stood there
+        bool sure() const { return looks > 1 && saw[0] == saw[1]; }
+    };
+    struct Found { Vec at; double first, when; const char* what; bool sure; };
+    std::vector<Scan> scans;
+    std::vector<Found> found;  // what stands on the car's way in between
+
+    bool mine() const { return isCar; }
+    double along() const { return forward; }  // m/s the way its nose points: below 0 backwards
+    double forward = 0;
+
+    void begin(const Trip& t, double d) {
+        on = true, owes = false, proven = g_controls.way, since = anchored = g_clock, metres = 0, frames = 0, noBrakes = strays = 0, hitAt = -9, lastV = pose.v, coords(t.vehicle, &anchor);
+        same[0] = same[1] = same[2] = 0, hands.start(), rescue.forget(g_clock), hurry.is = 0, lost = nullptr;
+        g_clearTasks = true;
+        if (notes++ < 300) log("own driver on at %.0f km/h, %.1f m beside the GPS line: %s", pose.v * 3.6, d, g_controls.name(g_controls.way));
+    }
+
+    // ---- The car ----
+
+    void getIn(const Vehicle& v) {
+        letGo("another car");
+        if (watched > 0 || metres > 0) save();
+        vehicle = v, model = modelOf(v), scans.clear(), found.clear(), jobs.clear(), feel.forget(), watched = metres = 0;
+        const Size size = sizeOfCar(v);
+        isCar = !size.measured || size.width > 1.35;  // two wheels lean
+        pilot::Car car;
+        car.length = size.measured ? size.length : 5.4, car.width = size.measured ? size.width : 2.1;
+        const double falls = size.measured ? 9.8 * size.width / (0.8 * size.height) : 14;  // m/s2 across that tips it over
+        car.most = std::clamp(1.15 * falls, 7., 26.), car.holds = std::fmin(car.holds, 0.9 * car.most);
+        const double top = topSpeedOf(v);
+        if (sane(top) && top > 10) car.guess(top);
+        // Somebody has driven this model before.
+        char key[40], text[160] = "";
+        snprintf(key, sizeof key, "car_%016llx", static_cast<unsigned long long>(model));
+        GetPrivateProfileStringA("", key, "", text, sizeof text, g_ini);
+        double n[7] = {};
+        const bool knows = sscanf(text, "%lf %lf %lf %lf %lf %lf %lf", n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6) == 7 &&
+                           std::all_of(n, n + 7, [](double x) { return std::isfinite(x) && x > 0.1 && x < 30; });
+        if (knows) {
+            for (int i = 0; i < pilot::Car::kAt; i++) car.knows(i, std::clamp(n[i], 0.3, 3.));
+            car.holds = std::clamp(n[4], 5., car.most), car.brakes = std::clamp(n[5], 4., 18.), car.pulls = std::clamp(n[6], 0.15, 3.2);
+        }
+        hands.car = car, sharper = 1;
+        if (notes++ < 300)
+            log("car %016llx, %.1f m long, %.1f m wide, %.1f m high%s; %s", static_cast<unsigned long long>(model), car.length, car.width, size.height, size.measured ? "" : " (a guess: the game doesn't say)",
+                !isCar ? "the own driver leaves two wheels to the game's" : knows ? "how it handles is known from before" : "how it handles isn't known yet");
+    }
+
+    void save() {
+        nextSave = g_clock + 30;
+        if (metres + watched < 300) return;
+        const pilot::Car& c = hands.car;
+        char key[40], text[160], was[160] = "";
+        snprintf(key, sizeof key, "car_%016llx", static_cast<unsigned long long>(model));
+        snprintf(text, sizeof text, "%.2f %.2f %.2f %.2f %.1f %.1f %.2f", c.turns[0], c.turns[1], c.turns[2], c.turns[3], c.holds, c.brakes, c.pulls);
+        GetPrivateProfileStringA("", key, "", was, sizeof was, g_ini);
+        if (!strcmp(was, text)) return;
+        WritePrivateProfileStringA("", key, text, g_ini);
+        if (notes++ < 300)
+            log("this car so far, from %s driving: it turns %.2f/%.2f/%.2f/%.2f, holds %.0f m/s2, brakes with %.0f, pulls %.2f", "its own", c.turns[0], c.turns[1], c.turns[2],
+                c.turns[3], c.holds, c.brakes, c.pulls);
+    }
+
+    void readPose(const Vehicle& v, const Pos& at) {
+        const Vector3 m = g_frame.velocity, r{0, 0, g_frame.turns};
+        const Vec nose = facing(v);
+        pose.at = {at.x, at.y}, pose.v = std::hypot(m.x, m.y), pose.nose = std::atan2(nose.y, nose.x);
+        forward = gps::dot({m.x, m.y}, nose);
+        pose.course = pose.v > 2 ? std::atan2(m.y, m.x) : pose.nose, pose.turns = sane(r.z) ? r.z : 0;
+    }
+
+    // Whether all of its wheels are on the ground. It isn't known for sure that the game says so for every car: if it never does, that isn't believed.
+    bool onWheels() {
+        const bool says = g_frame.wheels;
+        if (says) wheelsAt = g_clock, wheelsKnown = true;
+        return says || !wheelsKnown || g_clock - wheelsAt > 3;
+    }
+
+    // Whether it is off the road, where a car holds less than it does anywhere else: nothing is learned from that.
+    bool besideIt(const Pos& at) {
+        (void)at;
+        return !g_frame.onRoad;
+    }
+
+    // On every frame. No brakes slow a car down like that.
+    void noteHit(const Pos& at, double dt) {
+        // Over a tenth of a second and more: in a single frame the speed can jump by 5 km/h while the car only brakes. And more than its brakes can do in that time.
+        lastV = pose.v, speeds.push_back({g_clock, pose.v});
+        while (speeds.size() > 2 && g_clock - speeds[1].first >= 0.1) speeds.pop_front();
+        const double over = g_clock - speeds.front().first, gone = speeds.front().second - pose.v;
+        if (dt <= 0 || over > 0.4 || gone < (told.brake > 0.05 ? 1.8 : 1.2) + (1.25 * pilot::brakesGive(told.brake) * hands.car.brakes + 3) * over) return;
+        const bool again = g_clock - hitAt < 1;
+        hitAt = g_clock, speeds.clear();
+        if (again || notes++ >= 300) return;
+        log("hit something at %.0f, %.0f, %.0f: from %.0f to %.0f km/h", at.x, at.y, at.z, (pose.v + gone) * 3.6, pose.v * 3.6);
+        explain();
+    }
+
+    // ---- Whether the car does what it is told ----
+
+    int frames = 0, same[3] = {}, blames = 0;
+    double noBrakes = 0, strays = 0;
+
+    // Before the controls are told anything new: whether they read what they were told on the last frame.
+    void compare(double dt) {
+        const double steer = g_controls.flip * told.steer;
+        // The game turns the front wheels a little less than it is told when the car is fast, and against a slide. In the recorded drives that was up to half of what
+        // it was told and once the angle of the slide, which looked like a wheel that doesn't answer in long bends at 150 km/h.
+        const double odds = 0.04 + 0.5 * std::fabs(steer) + 1.3 * std::fmin(std::fabs(std::remainder(pose.nose - pose.course, 2 * kPi)), 0.1);
+        const bool steers = std::fabs(g_frame.steer - steer) < (pose.v > 8 ? odds : 0.04), gas = std::fabs(g_frame.gas - told.gas) < 0.06, brakes = std::fabs(g_frame.brake - told.brake) < 0.06;
+        const double some = std::fmin(1, dt / 0.7);
+        frames++, same[0] += steers, same[1] += gas, same[2] += brakes, obeys[0] += (steers - obeys[0]) * some, obeys[1] += ((gas && brakes) - obeys[1]) * some;
+    }
+
+    void watchAnswers(double dt, bool odd) {
+        if (rescue.on || odd) return void(noBrakes = strays = 0);
+        // The surest sign: the wheel or the pedals read something else than they are told, and they did read it before.
+        for (const int i : {0, 1}) {
+            read[i] |= frames > 60 && obeys[i] > 0.95;
+            if (read[i] && obeys[i] < 0.15) return blame(i ? "the pedals don't read what they are told any more" : "the wheel doesn't read what it is told any more", false);
+        }
+        noBrakes = told.brake > 0.5 && pose.v > 8 && hands.feel.gained() > -1.5 ? noBrakes + dt : 0;
+        strays = hands.feel.strays > 0.6 && pose.v > 8 ? strays + dt : 0;
+        if (noBrakes > 0.7) return blame("the brakes don't answer", obeys[1] > 0.8);
+        if (strays > 1.5) return blame("the car doesn't go where it is steered", obeys[0] > 0.8);
+    }
+    // For how much of the last moments the controls read what they were told.
+    double obeys[2] = {1, 1};  // the wheel, and the pedals
+    bool read[2] = {};         // they did at some time
+
+    // The way that the controls are told doesn't work after all, or so it seems. As long as they read what they are told, it isn't that: then it keeps the car,
+    // as a test needs a straight road, and until there is one the game's driver would have it.
+    void blame(const char* why, bool reads) {
+        explain();
+        const int way = g_controls.way;
+        noBrakes = strays = 0;
+        if (proven == way && reads && ++alarms <= 5) {
+            hands.feel.strays = 0;
+            return log("own driver: %s, but the controls read what they are told, so it goes on", why);
+        }
+        const bool once = proven == way && blames == 0;
+        log("own driver: %s. The way was: %s. It is %s", why, g_controls.name(way), once ? "tried once more" : "tested again");
+        letGo(why);
+        blames++, obeys[0] = obeys[1] = 1, read[0] = read[1] = false;
+        if (once) return;
+        g_controls.way = 0, trying = way, again = 0;
+        if (blames >= 3) tried |= 1 << way, nextWay();
+    }
+
+    // ---- Finding out how to tell them ----
+
+    bool probing = false;
+    const char* notGood = nullptr;  // why this is no place for a test
+    int proven = 0, alarms = 0;  // the way that has been seen to work, and how often that was in doubt on this trip
+    int trying = 0, tried = 0, spoiled = 0, again = 0, failures[Controls::kWays] = {};
+    double probeFrom = 0, goodSince = -1, gives = 0, asked = 0, longest = 0;
+    bool shown[2] = {};
+    std::string trace;
+    Vec probeAt, probeGoes;
+    struct Sum {
+        double steer = 0, gas = 0, brake = 0, turns = 0, v0 = -1, v1 = 0, t0 = 0, t1 = 0;
+        int n = 0, m = 0;
+        double gains() const { return t1 - t0 > 0.05 ? (v1 - v0) / (t1 - t0) : 0; }
+    } sums[2];
+    double before = 0;
+    static constexpr double kRest = 0.12, kPulse = 0.7, kPull = 1.6, kTooHard = 3.4, kLate = 0.35;  // s; s to each side; m/s2 across, so it moves over by less than a metre; s until it answers
+    static constexpr double kGas = 0.7, kBrake = 0.3;
+
+    // The next way that wasn't tried yet, or none.
+    void nextWay() {
+        for (trying = 1; trying < Controls::kWays && (tried >> trying & 1);) trying++;
+        if (trying < Controls::kWays) return;
+        failed = true, quits = kCantMove;
+        g_controls.explain(vehicle);
+        log("own driver: no way of telling the wheel and the pedals works in this game");
+    }
+
+    void findOut(const Trip& t) {
+        if (probing || failed) return;
+        if (!trying) nextWay(), say("testing the steering on the next straight");
+        if (failed) return;
+        if (notGood && g_clock > nextWhy) nextWhy = g_clock + 5, log("own driver: no test here yet, as %s", notGood);
+        goodSince = notGood ? -1 : goodSince < 0 ? g_clock : goodSince;
+        if (goodSince < 0 || g_clock - goodSince < 0.4) return;
+        startProbe(t);
+    }
+
+    const char* badForTest(const pilot::Me& me) const {
+        if (me.v < 9) return "the car is too slow";
+        if (me.v > 26) return "the car is too fast";
+        if (g_clock - hitAt < 3) return "it has just hit something";
+        if (g_clock - nitrousAt < 3) return "there was nitrous a moment ago";
+        if (known < 2 * me.v) return "the road ahead isn't known yet";
+        if (std::fabs(me.d) > 9 || std::fabs(me.vd) > 0.6 || std::fabs(pose.turns) > 0.05 || std::fabs(std::remainder(pose.nose - pose.course, 2 * kPi)) > 0.04) return "the car isn't going straight on";
+        for (double s = 0; s < 3 * me.v; s += pilot::Line::kStep)
+            if (std::fabs(line.bend(s)) > 0.003) return "the road bends";
+        for (const pilot::Other& o : others)
+            if (std::fabs(o.d - me.d) < 3.2 && o.s > -12 + 2 * std::fmin(me.v - o.vs, 0.) && o.s < 14 + 3 * std::fmax(me.v - o.vs, 0.)) return "somebody is near";
+        return tight(me.d, 1, 2.5 * me.v) ? "there isn't enough room beside the car" : nullptr;
+    }
+
+    void startProbe(const Trip&) {
+        probing = true, owes = false, rights = 0, probeFrom = g_clock, sums[0] = sums[1] = Sum(), before = pose.v, probeAt = pose.at, probeGoes = {std::cos(pose.course), std::sin(pose.course)};
+        g_controls.way = trying, g_controls.flip = 1, longest = 0, shown[0] = shown[1] = false, trace.clear(), lastV = pose.v;
+        g_clearTasks = true;
+        gives = std::clamp(kPull / (pose.v * pose.v * pilot::Hands::turnsBy(pose.v) * hands.car.turning(pose.v) * sharper), 0.015, 0.25);
+    }
+
+    // On every frame of it: nothing for a moment, then the wheel to the left with gas, then to the right with the brakes. The controls are read back, and the
+    // car is watched. Nobody else drives at that time, so nothing but this can turn it like that.
+    void probe(const Pos& at, double dt) {
+        const double s = g_clock - probeFrom, off = gps::dot(gps::leftOf(probeGoes), pose.at - probeAt);
+        const int side = s < kRest + kPulse ? 0 : 1;
+        const double into = s - kRest - side * kPulse;
+        longest = std::fmax(longest, dt), noteHit(at, dt);
+        const double steer = g_frame.steer, gas = g_frame.gas, brake = g_frame.brake;
+        char one[80];
+        snprintf(one, sizeof one, " %.2f:%.2f/%.2f/%.2f>%.3f/%.1f", s, steer, gas, brake, pose.turns, pose.v);
+        trace += one;
+        // It turns sharper than was thought: that shows long before the car is far aside or points somewhere else. Then it is steered less the next time.
+        if (const double pull = std::fabs(pose.turns) * pose.v; !rights && s >= kRest && into > 0.06 && !side && pull > kTooHard) {
+            sharper = std::fmin(sharper * std::clamp(pull * kLate / std::fmin(into, kLate) / kPull, 1.4, 6.), 10.);
+            log("own driver: this car turns sharper than expected (%.1f m/s2 after %.2f s, %.2f m aside), so the next test steers %.1f times less", pull, into, off, sharper);
+            rights = g_clock, rightsBy = pose.turns > 0 ? 1 : -1;
+        }
+        if (rights > 0) {
+            // But first back to where it pointed before, as it goes on turning for a moment.
+            const double wrong = std::remainder(std::atan2(probeGoes.y, probeGoes.x) - pose.nose, 2 * kPi), turns = 4 * wrong - 0.6 * pose.turns;
+            if ((std::fabs(wrong) < 0.012 && std::fabs(pose.turns) < 0.06) || g_clock - rights > 1.2) return rights = 0, judged(false, nullptr);
+            told = {rightsBy * std::clamp(turns / std::fmax(pose.v, 5) / (pilot::Hands::turnsBy(pose.v) * hands.car.turning(pose.v) * std::fmin(sharper, 3)), -gives, gives), 0, 0};
+            g_controls.tell(vehicle, told, false);
+            return;
+        }
+        const char* spoils = std::fabs(off) > 2 ? "the car went too far aside" : !onWheels() ? "a wheel left the ground" : g_clock - hitAt < 1 ? "it hit something" : longest > 0.12 ? "a frame took too long" : nullptr;
+        if (s < kRest) return;
+        if (into < kPulse && !spoils) {
+            Sum& sum = sums[side];
+            if (into > 0.15) sum.steer += steer, sum.gas += gas, sum.brake += brake, sum.n++;
+            if (into > kLate) sum.turns += pose.turns, sum.m++;
+            if (into > 0.25) { if (sum.v0 < 0) sum.v0 = pose.v, sum.t0 = g_clock; sum.v1 = pose.v, sum.t1 = g_clock; }
+            told = side ? pilot::Pedals{-gives, 0, kBrake} : pilot::Pedals{gives, kGas, 0};
+            if (!g_controls.tell(vehicle, told, false)) return log("  %s can't be done: %s", g_controls.name(trying), g_controls.why()), judged(false, "it can't be done here");
+            if (into > 0.3 && !shown[side]) shown[side] = true, g_controls.explain(vehicle);
+            return;
+        }
+        told = {};
+        const auto mean = [](double all, int n) { return n ? all / n : 0; };
+        const Sum &l = sums[0], &r = sums[1];
+        if (!spoils && (l.m < 4 || r.m < 4)) spoils = "there were too few frames";
+        const double steered = (mean(l.steer, l.n) - mean(r.steer, r.n)) / (2 * gives), gased = mean(l.gas, l.n), braked = mean(r.brake, r.n);
+        const double middle = (before + pose.v) / 2, should = 2 * gives * pilot::Hands::turnsBy(middle) * hands.car.turning(middle) * std::fmax(middle, 3);
+        const double turns = (mean(l.turns, l.m) - mean(r.turns, r.m)) / should;
+        log("way %d, %s, at %.0f km/h: told to steer %.2f to each side, the wheel read %.2f and %.2f, and the car turned %.2f of what it should. Gas %.2f read %.2f and gave %.1f m/s2", trying, g_controls.name(trying),
+            before * 3.6, gives, mean(l.steer, l.n), mean(r.steer, r.n), turns, kGas, gased, l.gains());
+        log("  brakes %.2f read %.2f and gave %.1f; %.1f m aside, %d and %d frames, the longest %.0f ms%s%s", kBrake, braked, r.gains(), off, l.n, r.n, longest * 1000, spoils ? ". Cut short: " : "", spoils ? spoils : "");
+        for (size_t i = 0; i < trace.size(); i += 350) log("  s:wheel/gas/brakes>turns/speed %s", trace.substr(i, 350).c_str());
+        // A car that turns sharper than expected gets too far aside. That is no reason to doubt what was seen until then, and the next time it is steered less.
+        const bool read = std::fabs(steered) > 0.6 && std::fabs(steered) < 1.4 && gased > 0.45 && braked > 0.15;
+        const bool clear = std::fabs(off) > 2 && std::fabs(off) < 3 && onWheels() && g_clock - hitAt >= 1 && longest <= 0.12 && l.m >= 4 && r.m >= 4 && read && turns > 0.5 && steered > 0;
+        if (l.m && r.m) sharper = std::clamp(std::fabs(turns), 1., 3.) * std::fmax(sharper / 3, 1.);
+        if (clear) spoils = nullptr;
+        if (spoils && ++spoiled < 6) return judged(false, nullptr);
+        // Both have to agree: what the controls say, and what the car does. Where they don't, or it turns the other way, it has to do it twice.
+        const bool reads = read;
+        const bool does = !spoils && std::fabs(turns) > 0.25 && std::fabs(turns) < 4 && r.gains() < -2 && l.gains() > r.gains() + 2.5;
+        if (!does) return judged(false, reads ? "the controls say yes, but the car doesn't do it" : "the car doesn't do it");
+        const double flip = turns > 0 ? 1 : -1;
+        if (!(reads && steered * turns > 0) && (again == 0 || flip != seenFlip)) return again = 1, seenFlip = flip, log("  that has to happen twice"), judged(false, nullptr);
+        g_controls.flip = flip;
+        judged(true, nullptr);
+    }
+    double rights = 0, rightsBy = 1;  // since when it steers back after a test that was cut short, and which way the wheel works
+    double seenFlip = 1, sharper = 1;  // how much sharper than expected it turned in the last test
+
+    void judged(bool good, const char* why) {
+        probing = false, goodSince = -1, told = {};
+        if (good) {
+            log("own driver: that works%s", g_controls.flip < 0 ? ", the other way round" : "");
+            char number[8];
+            snprintf(number, sizeof number, "%d", g_controls.way);
+            WritePrivateProfileStringA("", "hands", number, g_ini);
+            WritePrivateProfileStringA("", "hands_flipped", g_controls.flip < 0 ? "1" : "0", g_ini);
+            failures[trying] = again = 0, proven = g_controls.way;
+            return say("it has the car");
+        }
+        g_controls.letGo(vehicle);
+        g_controls.way = 0, owes = true;
+        if (!why) return;  // the place wasn't good after all: once more
+        // Twice, as something else may have been wrong the first time.
+        log("  so not like that: %s%s", why, ++failures[trying] < 2 ? ". Once more, to be sure" : "");
+        spoiled = again = 0;
+        if (failures[trying] < 2) return;
+        tried |= 1 << trying;
+        if (iniNumber("hands", 0, 0, 99) == trying) WritePrivateProfileStringA("", "hands", nullptr, g_ini);
+        nextWay();
+    }
+
+    // What it knows of a piece of the road: a character for each m from the left to the right.
+    static std::string drawn(const pilot::Slice& slice) {
+        std::string all;
+        for (int i = 0; i * 4 < pilot::kCells - 1; i++) {
+            const pilot::Cells m = pilot::Cells(15) << (pilot::kCells - 5 - i * 4);
+            all += !slice.known ? '?' : slice.solid & m ? '#' : slice.maybe & m ? '+' : slice.paved & m ? '=' : '.';
+        }
+        return all;
+    }
+
+    // How many rays side by side it takes to find a post that is 0.4 m thick in front of the car.
+    static constexpr int kMostRays = 9;
+    int raysAcross() const { return std::clamp(int(std::ceil(hands.car.width / 0.4)) + 1, 5, kMostRays); }
+
+    // m free from the car's front or back, up to 10: to anything that stands there, or a drop. `room`: m more than the car is wide, to each side.
+    double freeAlong(const Pos& at, Vec way, double room = -0.1, bool* car = nullptr) {
+        const Vec left = gps::leftOf(way), from = pose.at + way * (hands.car.length / 2 - 0.4);
+        double z = 0, least = 10;
+        if (!loadedGround(at.x, at.y, at.z + 1, &z)) return least;
+        const int rays = raysAcross();
+        for (int i = 0; i < rays; i++) {
+            const double side = 2. * i / (rays - 1) - 1;
+            const Vec a = from + left * (side * (hands.car.width / 2 + room)), b = a + way * 10.4;
+            double far2 = 0;
+            Struck struck;
+            if (!loadedGround(b.x, b.y, z + 3, &far2) || far2 < z - 4) far2 = z;
+if (look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1}, &struck) != Ray::Hit || !struck.upright) continue;
+            const double gone = std::fmax(std::hypot(struck.at.x - a.x, struck.at.y - a.y) - 0.4, 0);
+            if (gone < least && car) *car = insideOther(struck.at) || (struck.is == 2);
+            least = std::fmin(least, gone);
+        }
+        for (const double ahead : {2., 4., 6., 8.}) {
+            const Vec p = from + way * (ahead + 0.4);
+            double there = 0;
+            if (!loadedGround(p.x, p.y, z + 2, &there) || there < z - 1.6 || underWater(p.x, p.y, there)) { least = std::fmin(least, ahead - 1); break; }
+        }
+        return least;
+    }
+
+    // ---- Its eyes ----
+
+    // Whether something solid stands between two places across the road, `room` m beside the car's own sides, for so many m.
+    bool tight(double d, double room, double metres) const {
+        const double half = hands.car.width / 2 + room;
+        for (size_t i = 0; i < slices.size() && i * pilot::kSlice <= metres; i++)
+            if (!slices[i].known || (slices[i].solid & pilot::cells(d - half, d + half))) return true;
+        return false;
+    }
+
+    void seeOthers(const pilot::Me& me) {
+        others.clear();
+        for (const gps::Other& o : g_others) {
+            pilot::Other is;
+            line.find(o.at, &is.s, &is.d);
+            if (is.s < -58 || is.s >= line.length() - 1 || std::fabs(is.d) > 16) continue;
+            const Vec goes = line.goes(std::fmax(is.s, 0)), nose = gps::length(o.nose) > 0 ? o.nose : goes;
+            is.vs = gps::dot(o.velocity, goes), is.vd = gps::dot(o.velocity, gps::leftOf(goes));
+            const double along = std::fabs(gps::dot(nose, goes)), beside = std::fabs(gps::dot(nose, gps::leftOf(goes)));
+            is.length = o.length * along + o.width * beside, is.width = o.width * along + o.length * beside;
+            others.push_back(is);
+            // Where others come towards the car, there is their side of the road.
+            if (is.vs < -4 && is.d > me.d - 1 && std::fabs(is.vd) < 2) {
+                const double from = is.d - 1.7;
+                if (from < oncoming || g_clock - oncomingSeen > 10) oncoming = from, oncomingSeen = g_clock;
+                else if (from < oncoming + 1.5) oncomingSeen = g_clock;
+            }
+        }
+        if (g_clock - oncomingSeen > 12) oncoming = 1e9;
+    }
+
+    static constexpr double kInTheWay = 7.5, kAgain = 0.35, kNear = 100;  // m to each side of the line; s until it looks again; m where the game has everything loaded
+
+    // The road ahead, slice by slice. What was seen of it stays known; so a few new ones are enough each time, and a few more looks at those where something stands.
+    void scan(const Pos& at) {
+        const int kMostAgain = 6;
+        scans.erase(std::remove_if(scans.begin(), scans.end(), [&](const Scan& s) { return gps::length(s.at - pose.at) > 260 || g_clock - s.when > 40; }), scans.end());
+        found.erase(std::remove_if(found.begin(), found.end(), [&](const Found& f) { return g_clock - f.when > 6; }), found.end());
+        const int many = int(std::fmin(kSees, line.length() - 6) / pilot::kSlice);
+        slices.assign(size_t(std::max(many, 0)), pilot::Slice());
+        double z = groundZ;
+        known = 0;
+        if (g_clock >= nextGroundZ) {
+            bool good = false;
+            if (!resolve([&] { good = loadedGround(at.x, at.y, at.z + 1, &z); }) || !good) return;
+            groundZ = z, nextGroundZ = g_clock + 0.5;
+        }
+        const double roadHere = roadHeight(at.x, at.y);
+        double was = roadHere;
+        bool goesOn = true;
+        // Which of them is for which slice.
+        std::vector<size_t> which;
+        std::vector<int> by;  // cells that it is off the line
+        int fresh = 0;
+        (void)fresh;
+        for (int i = 0; i < many; i++) {
+            const Vec mid = line.at(i * pilot::kSlice, 0), goes = line.goes(i * pilot::kSlice);
+            size_t best = scans.size(), other = best;  // `other`: from where the line was before it jumped twice. Better than nothing until all of it is looked at anew
+            double nearest = 3.1, nearestOther = 3.1;
+            for (size_t j = 0; j < scans.size(); j++) {
+                const Scan& s = scans[j];
+                const double along = std::fabs(gps::dot(s.at - mid, goes));
+                if (along >= 3.1 || gps::dot(s.goes, goes) <= 0.985 || std::fabs(s.z - z) >= 3) continue;
+                const double aside = std::fabs(gps::dot(s.at - mid, gps::leftOf(goes)));
+                if (along < nearest && aside < 6) nearest = along, best = j;
+                if (along < nearestOther && aside < 10) nearestOther = along, other = j;
+            }
+            if (best == scans.size()) {
+                const double there = roadHeight(mid.x, mid.y);
+                if (std::isfinite(there) && std::isfinite(was) && !goesOn) z += there - was;  // over those that aren't known yet
+                was = there;
+                if (int(jobs.size()) < kJobs) startLook(mid, goes, z, i * pilot::kSlice, 0), fresh++;
+                if (other == scans.size()) { goesOn = false; continue; }
+                best = other;
+            }
+            was = roadHeight(mid.x, mid.y);
+            if (!goesOn) { z = scans[best].z; continue; }  // there is a gap before it
+            which.push_back(best), by.push_back(int(std::lround(gps::dot(scans[best].at - mid, gps::leftOf(goes)) / pilot::kCell)));
+            z = scans[best].z, known = (i + 1) * pilot::kSlice;
+        }
+        // Those to look at again: first the ones that the car is about to meet, and where the last two looks don't agree.
+        std::vector<std::pair<double, size_t>> again;
+        for (size_t i = 0; i < which.size(); i++) {
+            const Scan& s = scans[which[i]];
+            const double ago = g_clock - s.when, ahead = double(i) * pilot::kSlice;
+            const pilot::Cells all = shifted(s.is.solid | s.saw[0], by[i]), inWay = pilot::cells(-kInTheWay, kInTheWay);
+            const bool something = (all & inWay) != 0, late = ahead < kNear && s.from >= kNear;  // from afar the game may not have had everything there yet
+            if (!late && (!something || ago < (s.sure() ? ahead < kNear ? 1 : 2.5 : kAgain))) continue;
+            if (ago < kAgain) continue;
+            again.push_back({ahead + (all & pilot::cells(wayAt(ahead) - 1.6, wayAt(ahead) + 1.6) ? 0 : 60) + (s.sure() ? 100 : 0), i});
+        }
+        std::sort(again.begin(), again.end());
+        for (size_t n = 0; n < again.size() && n < size_t(kMostAgain) && int(jobs.size()) < kJobs + 4; n++) {
+            const size_t i = again[n].second;
+            startLook(scans[which[i]].at, scans[which[i]].goes, scans[which[i]].z, double(i) * pilot::kSlice, scans[which[i]].number);
+        }
+        std::vector<double> edges[2];  // where something solid begins on each side
+        for (size_t i = 0; i < which.size(); i++) {
+            const Scan& s = scans[which[i]];
+            slices[i] = s.is, slices[i].solid = shifted(s.is.solid, by[i]), slices[i].maybe = shifted(s.is.maybe, by[i]), slices[i].paved = shifted(s.is.paved, by[i]);
+            const pilot::Cells all = slices[i].solid | slices[i].maybe;
+            edges[0].push_back(99), edges[1].push_back(99);
+            for (int c = pilot::kMiddle + 5; c < pilot::kCells; c++) if (all >> c & 1) { edges[0].back() = (c - pilot::kMiddle) * pilot::kCell; break; }
+            for (int c = pilot::kMiddle - 5; c >= 0; c--) if (all >> c & 1) { edges[1].back() = (pilot::kMiddle - c) * pilot::kCell; break; }
+        }
+        // A barrier that goes on for long divides two roads, or a road from what is beside it: a gap in it is no way through. That is one where it stands on both
+        // sides of the gap for a while, about as far from the line.
+        constexpr size_t kGap = 4, kLong = 3;  // slices
+        for (const int side : {0, 1}) {
+            const std::vector<double>& e = edges[side];
+            for (size_t i = 0; i < e.size(); i++) {
+                const auto stands = [&](long from, long step, double* where) {
+                    int n = 0;
+                    double sum = 0;
+                    for (long k = 0, j = from; k < long(kGap + kLong) && n < int(kLong) && j >= 0 && j < long(e.size()); k++, j += step) {
+                        if (e[size_t(j)] > 90) { if (n) return false; continue; }
+                        if (n && std::fabs(e[size_t(j)] - sum / n) > 1.2) return false;
+                        sum += e[size_t(j)], n++;
+                    }
+                    *where = n ? sum / n : 0;
+                    return n == int(kLong);
+                };
+                double before = 0, after = 0;
+                if (!stands(long(i) - 1, -1, &before) || !stands(long(i) + 1, 1, &after) || std::fabs(before - after) > 1.2) continue;
+                const double from = std::fmax(before, after) + 0.6;
+                (i * pilot::kSlice < kNear ? slices[i].solid : slices[i].maybe) |= side ? pilot::cells(-kAcross - 1, -from) : pilot::cells(from, kAcross + 1);
+            }
+        }
+        for (const Found& f : found) mark(f);
+        touch(at);
+    }
+
+    // ---- A look across the road takes a few frames, as each answer leads to the next question ----
+
+    struct Looking {
+        Job job;
+        Vec mid, goes;
+        double z = 0, from = 0, tried = -99;
+        int number = 0, rounds = 0;     // of the scan that it looks at again, 0 for a new one
+        bool over = false;              // no ground there: not again for a moment
+    };
+    static constexpr int kJobs = 40;
+    std::deque<Looking> jobs;
+    int numbers = 0;
+    double groundZ = 0, nextGroundZ = 0;
+
+    void startLook(Vec mid, Vec goes, double z, double from, int number) {
+        for (Looking& l : jobs)
+            if (l.number == number && gps::length(l.mid - mid) < (number ? 0.1 : 2.5) && gps::dot(l.goes, goes) > 0.985) {
+                if (!l.over) l.from = from;
+                return;
+            }
+        jobs.push_back({}), jobs.back().mid = mid, jobs.back().goes = goes, jobs.back().z = z, jobs.back().from = from, jobs.back().number = number, jobs.back().tried = g_clock;
+    }
+
+public:
+    // As far as it gets with what is known: called on every frame, before the next questions go out.
+    void goOn() {
+        const bool all = g_lookedAround != lookedWas;  // the others have moved
+        lookedWas = g_lookedAround, (void)all;
+        for (Looking& l : jobs) {
+            if (l.over || !l.job.wants.empty()) continue;
+            Scan now;
+            l.job.begin(), g_job = &l.job;
+            const bool good = lookAcross(l.mid, l.goes, l.z, &now);
+            g_job = nullptr;
+            if (!l.job.wants.empty() && ++l.rounds < 16) continue;
+            if (!l.job.wants.empty() || !good) { l.over = true, l.tried = g_clock, l.job = Job(); if (l.number) for (Scan& s : scans) if (s.number == l.number) s.when = g_clock; continue; }
+            finished(l, now);
+            l.over = true, l.tried = -99;
+        }
+        jobs.erase(std::remove_if(jobs.begin(), jobs.end(), [&](const Looking& l) { return (l.over && g_clock - l.tried > 0.3) || gps::length(l.mid - pose.at) > 280; }), jobs.end());
+    }
+    std::deque<Looking>& looking() { return jobs; }
+    void stopLooking() { jobs.clear(); }
+
+private:
+    double lookedWas = -9;
+    void finished(const Looking& l, Scan& now) {
+        const double from = l.from;
+        if (!l.number) {
+            now.first = g_clock, now.from = from, now.looks = 1, now.saw[0] = now.is.solid, now.number = ++numbers;
+            if (now.from >= kNear) std::swap(now.is.maybe, now.is.solid);
+            scans.push_back(now);
+            return;
+        }
+        for (Scan& s : scans) {
+            if (s.number != l.number) continue;
+        // What was seen from afar says nothing any more once it has been looked at from nearby.
+        const pilot::Cells was = s.is.solid | s.is.maybe;
+        if (s.from >= kNear && from < kNear) s.looks = 0, s.saw[0] = s.saw[1] = s.saw[2] = now.is.solid;
+        s.saw[2] = s.looks > 1 ? s.saw[1] : s.saw[0], s.saw[1] = s.saw[0], s.saw[0] = now.is.solid;
+        const pilot::Cells twice = (s.saw[0] & s.saw[1]) | (s.saw[0] & s.saw[2]) | (s.saw[1] & s.saw[2]);
+        s.from = from, s.looks++, s.when = g_clock, s.is.paved = now.is.paved, s.is.maybe = 0;
+        s.is.solid = s.looks == 2 ? s.saw[0] & s.saw[1] : twice;
+        if (s.from < kNear) s.is.solid |= s.saw[0];  // here nothing waits for a second look before it counts
+        else s.is.maybe = s.is.solid | s.saw[0], s.is.solid = 0;
+        const pilot::Cells gone = was & ~s.is.solid & pilot::cells(-kInTheWay, kInTheWay);
+        if (gone && s.from < kNear && g_clock - toldGone > 3 && notes++ < 300) toldGone = g_clock, log("nothing stands there after all: %s, %.0f m ahead, %.1f m beside the line, first seen %.0f s ago", s.what, s.from, middleOf(gone), g_clock - s.first);
+        if (*now.what) s.what = now.what;
+            return;
+        }
+    }
+
+    static double middleOf(pilot::Cells c) {
+        double sum = 0;
+        int n = 0;
+        for (int i = 0; i < pilot::kCells; i++) if (c >> i & 1) sum += (i - pilot::kMiddle) * pilot::kCell, n++;
+        return n ? sum / n : 0;
+    }
+
+    // m to the left of the line where the car means to be, so far on.
+    double wayAt(double s) const {
+        for (int k = 0; k < pilot::Plan::kTicks; k++) if (plan.s[k + 1] >= s) return plan.d[k];
+        return plan.d[pilot::Plan::kTicks];
+    }
+
+    // Standing or nearly so, it feels its way: where rays as wide as the car meet nothing in front of it, nothing is in its way, whatever it took the road for. Unless
+    // it then doesn't get on there.
+    void touch(const Pos& at) {
+        const Vec nose{std::cos(pose.nose), std::sin(pose.nose)};
+        if (on && !rescue.on && told.gas > 0.4 && pose.v < 0.6) pushes = pushes < 0 ? g_clock : pushes;
+        else pushes = -1;
+        if (pushes >= 0 && g_clock - pushes > 1.2) dontPush = pose.at, dontPushAt = g_clock;
+        if (pose.v > 5 || (g_clock - dontPushAt < 20 && gps::length(pose.at - dontPush) < 6)) return;
+        // With some room to turn, or else just as wide as it needs.
+        double free = 0, half = 0;
+        if (!resolve([&] {
+                free = std::fmin(freeAlong(at, nose), freeAlong(at, nose, 0.9)), half = hands.car.width / 2 + 1;
+                if (free < 4) free = freeAlong(at, nose, 0.2), half = hands.car.width / 2 + 0.3;
+            })) return;
+        if (free < 3) return;
+        const double from = hands.car.length / 2 - 0.4;
+        pilot::Cells opened = 0;
+        size_t next = 0;
+        for (double x = 0; x <= from + free - 0.5; x += 0.5) {
+            double s = 0, d = 0;
+            line.find(pose.at + nose * x, &s, &d);
+            for (; next < slices.size() && double(next) * pilot::kSlice <= s; next++) {
+                const pilot::Cells here = pilot::cells(d - half, d + half);
+                if (next) opened |= slices[next].solid & here;
+                slices[next].solid &= ~here;
+            }
+        }
+        if (opened && g_clock - toldOpen > 5 && notes++ < 300) {
+            toldOpen = g_clock;
+            log("the way is free after all: nothing is in front of the car for %.0f m", free);
+            explainWay();
+        }
+    }
+    double pushes = -1, dontPushAt = -99, toldOpen = -99, toldGone = -99;
+    Vec dontPush;
+
+    // For the log: what it takes the next metres of the road for, and since when.
+    void explainWay() const {
+        double s0 = 0, d0 = 0;
+        int lines = 0;
+        if (line.p.size() > 2) line.find(pose.at, &s0, &d0);
+        for (const Scan& s : scans) {
+            const double ahead = gps::dot(s.at - pose.at, Vec{std::cos(pose.nose), std::sin(pose.nose)}), away = gps::length(s.at - pose.at);
+            if (ahead < 0 || away > 30 || !(s.is.solid & pilot::cells(d0 - 2.5, d0 + 2.5)) || lines++ > 4) continue;
+            log("  %.0f m away: %s, %d looks, the first %.1f s ago and the last %.1f s ago from %.0f m; the road |%s|", away, *s.what ? s.what : "no ground there", s.looks, g_clock - s.first, g_clock - s.when, s.from, drawn(s.is).c_str());
+        }
+        for (const Found& f : found)
+            if (gps::length(f.at - pose.at) < 30) log("  %.0f m away: %s on its way, seen %.1f s ago", gps::length(f.at - pose.at), f.what, g_clock - f.when);
+    }
+
+    static pilot::Cells shifted(pilot::Cells c, int by) { return (by > 0 ? c << by : c >> -by) & ((pilot::Cells(1) << pilot::kCells) - 1); }
+
+    void mark(const Found& f) {
+        if (g_clock - f.when > (f.sure ? 3 : 0.8)) return;
+        double s = 0, d = 0;
+        line.find(f.at, &s, &d);
+        const int i = int(s / pilot::kSlice + 0.5);
+        if (s > 0 && i < int(slices.size())) slices[size_t(i)].solid |= pilot::cells(d - 0.35, d + 0.35);
+    }
+
+    // Looks across the road at one place: from its middle outwards until something solid, a drop or water, and beyond that where it is thin, as the booths
+    // of a toll plaza are. False where the game hasn't loaded the ground yet.
+    bool lookAcross(Vec mid, Vec goes, double expected, Scan* out) {
+        const Vec left = gps::leftOf(goes);
+        const double there = roadHeight(mid.x, mid.y), own = roadHeight(pose.at.x, pose.at.y);
+        const auto ground = [&](double d, double about, double* z) {
+            const Vec p = mid + left * d;
+            return loadedGround(p.x, p.y, about + 2, z) && *z > about - 2;
+        };
+        double z = 0;
+        if (!ground(0, expected, &z)) {
+            // A steep stretch: by the GPS line's own height.
+            if (!std::isfinite(there) || !std::isfinite(own) || std::fabs(there - expected) > 8 || !ground(0, there, &z)) return false;
+        }
+        const auto place = [&](double d, double z) { const Vec p = mid + left * d; return Pos{p.x, p.y, z + kBumper}; };
+        const auto road = [&](double d, double z) { const Vec p = mid + left * d; return onRoad(p.x, p.y, z); };
+        const auto beside = [&](const Pos& p) { return gps::dot(left, Vec{p.x, p.y} - mid); };
+        out->at = mid, out->goes = goes, out->z = z, out->when = g_clock;
+        pilot::Slice& is = out->is;
+        is.known = true;
+        const bool roads = road(0, z);
+        is.paved = roads ? pilot::cells(-1.85, 1.85) : ~pilot::Cells(0);  // where the game doesn't take the middle for a road, it can't tell the rest
+        // Something in the middle of it, which can't be seen from inside: from a little before.
+        const Vec before = mid - goes * (pilot::kSlice / 2), after = mid + goes * (pilot::kSlice / 2);
+        Pos hit;
+        if (solidBetween(vehicle, {before.x, before.y, z + kBumper + 0.1}, {after.x, after.y, z + kBumper + 0.1}, &hit)) is.solid |= pilot::cells(-0.6, 0.6), out->what = g_solidWas;
+        for (const double side : {1., -1.}) {
+            const auto both = [&](double a, double b) { return side > 0 ? pilot::cells(a, b) : pilot::cells(-b, -a); };
+            double last = 0, lastZ = z;
+            for (const double d : {3.7, 7.4, 11.1, 14.8}) {
+                double nowZ = 0;
+                const auto dry = [&](double there, double* itsZ) { return ground(side * there, lastZ, itsZ) && !underWater(mid.x + left.x * side * there, mid.y + left.y * side * there, *itsZ); };
+                if (!dry(d, &nowZ)) {
+                    // It ends somewhere on the way there. Taken for the first of it, the last lane before a drop would always seem too narrow to go past anybody in.
+                    double ends = last, beyond = d, someZ = 0;
+                    while (beyond - ends > 0.5) ((dry((ends + beyond) / 2, &someZ) ? ends : beyond) = (ends + beyond) / 2);
+                    Pos stands;
+                    if (ends > last + 0.4 && dry(ends, &someZ) && solidBetween(vehicle, place(side * last, lastZ), place(side * ends, someZ), &stands)) ends = std::fmin(ends, side * beside(stands)), out->what = g_solidWas;
+                    if (roads && ends > last + 1.85 && road(side * (last + 1.85 + ends) / 2, lastZ)) is.paved |= both(last + 1.85, ends);
+                    is.solid |= both(std::fmax(ends, last > 0 ? last + 0.3 : 1.1), kAcross + 1);
+                    break;
+                }
+                const Pos from = place(side * last, lastZ), to = place(side * d, nowZ);
+                if (solidBetween(vehicle, from, to, &hit)) {
+                    const double begins = side * beside(hit);
+                    out->what = g_solidWas;
+                    // What stands right on the line has another side as well, however wide it is.
+                    const bool thin = solidBetween(vehicle, to, from, &hit) && (side * beside(hit) - begins < 1.6 || (last == 0 && begins < 0.3));
+                    is.solid |= both(begins - 0.05, thin ? side * beside(hit) + 0.05 : kAcross + 1);
+                    if (!thin) break;
+                }
+                if (roads && road(side * d, nowZ)) is.paved |= both(d - 1.85, d + (d > 14 ? 1 : 1.85));
+                last = d, lastZ = nowZ;
+            }
+        }
+        return true;
+    }
+
+    // And along the way that it is about to drive, as wide as the car: what stands between two slices. True when there is something new.
+    bool lookAlong(const Pos& at) {
+        const double reach = std::clamp(plan.v[0] * plan.v[0] / (1.4 * planner.brake) + 15, 30., std::fmin(known, kNear));
+        std::vector<std::pair<Vec, const char*>> meets;
+        if (!resolve([&] { meets.clear(), rays(at, reach, &meets); })) return false;
+        bool news = false;
+        for (const auto& [there, what] : meets) {
+            bool same = false;
+            for (Found& f : found) {
+                if (gps::length(f.at - there) >= 0.6) continue;
+                news |= g_clock - f.when > (f.sure ? 3 : 0.8), same = true, f.sure |= g_clock - f.first > 0.3, f.when = g_clock;
+                if (news) mark(f);
+            }
+            if (!same && found.size() < 60) found.push_back({there, g_clock, g_clock, what, false}), mark(found.back()), news = true;
+        }
+        return news;
+    }
+    void rays(const Pos& at, double reach, std::vector<std::pair<Vec, const char*>>* meets) {
+        double z = 0;
+        if (!loadedGround(at.x, at.y, at.z + 1, &z)) return;
+        const int rays = raysAcross();
+        Vec last[kMostRays];
+        double lastZ = z, next = hands.car.length / 2 + 1;
+        bool had = false;
+        for (int k = 0; k <= pilot::Plan::kTicks && next < reach; k++) {
+            if (plan.s[k] < next && k < pilot::Plan::kTicks) continue;
+            const double s = std::fmax(plan.s[k], next);
+            const Vec goes = line.goes(s), p = line.at(s, plan.d[k]), left = gps::leftOf(goes);
+            if (!loadedGround(p.x, p.y, lastZ + 2, &z) || z < lastZ - 2.5) break;
+            for (int side = 0; side < rays; side++) {  // so close to each other that no post is missed, as far as that matters yet
+                const Vec now = p + left * ((2. * side / (rays - 1) - 1) * (hands.car.width / 2 - 0.05));
+                Pos hit;
+                if (had && (side % 3 == 0 || side == rays - 1 || s < 70) && solidBetween(vehicle, {last[side].x, last[side].y, lastZ + kBumper}, {now.x, now.y, z + kBumper}, &hit, true)) {
+                    meets->push_back({{hit.x, hit.y}, g_solidWas});
+                }
+                last[side] = now;
+            }
+            had = true, lastZ = z, next = s + 6;
+        }
+    }
+} g_own;
+
+// ---- The others ----
+
+struct Known {              // how big a model is
+    uint64_t model;
+    Size size;
+    int state;              // 0 not asked yet, 1 known, 2 the game doesn't say
+};
+std::vector<Known> g_sizes;
+struct Seen {
+    uint64_t obj;
+    uint32_t id;
+    std::deque<std::pair<double, Vec>> was;
+    double when = 0;
+};
+std::vector<Seen> g_seen;
+std::vector<own_car> g_cars(1024);
+int g_carCount = 0;
+bool g_noseFits = true, g_noseTold = false;
+
+Known& sizeOf(const own_car& c) {
+    for (Known& k : g_sizes) if (k.model == c.model) return k;
+    if (g_sizes.size() > 512) g_sizes.clear();
+    g_sizes.push_back({c.model, {}, 0});
+    return g_sizes.back();
+}
+
+// All that is on this level, some 600 m ahead and 150 m behind. Their speed is what they moved by over the last third of a second.
+void lookAround() {
+    const int n = own_cars(g_cars.data(), int(g_cars.size()));
+    const double now = g_clock;
+    g_carCount = std::max(n, 0);
+    if (n < 1) return;
+    const Pos at = g_frame.at;
+    const Vec nose = g_frame.nose;
+    if (!g_noseTold && gps::length(nose) > 0.5) {
+        const Vec way{g_cars[0].way[0], g_cars[0].way[1]};
+        g_noseTold = true, g_noseFits = gps::length(way - nose) < 0.15;
+        log("own driver: %d vehicles in the game's list; which way they point %s", n, g_noseFits ? "is known" : "is not where it was: taken from how they move");
+    }
+    const double ownRoad = roadHeight(at.x, at.y);
+    g_others.clear();
+    for (int i = 1; i < n; i++) {
+        const own_car& c = g_cars[size_t(i)];
+        const Vec is{c.at[0], c.at[1]}, to = is - Vec{at.x, at.y};
+        const double away = gps::length(to), ahead = gps::dot(to, nose);
+        if (away > 600 || (away > 150 && ahead < 0)) continue;
+        Seen* seen = nullptr;
+        for (Seen& s : g_seen) if (s.obj == c.obj && s.id == c.id) { seen = &s; break; }
+        if (!seen) g_seen.push_back({c.obj, c.id, {}, 0}), seen = &g_seen.back();
+        if (!seen->was.empty() && (now - seen->was.back().first > 1 || gps::length(is - seen->was.back().second) > 40)) seen->was.clear();
+        seen->when = now, seen->was.push_back({now, is});
+        while (seen->was.size() > 2 && now - seen->was[1].first >= 0.3) seen->was.pop_front();
+        const double road = roadHeight(is.x, is.y);
+        if (std::isfinite(road) && std::isfinite(ownRoad) ? std::fabs(c.at[2] - road - (at.z - ownRoad)) >= 4.5 + 0.01 * away : std::fabs(c.at[2] - at.z - g_frame.climbs * ahead) >= 6 + 0.05 * away) continue;
+        const double over = now - seen->was.front().first;
+        const Vec velocity = over > 0.05 ? (is - seen->was.front().second) * (1 / over) : Vec();
+        Vec way = g_noseFits ? Vec{c.way[0], c.way[1]} : gps::length(velocity) > 1 ? velocity : Vec();
+        way = gps::length(way) > 0.2 ? way * (1 / gps::length(way)) : Vec();
+        const Size size = sizeOf(c).size;
+        g_others.push_back({is, velocity, way, size.length, size.width});
+    }
+    g_seen.erase(std::remove_if(g_seen.begin(), g_seen.end(), [&](const Seen& s) { return now - s.when > 2; }), g_seen.end());
+    g_lookedAround = now;
+}
+
+Front inFront(double reach) {
+    Front front = Front::Nobody;
+    for (int i = 1; i < g_carCount; i++) {
+        const own_car& c = g_cars[size_t(i)];
+        if (std::fabs(c.at[2] - g_frame.at.z) > 3) continue;
+        const Vec to{c.at[0] - g_frame.at.x, c.at[1] - g_frame.at.y};
+        const double ahead = gps::dot(to, g_frame.nose);
+        if (ahead < 1 || ahead > 14 || std::fabs(gps::dot(to, gps::leftOf(g_frame.nose))) > reach) continue;
+        bool moves = false;
+        for (const Seen& s : g_seen) if (s.obj == c.obj && s.was.size() > 1) moves = gps::length(s.was.back().second - s.was.front().second) > 3 * (s.was.back().first - s.was.front().first);
+        if (moves) continue;
+        own_op o = {}, r = {};
+        if (own_entity(c.obj, o.a)) return Front::Somebody;
+        o.fn = kInSeat, o.a[2] = 0xffffffff;
+        if (frameFor(o, &r) < 0 || r.ret[0]) return Front::Somebody;
+        front = Front::Parked;
+    }
+    return front;
+}
+
+// ---- One frame ----
+
+int g_missed = 0, g_most = 48, g_frames = 0;
+double g_heavy = 0, g_loadSum = 0, g_lastFrame = 0;
+own_op g_ops[OWN_OPS];
+
+// The questions that go out this time, and where their answers belong.
+struct Sent { Job* job; Ask ask; int op; };
+std::vector<Sent> g_sent;
+
+int put(const Ask& a, int n) {
+    own_op* o = &g_ops[n];
+    memset(o, 0, sizeof *o);
+    switch (a.kind) {
+    case Ask::Ground:
+        o->fn = kGround, place(o, 0, a.f[0], a.f[1], a.f[2]), o->a[2] = own_out(n, 0), o->a[3] = own_out(n, 1);
+        return 1;
+    case Ask::Road:
+        o->fn = kOnRoad, place(o, 0, a.f[0], a.f[1], a.f[2]), o->a[2] = g_now.vehicle.e[0], o->a[3] = g_now.vehicle.e[1];
+        return 1;
+    case Ask::Ray:
+        o->fn = kProbe, o->flags = 4, place(o, 0, a.f[0], a.f[1], a.f[2]), place(o, 2, a.f[3], a.f[4], a.f[5]);
+        o->a[4] = 0xffffffff, o->a[5] = a.e.e[0], o->a[6] = a.e.e[1], o->a[7] = 7;
+        memset(++o, 0, sizeof *o), n++;
+        o->fn = kProbeResult, o->flags = 2;
+        for (int i = 0; i < 4; i++) o->a[1 + i] = own_out(n, i);  // whether, where, which way that faces, and what it is
+        o->a[5] = 1;
+        return 2;
+    case Ask::Box:
+        o->fn = kBox, o->a[0] = a.e.e[0], o->a[1] = a.e.e[1], o->a[2] = own_out(n, 0), o->a[3] = own_out(n, 1);
+        return 1;
+    case Ask::Seat: case Ask::Uses:
+        o->fn = kVehicleOf, o->a[0] = a.e.e[0], o->a[1] = a.e.e[1];
+        return 1;
+    }
+    return 0;
+}
+
+Told take(const Ask& a, const own_op* o) {
+    Told t;
+    switch (a.kind) {
+    case Ask::Ground: t.good = (o->ret[0] & 0xff) && std::isfinite(o->out[0][0]), t.z = o->out[0][0]; break;
+    case Ask::Road: t.good = (o->ret[0] & 0xff) != 0; break;
+    case Ask::Ray:
+        o++;
+        if (uint32_t(o->ret[0]) != 2) break;
+        if (uint32_t hit; memcpy(&hit, o->out[0], 4), !(hit & 0xff)) { t.ray = 1; break; }
+        t.ray = 2, memcpy(t.at, o->out[1], 12), t.up = o->out[2][2], memcpy(t.what.e, o->out[3], 16);
+        if (!std::isfinite(t.at[0]) || !std::isfinite(t.at[1]) || !std::isfinite(t.at[2])) { t.ray = 0; break; }
+        t.is = t.what.valid() ? own_kind(t.what.e) : 0;
+        break;
+    case Ask::Box:
+        t.good = true;
+        for (int i = 0; i < 3; i++) t.size[i] = o->out[1][i] - o->out[0][i];
+        break;
+    case Ask::Seat: case Ask::Uses: t.good = o->ret[0] != 0; break;
+    }
+    return t;
+}
+
+// Asks for how big a vehicle is, for a few models that aren't known yet.
+struct SizeAsked { uint64_t model; int op; };
+std::vector<SizeAsked> g_sizeAsked;
+int putSizes(int n, int most) {
+    g_sizeAsked.clear();
+    for (int i = 1; i < g_carCount && most > 1; i++) {
+        const own_car& c = g_cars[size_t(i)];
+        if (sizeOf(c).state || std::any_of(g_sizeAsked.begin(), g_sizeAsked.end(), [&](const SizeAsked& s) { return s.model == c.model; })) continue;
+        own_op* o = &g_ops[n];
+        memset(o, 0, sizeof *o);
+        uint64_t key = 0;
+        if (!own_entity(c.obj, o->a)) o->fn = kBox, o->a[2] = own_out(n, 0), o->a[3] = own_out(n, 1);
+        else if (!own_model(c.model, &key)) o->fn = kModelBox, o->a[0] = key, o->a[1] = own_out(n, 0), o->a[2] = own_out(n, 1);
+        else continue;
+        g_sizeAsked.push_back({c.model, n}), n++, most--;
+        if (g_sizeAsked.size() >= 3) break;
+    }
+    return n;
+}
+
+own_op g_extra;               // one more question, for frameFor
+bool g_hasExtra = false;
+
+bool frame(Job* fore) {
+    g_own_line = g_own_line + 1;
+    int n = 0;
+    const auto one = [&](uint32_t fn) { own_op* o = &g_ops[n++]; memset(o, 0, sizeof *o), o->fn = fn, o->a[0] = g_now.vehicle.e[0], o->a[1] = g_now.vehicle.e[1]; return o; };
+    // Where it is, and what it does. 0 to 9 have their places.
+    one(kCoords), one(kVelocity), one(kRotation), one(kForward), one(kWheels);
+    for (const uint32_t c : {kSteering, kThrottle, kBrakes}) { own_op* o = one(kReadInput); o->a[2] = keyOf(c), o->a[3] = own_out(n - 1, 0); }
+    one(g_hasNitrous ? kNitrousOn : 0);
+    own_op* road = one(kOnRoad);
+    place(road, 0, g_frame.at.x, g_frame.at.y, g_frame.at.z), road->a[2] = g_now.vehicle.e[0], road->a[3] = g_now.vehicle.e[1];
+    if (!g_frames) road->fn = 0;
+    int extra = -1, clear = -1;
+    if (g_clearTasks) { own_op* o = one(kClear); clear = n - 1, o->a[0] = g_now.ped.e[0], o->a[1] = g_now.ped.e[1], one(kClearCar); }
+    if (g_hasExtra) extra = n, g_ops[n++] = g_extra;
+    n = putSizes(n, 3);
+    g_sent.clear();
+    const int most = std::min(n + g_most, OWN_OPS);
+    const auto send = [&](Job& job) {
+        for (const Ask& a : job.wants) {
+            if (n + 2 > most) return;
+            g_sent.push_back({&job, a, n}), n += put(a, n);
+        }
+    };
+    if (fore) send(*fore);
+    for (auto& l : g_own.looking()) if (!l.over) send(l.job);
+
+    if (own_ask(g_ops, n)) {
+        g_missed++, g_hasExtra = false;
+        const double now = own_now();
+        g_paused += now - g_lastFrame, g_lastFrame = now;
+        return false;
+    }
+    const double now = own_now();
+    if (g_lastFrame > 0 && now - g_lastFrame > 0.5) g_paused += now - g_lastFrame - 0.05;
+    g_lastFrame = now, g_missed = 0;
+    const double clock = now - g_paused, dt = std::clamp(clock - g_clock, 0.001, 0.2);
+    g_clock = clock;
+    // How much of the game's time this may take: as much as it can ask for in about 1.5 ms.
+    const double load = own_load();
+    g_loadSum += load, g_heavy = std::max(g_heavy, load);
+    if (load > 2 && g_most > 16) g_most -= 4;
+    else if (load < 1.2 && g_most < OWN_OPS - 16) g_most += 1;
+
+    const auto vector = [&](int i) { float f[4]; memcpy(f, g_ops[i].ret, 16); return Vector3{f[0], f[1], f[2]}; };
+    Frame& f = g_frame;
+    const Vector3 at = vector(0), m = vector(1), r = vector(2), way = vector(3);
+    if (!sane(at.x) || !sane(at.y) || !sane(at.z) || !sane(m.x) || !sane(m.y) || !sane(way.x) || !sane(way.y)) return false;
+    f.at = {at.x, at.y, at.z}, f.velocity = m, f.turns = sane(r.z) ? r.z : 0, f.nose = {way.x, way.y}, f.climbs = sane(way.z) ? way.z : 0;
+    f.wheels = (g_ops[4].ret[0] & 0xff) != 0;
+    f.reads = (g_ops[5].ret[0] & 0xff) && (g_ops[6].ret[0] & 0xff);
+    f.steer = f.reads ? g_ops[5].out[0][0] : 0, f.gas = f.reads ? g_ops[6].out[0][0] : 0, f.brake = (g_ops[7].ret[0] & 0xff) ? g_ops[7].out[0][0] : 0;
+    f.nitrous = g_hasNitrous && (g_ops[8].ret[0] & 0xff);
+    if (g_frames) f.onRoad = (g_ops[9].ret[0] & 0xff) != 0;
+    f.dt = dt;
+    if (extra >= 0) g_extra = g_ops[extra], g_hasExtra = false;
+    if (clear >= 0) g_clearTasks = false;
+    for (const SizeAsked& s : g_sizeAsked)
+        for (Known& k : g_sizes) if (k.model == s.model) k.state = (g_ops[s.op].fn == kBox || (g_ops[s.op].ret[0] & 0xff)) && sizeFrom(g_ops[s.op], &k.size) ? 1 : 2;
+    for (const Sent& s : g_sent) {
+        s.job->known.push_back({s.ask, take(s.ask, &g_ops[s.op])});
+        s.job->wants.erase(std::remove_if(s.job->wants.begin(), s.job->wants.end(), [&](const Ask& w) { return w == s.ask; }), s.job->wants.end());
+    }
+    g_frames++;
+    g_own.goOn();
+    g_own.drive(g_now, dt, f.nitrous, false);
+    return true;
+}
+
+double frameFor(const own_op& ask, own_op* back) {
+    for (int i = 0; i < 5; i++) {
+        g_extra = ask, g_hasExtra = true;
+        if (frame()) return *back = g_extra, 0;
+        if (g_own_stop) break;
+    }
+    g_hasExtra = false;
+    return -1;
+}
+uint64_t outOfExtra(int k) {  // where the extra question is among the others
+    return own_out(10 + (g_clearTasks ? 2 : 0), k);
+}
+Size sizeOfCar(const Vehicle& v) {
+    own_op o = {}, r = {};
+    Size size;
+    o.fn = kBox, o.a[0] = v.e[0], o.a[1] = v.e[1], o.a[2] = outOfExtra(0), o.a[3] = outOfExtra(1);
+    if (!frameFor(o, &r)) sizeFrom(r, &size);
+    return size;
+}
+double topSpeedOf(const Vehicle& v) {
+    own_op o = {}, r = {};
+    o.fn = kTop, o.a[0] = v.e[0], o.a[1] = v.e[1];
+    return frameFor(o, &r) < 0 ? 0 : asFloat(r.ret[0]);
+}
+uint64_t modelOf(const Vehicle&) {
+    uint64_t key = 0;
+    return g_carCount > 0 && !own_model(g_cars[0].model, &key) && key ? key : 1;
+}
+
+// ---- The trip ----
+
+uint32_t g_routeSum = 0;
+double g_nextRoute = 0, g_routeAt = -99;
+void readRoute(const own_trip& t) {
+    static std::vector<std::array<float, 4>> points(2560);
+    if (g_clock < g_nextRoute) return;
+    g_nextRoute = g_clock + 0.3;
+    const uint32_t was = g_routeSum;
+    const int n = own_route(t.slot, reinterpret_cast<float(*)[4]>(points.data()), int(points.size()), &g_routeSum);
+    if (n < 0) return;
+    if (n < 2) return void((g_route.clear(), g_routeZ.clear(), g_routeSum = 0));
+    g_routeAt = g_clock;
+    if (g_routeSum == was && !g_route.empty()) return;
+    const auto at = [&](int i) { return Vec{points[size_t(i)][0], points[size_t(i)][1]}; };
+    // It may be stored from its end. The waypoint is at the end; on a course it is the way that the car points.
+    bool back = false;
+    if (!t.race) back = gps::length(at(0) - Vec{t.to[0], t.to[1]}) < gps::length(at(n - 1) - Vec{t.to[0], t.to[1]});
+    else {
+        double least = 1e9, side = 0;
+        const Vec me{g_frame.at.x, g_frame.at.y};
+        for (int i = 0; i + 1 < n; i++) {
+            const Vec way = at(i + 1) - at(i);
+            const double k = std::clamp(gps::dot(me - at(i), way) / std::max(gps::dot(way, way), 1e-6), 0., 1.), away = gps::length(at(i) + way * k - me);
+            if (away < least - 0.01) least = away, side = gps::dot(way, g_frame.nose);
+        }
+        back = side < 0;
+    }
+    g_route.clear(), g_routeZ.clear();
+    for (int i = 0; i < n; i++) {
+        const int k = back ? n - 1 - i : i;
+        if (!g_route.empty() && gps::length(at(k) - g_route.back()) < 0.05) continue;
+        g_route.push_back(at(k)), g_routeZ.push_back(points[size_t(k)][2]);
+    }
+    if (g_route.size() < 2) return void((g_route.clear(), g_routeZ.clear()));
+    // A course that comes back to where it begins goes on there.
+    if (t.race && gps::length(g_route.front() - g_route.back()) < 40 && gps::lengthOf(g_route) > 400) {
+        double more = 0;
+        for (size_t i = 1; more < 600 && i < g_route.size(); i++) more += gps::length(g_route[i] - g_route[i - 1]), g_route.push_back(g_route[i]), g_routeZ.push_back(g_routeZ[i]);
+    }
+    static int told = 0;
+    if (told++ < 40) log("own driver: a way of %.0f m, %d points, %s", gps::lengthOf(g_route), n, back ? "read backwards" : "forwards");
+}
+
+char g_why[160];
+
+}  // namespace
+
+const char* own_why(void) { return g_why; }
+
+void own_drive(const own_trip* t) {
+    g_why[0] = 0, g_own_state = OWN_IDLE;
+    g_now = Trip(), g_now.vehicle.e[0] = t->car[0], g_now.vehicle.e[1] = t->car[1], g_now.ped.e[0] = t->me[0], g_now.ped.e[1] = t->me[1];
+    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0;
+    g_controls = Controls(), g_controls.id = t->id;
+    g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_seen.clear(), g_carCount = 0;
+    g_frames = g_missed = 0, g_lastFrame = 0, g_heavy = g_loadSum = 0, g_hasExtra = g_clearTasks = false, g_hasNitrous = false;
+    const double began = g_clock = own_now() - g_paused;
+    g_own.~OwnDriver();
+    new (&g_own) OwnDriver();
+    const auto over = [&](int state, const char* why) { snprintf(g_why, sizeof g_why, "%s", why); g_own_state = state; };
+    const auto end = [&](const char* why) {
+        g_own.letGo(why), g_controls.letGo(g_now.vehicle);
+        if (g_frames) log("own driver: %d frames in %.0f s, %.2f ms of the game's time for each, %.1f at most", g_frames, g_clock - began, g_loadSum / g_frames, g_heavy);
+    };
+    for (int i = 0; !frame(); i++) if (g_own_stop || i > 40) return over(OWN_GAVE_UP, "the game does not answer");
+    // How a control is named: the one that the car answers to.
+    if (!g_frame.reads) {
+        g_keyShift ^= 32;
+        for (int i = 0; i < 3 && !g_frame.reads; i++) frame();
+        if (!g_frame.reads) g_keyShift = 32;
+    }
+    log("own driver: the car says what its controls read: %s", !g_frame.reads ? "no" : g_keyShift ? "yes" : "yes, by their short names");
+    {
+        own_op o = {}, r = {};
+        o.fn = kHasNitrous, o.a[0] = t->car[0], o.a[1] = t->car[1];
+        g_hasNitrous = !frameFor(o, &r) && (r.ret[0] & 0xff);
+        if (g_hasNitrous) log("own driver: the car has nitrous");
+    }
+    g_controls.way = iniNumber("hands", 0, 0, Controls::kWays - 1), g_controls.flip = iniNumber("hands_flipped", 0, 0, 1) ? -1 : 1;
+    g_own.newTrip();
+    double next = 0, nextState = 0, thought = 0, most = 0, top = 0, metres = 0;
+    int thinks = 0, noRoute = 0;
+    bool said = false;
+    Pos last = g_frame.at;
+    while (!g_own_stop) {
+        if (g_clock >= next) {
+            next = g_clock + kFastestEvery;
+            const double from = own_now();
+            const Pos at = g_frame.at;
+            const double speed = std::hypot(g_frame.velocity.x, g_frame.velocity.y);
+            metres += std::hypot(at.x - last.x, at.y - last.y), last = at, top = std::fmax(top, speed);
+            readRoute(*t), lookAround();
+            g_now.wp = {t->to[0], t->to[1], t->to[2]};  // it may have been moved
+            g_now.gpsLost = g_route.empty();
+            noRoute = g_route.empty() ? noRoute + 1 : 0;
+            const Vec me{at.x, at.y};
+            g_now.roadLeft = g_route.empty() ? 1e9 : gps::remaining(g_route, me, g_frame.nose);
+            if (!t->race && !g_route.empty() && g_now.roadLeft < 24 && speed < 7) { over(OWN_AT_END, "the road ends here"); break; }
+            if (noRoute > 80 && !g_own.on) { over(OWN_GAVE_UP, "there is no GPS line"); break; }
+            g_own.think(g_now, at, speed);
+            if (!g_own.isCarNow()) { over(OWN_GAVE_UP, "it only drives cars"); break; }
+            if (g_own.quits) { over(OWN_GAVE_UP, g_own.quits); break; }
+            if (g_own.lost) { over(OWN_GAVE_UP, g_own.lost); break; }
+            const double took = own_now() - from;
+            thinks++, thought += took, most = std::fmax(most, took);
+            const int state = g_own.on ? OWN_DRIVES : g_own.state() == 1 ? OWN_TESTS : g_own.tests() ? OWN_NEEDS : OWN_IDLE;
+            if (state != g_own_state) g_own_state = state;
+            if (g_clock >= nextState && thinks > 1) {
+                nextState = g_clock + (said ? 10 : 3), said = true;
+                log("own driver: %.0f km/h (top %.0f), %.0f m so far, %.0f left; %d vehicles near, %.0f m of road known; thinks for %.0f ms, %.0f at most; %.2f ms a frame of the game, %d questions", speed * 3.6, top * 3.6,
+                    metres, g_now.roadLeft, int(g_others.size()), g_own.sees(), thinks ? 1000 * thought / thinks : 0, most * 1000, own_load(), g_most);
+                if (g_own.on) g_own.explain();
+                most = 0;
+            }
+        } else if (!frame()) own_wait(5);
+        g_controls.boosts = g_hasNitrous && g_own.boosts();
+        if (g_missed > 1500) { over(OWN_GAVE_UP, "the game does not answer"); break; }
+    }
+    if (g_own_stop) g_own_state = OWN_IDLE;
+    end(g_own_stop ? "it is not wanted any more" : g_why);
+}

@@ -119,7 +119,8 @@ static int fl_ask(void) {
     return fl.stars;
 }
 static int fl_go(int then, const float at[4], unsigned long now) {
-    fl.then = then; fl.type = (int)ad.type;
+    fl.then = then; fl.type = ad.wants ? AD_OWN : (int)ad.type;
+    ow_off();
     fl.none = fl.picks = fl.cops = fl.known = 0; fl.evade = -1;
     fl.dir[0] = fl.dir[1] = 0.f; fl.was[0] = at[0]; fl.was[1] = at[1];
     fl.look = now + 800ul; fl.ask = now + 2000ul;
@@ -137,7 +138,7 @@ static void fl_done(const float at[4], unsigned long now) {
     int c = 0;
     if (fl.then == AD_WAY && (c = ad_way(to)) < 0) return; /* paused: asked again */
     logmsg("OK", "police: gone (%d roads, at most %d police cars near)", fl.picks, fl.cops);
-    ad.type = (uint32_t)fl.type; ad.ap = ad.ap > 0 ? ad.ap : 0; ad.straight = 0;
+    ad_set((uint32_t)fl.type); ad.gave = 0; ad.ap = ad.ap > 0 ? ad.ap : 0; ad.straight = 0;
     if ((fl.then == AD_WAY && c) || fl.then == AD_AROUND) {
         ad.mode = fl.then;
         if (c) ad_target(to, at);

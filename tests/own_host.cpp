@@ -1,0 +1,286 @@
+// The own driver (payload/own/driver.cpp) in a made-up game: a road with walls, others on it, and a car that answers as the measured ones do.
+// g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/own_host.cpp payload/own/driver.cpp -o /tmp/xp_own && /tmp/xp_own   (must print FAILS: 0)
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+#include "own.h"
+#include "own/pilot.h"
+using gps::Vec;
+
+static const uint64_t OUT = 0x7000000000ull;
+static bool g_show;
+static std::map<std::string, std::string> g_file;
+struct Other { double s, d, v; bool parked; };
+static struct World {
+    std::vector<Vec> way;            // the lane that the game's line is in; another one of the same direction at +3.7
+    std::vector<double> at;          // m to each of its points
+    std::vector<Other> cars;
+    double hill = 0;
+    int accept = 1, flip = 1, shortKeys = 0; // which way of telling the car takes: 1 straight, 2 the script function
+    bool race = false, back = false, held = false, twice = false;
+    double t = 0, x = 0, y = 0, nose = 0, course = 0, v = 0, turns = 0, steer = 0, gas = 0, brake = 0, hand = 0, grid = 0;
+    double pauseAt = 1e9, stopAt = 1e9;
+    std::vector<own_op> hold, off; int left = 0, released = 0;
+    int asks = 0, most = 0, bad = 0, cleared = 0;
+    int walls = 0, hits = 0, sinceWall = 99, sinceHit = 99; double top = 0, s = 0, d = 0, far = 0, first = -1, gone = 0;
+    std::map<int, int> states;
+    double length() const { return at.back(); }
+    Vec point(double s, double d) const {
+        size_t i = 0;
+        s = std::clamp(s, 0., length() - 0.01);
+        i = size_t(std::upper_bound(at.begin(), at.end(), s) - at.begin()) - 1;
+        const Vec w = (way[i + 1] - way[i]) * (1 / (at[i + 1] - at[i]));
+        return way[i] + w * (s - at[i]) + gps::leftOf(w) * d;
+    }
+    double heading(double s) const { const Vec a = point(s, 0), b = point(s + 0.5, 0); return std::atan2(b.y - a.y, b.x - a.x); }
+    void find(Vec p, double* s, double* d, double near = -1) const {
+        double best = 1e18;
+        for (size_t i = 0; i + 1 < way.size(); i++) {
+            if (near >= 0 && std::fabs(at[i] - near) > 60 && !(race && (at[i] < 60 || at[i] > length() - 60))) continue;
+            const Vec w = way[i + 1] - way[i], to = p - way[i];
+            const double l = gps::length(w), raw = gps::dot(to, w) / (l * l), k = std::clamp(raw, i ? 0. : race ? 0. : raw, i + 2 < way.size() || race ? 1. : raw);
+            const Vec e = to - w * k;
+            if (const double q = gps::dot(e, e); q < best) best = q, *s = at[i] + k * l, *d = gps::dot(e, gps::leftOf(w)) / l;
+        }
+    }
+    double height(double s) const { return 10 + hill * std::sin(s / 60); }
+    bool solid(Vec p, int* car) const {
+        double s = 0, d = 0;
+        for (size_t i = 0; i < cars.size(); i++) {
+            const Vec c = point(cars[i].s, cars[i].d), h{std::cos(heading(cars[i].s)), std::sin(heading(cars[i].s))}, to = p - c;
+            if (std::fabs(gps::dot(to, h)) < 2.4 && std::fabs(gps::dot(to, gps::leftOf(h))) < 1) return *car = int(i), true;
+        }
+        find(p, &s, &d);
+        *car = -1;
+        return d < -5.5 || d > 8.5;
+    }
+} w;
+
+static uint32_t name(uint64_t key) { return uint32_t(w.shortKeys ? key : key >> 32); }
+static float asF(uint64_t v) { float f; uint32_t u = uint32_t(v); memcpy(&f, &u, 4); return f; }
+static void told(uint32_t c, double v) {
+    if (c == 0x74D5E091) w.steer = v * w.flip; else if (c == 0xEA0151DC) w.gas = v; else if (c == 0x0E83633C) w.brake = v; else if (c == 0x281E61A5) w.hand = v; else w.bad++;
+}
+static void runHold(const std::vector<own_op>& l) {
+    bool found = false;
+    for (const own_op& o : l) {
+        if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007) w.bad++; found = true; }
+        else if (o.fn == 0x00780790) { if (!found || !(o.flags & 2) || o.a[2] != 100 || o.a[3] != 1) w.bad++; if (w.accept == 1) told(uint32_t(w.shortKeys ? o.a[1] >> 32 : o.a[1]), asF(o.a[4])); }
+        else if (o.fn == 0x07bda160) { if (o.a[0] != 0x3E || o.a[1] != 0x3F) w.bad++; if (w.accept == 2 && !o.a[4]) told(name(o.a[2]), asF(o.a[3])); }
+        else if (o.fn && o.fn != 0x06cd4e20 && o.fn != 0x06cb0dc0 && o.fn != 0x07bda250) w.bad++;
+    }
+}
+
+static void step(double dt) {
+    w.t += dt;
+    w.states[int(g_own_state)]++;
+    const bool mine = g_own_state == OWN_TESTS || g_own_state == OWN_DRIVES || w.left > 0;
+    w.steer = w.gas = w.brake = w.hand = 0;
+    if (w.left > 0) { runHold(w.hold); if (!--w.left) w.released++; }
+    pilot::Car car;
+    static const double measured[] = {1.1, 2.1, 2.4, 1.6};
+    std::copy(measured, measured + 4, car.turns);
+    double s = w.s, d = w.d;
+    w.find({w.x, w.y}, &s, &d, w.s);
+    if (w.race && s < w.s - w.length() / 2) w.gone += w.length();
+    w.s = s, w.d = d, w.far = std::max(w.far, w.gone + s);
+    if (w.t < w.grid) { w.v = 0; return; }
+    if (!mine) { // the game's driver
+        const double ahead = w.race && s + 8 > w.length() ? s + 8 - w.length() : s + 8;
+        const Vec to = w.point(ahead, 0) - Vec{w.x, w.y};
+        const double off = std::remainder(std::atan2(to.y, to.x) - w.nose, 2 * M_PI);
+        w.v += std::clamp(16.6 - w.v, -4 * dt, 3 * dt), w.turns = std::clamp(off * 2, -0.6, 0.6);
+    } else {
+        const double v = std::fabs(w.v), grip = 13 / std::max(v, 1.), wants = std::clamp(w.steer * pilot::Hands::turnsBy(v) * car.turning(v) * w.v, -grip, grip);
+        w.turns += (wants - w.turns) * std::min(1., dt / 0.12);
+        double a = w.gas * 6.5 * (1 - v / 62) - (w.v > 0.1 ? 13 * std::max(w.brake, w.hand) : w.v < -0.1 ? w.brake * 3 * (w.v > -7) : w.brake * 3) - 0.02 * w.v;
+        w.v += a * dt;
+        if (w.hand > 0.5 && std::fabs(w.v) < 0.5) w.v = 0;
+    }
+    w.nose += w.turns * dt, w.course = w.nose;
+    w.x += std::cos(w.course) * w.v * dt, w.y += std::sin(w.course) * w.v * dt, w.top = std::max(w.top, w.v);
+    if (w.first < 0 && g_own_state == OWN_DRIVES) w.first = w.t;
+    w.sinceWall++, w.sinceHit++;
+    if ((d > 7.5 || d < -4.5) && std::fabs(w.v) > 1) {
+        if (w.sinceWall > 45) { w.walls++; if (g_show) printf("%.1f WALL s %.0f d %.1f v %.1f\n", w.t, s, d, w.v); }
+        w.sinceWall = 0, w.v *= 0.9;
+        const Vec back = w.point(s, d > 0 ? 7.3 : -4.3); w.x = back.x, w.y = back.y;
+    }
+    for (Other& o : w.cars) {
+        if (!o.parked) { o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
+        if (std::fabs(o.s - s) < 4.8 && std::fabs(o.d - d) < 1.9) {
+            if (w.sinceHit > 45) { w.hits++; if (g_show) printf("%.1f HIT s %.0f d %.1f v %.1f his %.1f d %.1f\n", w.t, s, d, w.v, o.v, o.d); }
+            w.sinceHit = 0; if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
+        }
+    }
+    static double next = 0;
+    if (w.t < next - 5) next = 0;
+    if (g_show && w.t > next) next = w.t + 1, printf("%.1f s %.0f d %.1f v %.0f km/h state %d steer %.2f gas %.2f brake %.2f\n", w.t, s, d, w.v * 3.6, g_own_state, w.steer, w.gas, w.brake);
+    if (w.t > w.stopAt) g_own_stop = 1;
+}
+
+extern "C" {
+int own_ask(own_op* o, int n) {
+    if (w.t > w.pauseAt && w.t < w.pauseAt + 3) { w.t += 0.4; w.left = 0; return -1; }
+    if (n > OWN_OPS) w.bad++;
+    step(1. / 30);
+    w.asks++, w.most = std::max(w.most, n);
+    uint64_t kept = 0;
+    const auto out = [&](uint64_t a) -> float* { a -= OUT; if (a >= uint64_t(n) * 0x100 || a % 16) { w.bad++; static float no[4]; return no; } return o[a / 0x100].out[a % 0x100 / 16]; };
+    for (int i = 0; i < n; i++) {
+        own_op& q = o[i];
+        const auto vec = [&](double a, double b, double c) { const float f[4] = {float(a), float(b), float(c), 0}; memcpy(q.ret, f, 16); };
+        float p[4], e[4];
+        memcpy(p, q.a, 16), memcpy(e, q.a + 2, 16);
+        double s = 0, d = 0;
+        if (q.flags & 2) { if (!kept) continue; q.a[0] = kept; }
+        q.ret[0] = q.ret[1] = 0;
+        const bool car = q.a[0] == 0x3E && q.a[1] == 0x3F;
+        switch (q.fn) {
+        case 0: break;
+        case 0x06a7eb20: if (!car) w.bad++; vec(w.x, w.y, w.height(w.s) + 0.5); break;
+        case 0x06a81e80: vec(std::cos(w.course) * w.v, std::sin(w.course) * w.v, 0); break;
+        case 0x06a8d820: vec(0, 0, w.turns); break;
+        case 0x06a88f70: vec(std::cos(w.nose), std::sin(w.nose), 0); break;
+        case 0x06cbba30: q.ret[0] = 1; break;
+        case 0x07bd9a90: { const uint32_t c = name(q.a[2]); const double v = c == 0x74D5E091 ? w.steer * w.flip : c == 0xEA0151DC ? w.gas : c == 0x0E83633C ? w.brake : -9; if (v < -8) break; q.ret[0] = 1; out(q.a[3])[0] = float(v); } break;
+        case 0x06af1040: w.find({p[0], p[1]}, &s, &d); q.ret[0] = w.height(s) < p[2]; if (q.ret[0]) out(q.a[2])[0] = float(w.height(s)); out(q.a[3])[2] = 1; break;
+        case 0x06bf3dd0: w.find({p[0], p[1]}, &s, &d); q.ret[0] = d > -2 && d < 5.6; break;
+        case 0x06beadf0: q.ret[0] = 77; if (uint32_t(q.a[4]) != 0xffffffff || q.a[7] != 7) w.bad++; if (q.flags & 4) kept = 77; {
+            own_op& r = o[i + 1];
+            if (r.fn != 0x06be9460 || !(r.flags & 2) || r.a[5] != 1) w.bad++;
+            const Vec a{p[0], p[1]}, b{e[0], e[1]};
+            const double far = gps::length(b - a);
+            uint32_t hit = 0;
+            for (double k = 0.02; k <= far && !hit; k += 0.12) {
+                const Vec at = a + (b - a) * (k / far);
+                int which = -1, from = -1;
+                if (!w.solid(at, &which)) continue;
+                if (which >= 0 && q.a[5] == 0x500 + uint64_t(which)) continue;
+                (void)from;
+                hit = 1;
+                float* f = out(r.a[2]); f[0] = float(at.x), f[1] = float(at.y), f[2] = float(p[2]);
+                float* up = out(r.a[3]); up[0] = 1, up[2] = 0;
+                uint64_t who[2] = {which >= 0 ? 0x500 + uint64_t(which) : 0, 0}; memcpy(out(r.a[4]), who, 16);
+            }
+            memcpy(out(r.a[1]), &hit, 4);
+        } break;
+        case 0x06be9460: q.ret[0] = 2; break;
+        case 0x06a8d740: { float* a = out(q.a[2]), *b = out(q.a[3]); a[0] = -1, a[1] = -2.4f, a[2] = -0.7f, b[0] = 1, b[1] = 2.4f, b[2] = 0.8f; } break;
+        case 0x06cd0b60: { const float f = 56; memcpy(q.ret, &f, 4); } break;
+        case 0x06cb55c0: case 0x06cc14d0: break;
+        case 0x06c38560: if (q.a[0] != 0x1E) w.bad++; w.cleared++; break;
+        case 0x06c4fd40: if (!car) w.bad++; w.cleared++; break;
+        case 0x06a10cc0: q.ret[0] = 1; break;
+        case 0x06cb8560: q.ret[0] = 1; if (w.cars[size_t(q.a[0] - 0x500)].parked) q.ret[0] = 0; break;
+        default: w.bad++; if (g_show) printf("unknown %x\n", q.fn);
+        }
+    }
+    return 0;
+}
+void own_hold(const own_op* o, int n, const own_op* off, int m) { w.hold.assign(o, o + n), w.off.assign(off, off + m), w.left = 0; if (n > OWN_HOLD) w.bad++; }
+void own_values(int i, uint64_t v, int at) { if (size_t(i) < w.hold.size()) w.hold[size_t(i)].a[at] = v; }
+void own_keep(int turns) { w.left = turns > 1 ? turns : 0; if (turns <= 1) w.released++; }
+uint64_t own_out(int i, int k) { return OUT + uint64_t(i) * 0x100 + uint64_t(k) * 16; }
+double own_load(void) { return 0.6; }
+int own_route(int slot, float (*p)[4], int most, uint32_t* sum) {
+    if (slot != w.race) w.bad++;
+    const int n = int(w.way.size());
+    for (int i = 0; i < n; i++) { const int k = w.back ? n - 1 - i : i; p[i][0] = float(w.way[k].x), p[i][1] = float(w.way[k].y), p[i][2] = float(w.height(w.at[k])), p[i][3] = 0; }
+    return *sum = 5, n;
+}
+int own_cars(own_car* c, int) {
+    c[0] = {0x1000, 0x9000, 0x40007, {float(w.x), float(w.y), float(w.height(w.s) + 0.5)}, {float(std::cos(w.nose)), float(std::sin(w.nose))}};
+    int n = 1;
+    for (size_t i = 0; i < w.cars.size(); i++, n++) {
+        const Vec p = w.point(w.cars[i].s, w.cars[i].d);
+        const double h = w.heading(w.cars[i].s) + (w.cars[i].v < 0 ? M_PI : 0);
+        c[n] = {0x2000 + i * 0x100, 0x9000 + i % 3, uint32_t(0x40010 + i), {float(p.x), float(p.y), float(w.height(w.cars[i].s) + 0.5)}, {float(std::cos(h)), float(std::sin(h))}};
+    }
+    return n;
+}
+int own_kind(const uint64_t e[2]) { return e[0] >= 0x500 && e[0] < 0x600 ? 2 : 0; }
+int own_entity(uint64_t obj, uint64_t e[2]) { if (obj < 0x2000) return -1; e[0] = 0x500 + (obj - 0x2000) / 0x100, e[1] = 0; return 0; }
+int own_model(uint64_t model, uint64_t* key) { return *key = model << 32, 0; }
+double own_now(void) { return w.t; }
+void own_wait(int ms) { w.t += ms / 1000.; }
+void own_log(const char* lvl, const char* fmt, ...) { if (!g_show) return; va_list ap; va_start(ap, fmt); printf("%.1f [%s] ", w.t, lvl); vprintf(fmt, ap); printf("\n"); va_end(ap); }
+int own_get(const char* key, char* text, size_t size) { const auto i = g_file.find(key); if (i == g_file.end()) return 0; snprintf(text, size, "%s", i->second.c_str()); return 1; }
+void own_set(const char* key, const char* text) { g_file[key] = text; }
+}
+
+static int fails = 0;
+#define CHECK(c, m) do { const bool ok_ = (c); printf("%s %s\n", ok_ ? "ok  " : "FAIL", m); fails += !ok_; } while (0)
+static void road(const std::vector<std::pair<double, double>>& parts) { // m, and by how much it turns
+    double h = 0.3;
+    Vec p{1000, 2000};
+    w = World(), w.way = {p}, w.at = {0};
+    for (const auto& [m, turn] : parts)
+        for (double done = 0; done < m - 1; done += 8) h += turn * 8 / m / 2, p = p + Vec{std::cos(h), std::sin(h)} * 8, h += turn * 8 / m / 2, w.way.push_back(p), w.at.push_back(w.at.back() + 8);
+    w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = 0.3;
+}
+static void go(const char* what, double seconds) {
+    own_trip t = {{0x1E, 0x1F}, {0x3E, 0x3F}, 0x40007, w.race, w.race, {float(w.way.back().x), float(w.way.back().y), 10}};
+    w.stopAt = seconds, g_own_stop = 0;
+    if (g_show) printf("==== %s\n", what);
+    own_drive(&t);
+    printf("     %s: %.0f s, %.0f of %.0f m, top %.0f km/h, %.0f km/h on average, walls %d, hits %d, first at %.0f s, asks %d (%d at most), state %d %s\n", what, w.t, w.far, w.length(), w.top * 3.6, w.far / w.t * 3.6, w.walls, w.hits, w.first, w.asks, w.most, g_own_state, own_why());
+}
+static int part = -1, now_ = 0;
+#define PART if (now_++ == part || part < 0)
+int main(int argc, char** argv) { // a number: only that part; a second argument: with the log
+    g_show = argc > 2;
+    if (argc > 1) part = atoi(argv[1]);
+    const std::vector<std::pair<double, double>> town = {{400, 0}, {96, -1.57}, {304, 0}, {64, 1.57}, {504, 0}, {80, 0.8}, {80, -0.8}, {504, 0}, {56, -1.57}, {304, 0}};
+    PART {
+    road(town), go("an empty road, nothing known yet", 200);
+    CHECK(w.first > 0 && w.states[OWN_NEEDS] && w.states[OWN_TESTS], "first the test: the game's driver takes it there");
+    CHECK(g_own_state == OWN_AT_END && w.far > w.length() - 40, "drives to where the road ends");
+    CHECK(!w.walls && w.top > 27, "no wall, and faster than the test");
+    CHECK(!w.bad && w.cleared >= 2 && !w.left, "the arguments are right, the game's driver is sent away, the wheel is let go");
+    CHECK(g_file["hands"] == "1", "what was found out is kept");
+    }
+    PART {
+    g_file.clear(), g_file["hands"] = "1", road(town), w.hill = 3, w.back = true;
+    for (int i = 0; i < 12; i++) w.cars.push_back({120. + i * 170, i % 3 ? 0 : 3.7, 11, false});
+    go("traffic, hills, stored backwards", 240);
+    CHECK(!w.states[OWN_TESTS] && w.first < 6 && w.far > w.length() - 40, "the second time without a test, and there");
+    CHECK(w.walls + w.hits <= 1 && !w.bad, "past the others");
+    }
+    PART {
+    g_file.clear(), g_file["hands"] = "1", road(town);
+    for (double s : {300., 620., 1000.}) w.cars.push_back({s, 0, 0, true});
+    go("cars that stand in the lane", 240);
+    CHECK(w.far > w.length() - 40 && w.walls + w.hits <= 1, "round what stands there");
+    }
+    PART {
+    g_file.clear(), g_file["hands"] = "1", road(town), w.pauseAt = 20, go("paused for a while", 240);
+    CHECK(w.far > w.length() - 40 && !w.walls, "a pause does no harm");
+    }
+    PART {
+    g_file.clear(), road(town), w.accept = 2, w.shortKeys = 1, go("a game that takes the second way, and names its controls shortly", 300);
+    CHECK(g_file["hands"] == "2" && w.far > w.length() - 40 && !w.bad, "finds the second way");
+    }
+    PART {
+    g_file.clear(), road(town), w.flip = -1, go("a wheel the other way round", 300);
+    CHECK(g_file["hands_flipped"] == "1" && w.far > w.length() - 40, "finds that too");
+    }
+    PART {
+    g_file.clear(), road({{3000, 0}, {80, 0.4}}), w.accept = 9, go("a game that takes none", 400);
+    CHECK(g_own_state == OWN_GAVE_UP && *own_why(), "gives up and says why");
+    }
+    PART {
+    g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+    road({{400, 0}, {200, 3.1416}, {400, 0}, {200, 3.1416}}), w.race = true, w.grid = 5;
+    go("a race, round and round", 150);
+    CHECK(w.gone > 2 * w.length() && !w.walls && !w.bad, "a race: waits for the start, and goes round without a stop where it began");
+    CHECK(w.top > 38, "a race: fast");
+    }
+    printf("FAILS: %d\n", fails);
+    return fails != 0;
+}

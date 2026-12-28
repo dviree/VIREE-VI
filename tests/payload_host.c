@@ -11,6 +11,8 @@
 #ifndef XP_CONFIG_PATH
 #define SC_WAIT 3000000 /* usleep is a no-op here */
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
+#define XP_OWN_PATH "/tmp/xp_host_own.txt"
+#define EY_WAIT 100000
 #endif
 #define XP_ST_ANY_BASE 1
 #define XP_WS_MARK_PATH "/tmp/xp_host_water_sun.mark"
@@ -74,6 +76,13 @@ int ptwalk_read_in(uint64_t sp,uint64_t a,void*o,uint64_t n){ if(!g_space||sp!=g
 int ptwalk_write(uint32_t pid,uint64_t a,const void*d,uint64_t n){(void)pid; uint8_t*m=gpu_at(a,n); if(!m||n!=4||!g_space) return 1; memcpy(m,d,n); g_ptw_trail[g_ptw_writes++&1]=a; return 0; }
 #include "../payload/main.c"
 #undef main
+/* the own driver itself is tested in own_host.cpp; here: one that says what the test wants */
+volatile int g_own_stop, g_own_state; volatile uint32_t g_own_line; static volatile int ow_want, ow_runs, ow_starts, ow_asks; static struct own_trip ow_trip;
+const char *own_why(void){ return "why not"; }
+void own_drive(const struct own_trip *t){ static struct own_op o[2]; struct own_op h[1]={{0}}; ow_trip=*t; ow_starts++; ow_runs=1; int held=0;
+  while(!g_own_stop){ int w=ow_want; g_own_state=w; if(w>=OWN_GAVE_UP) break; if(w==OWN_DRIVES&&!held){ h[0].fn=0x6001000; h[0].a[0]=5; own_hold(h,1,h,1); own_values(0,6,0); held=1; } if(held) own_keep(40);
+    memset(o,0,sizeof o); o[0].fn=0x6002000; o[1].fn=0x6002000; o[1].a[3]=own_out(1,2); if(!own_ask(o,2)&&o[0].ret[0]==0x99&&o[1].out[2][0]==7.f) ow_asks++; g_own_line++; }
+  if(held) own_keep(1); ow_runs=0; }
 
 static void set_cycle(uint32_t cyc){
   /* chain: [0xd7970b8]=arr0, cnt0 @c0, idx0 @c8; e0 = arr0+idx0*24; arr1 @e0+8; cnt1 @e0+0x10; idx1 @cc; cyc @arr1+idx1*40 */
@@ -94,8 +103,12 @@ static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, 
 /* k 99ths of a circle, without the math library */
 static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ double n=x*0.997986676472+y*0.063423919657; y=y*0.997986676472-x*0.063423919657; x=n; } *s=(float)x; *c=(float)y; }
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
+static volatile int ow_released; static volatile uint64_t ow_held;
 static void *game_thread(void *x){ (void)x;
-  while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
+  while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); if(b){ volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
+      if(__sync_bool_compare_and_swap(e+2,1,2)){ for(uint32_t i=0;i<e[3];i++){ struct own_op *o=(struct own_op*)(MEM+b+0x100+i*0x100); o->ret[0]=0x99; if(o->a[3]){ float f=7; memcpy(MEM+o->a[3],&f,4); } } __sync_synchronize(); e[2]=3; }
+      if(e[4]==1){ ow_released++; e[4]=0; } else if(e[4]>1){ ow_held=U64(b+0x8020); } } }
+    volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||(memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)&&memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5))) continue;
     if(!__sync_bool_compare_and_swap(st,1,2)) continue;
     uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
     if(cg.n<4096) cg.fn[cg.n++]=f;
@@ -115,6 +128,7 @@ static void *game_thread(void *x){ (void)x;
       case 0x6ae4da0: if((uint32_t)a[0]!=41||a[1]!=1) printf("FAIL police: place arguments\n"); memcpy(r,cg.mid,16); break; case 0x6ae4f80: { float w=cg.wide; if((uint32_t)a[0]!=41) printf("FAIL police: radius arguments\n"); memcpy(r,&w,4); } break;
       case 0x6bf7c70: { float p[4]; memcpy(p,a,16); cg.nodes++; if(a[2]!=MBASE+SC_ARGS+16||a[3]!=MBASE+SC_ARGS+32||a[4]!=1) printf("FAIL police: road arguments\n"); r[0]=!(cg.sea&&p[0]>cg.pos[0]+50); p[0]+=5; p[2]=7; if(r[0]) memcpy(MEM+SC_ARGS+16,p,16); } break; case 0x6cd0200: r[0]=!cg.engine; break; case 0x6cd0400: cg.starts++; if(a[2]!=1||a[3]!=1||a[4]) printf("FAIL engine: arguments\n"); cg.engine=0; break;
       case 0x6c50ad0: cg.straights++; cg.sdrv=a[0]; { float q[4]; memcpy(q,a+4,16); cg.sx=q[0]; cg.sy=q[1]; } cg.sv=bf(a[6]); if(bf(a[7])!=2.f||a[8]||a[9]||a[2]!=0xCC) printf("FAIL straight: arguments\n"); break;
+      case EY_MEMORY: if(a[0]!=0x800005000ull||a[1]!=EY_SIZE) printf("FAIL own: malloc arguments\n"); r[0]=0xc100000; break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
     memcpy(MEM+SC_ARGS,r,16); __sync_synchronize(); *st=3; }
@@ -1138,6 +1152,35 @@ int main(void){
         { uint64_t k=U64(0x6ae4da0+0xc5); U64(0x6ae4da0+0xc5)=1; memset(&fl,0,sizeof fl); g_ad_ask=2; DRV(4000); CHECK(ad.mode==AD_AROUND && fl.in==-1, "police: another game: not used"); U64(0x6ae4da0+0xc5)=k; memset(&fl,0,sizeof fl); g_ad_ask=3; DRV(1000); }
         g_flee=0; config_save(); g_flee=1; config_load(); CHECK(!g_flee, "police: kept in config.txt"); config_defaults(); CHECK(g_flee==1, "police: on unless turned off"); config_save(); config_load();
         cg.stars=0; memcpy(cg.pos,kp,16); g_way=kw; g_ad_type=kt; U64(0xd211078)=0; }
+      { /* eyes.h: the own driver */ int kw=g_way, kt=g_ad_type; float kp[4]; memcpy(kp,cg.pos,16); g_way=0; g_flee=1; cg.stars=0; g_ad_ask=3; DRV(1000); T+=20000;
+        #define SEE(n) do{ int a_=ow_asks; for(int i_=0;i_<2000&&ow_asks<a_+(n);i_++) (usleep)(1000); }while(0)
+        U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.apno=0; cg.way=1; cg.pos[0]=1000; cg.pos[1]=500; cg.to[0]=cg.to[1]=0; cg.speed=20; SQ(VO,1000,500);
+        CHECK(ad_type("own")==AD_OWN && !strcmp(ad_key(AD_OWN),"own") && !strcmp(ad_key(10),"calm"), "own: the type");
+        g_ad_type=AD_OWN; ow_want=OWN_IDLE; cg.autos=0; g_ad_ask=1; DRV(1000); SEE(3);
+        CHECK(ad.mode==AD_WAY && ad.type==AD_PARTNER && ad.wants && ad.own==1 && ow_runs && cg.autos>=1, "own: the game's driver begins, ours looks");
+        CHECK(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5) && U64(EY_CAVE+EY_BLOCK)==0xc100000 && U32(0xc100000)==EY_MAGIC && ow_asks>=3, "own: its questions are answered");
+        CHECK(!ow_trip.race && !ow_trip.slot && ow_trip.car[0]==cg.car && ow_trip.me[0]==0x3E && ow_trip.id==U32(VO+0x9c) && ow_trip.to[0]==0.f, "own: it knows the way and the car");
+        ow_want=OWN_NEEDS; SEE(2); cg.autos=0; DRV(800); CHECK(cg.autos && cg.aspeed<17.f && cg.aspeed>16.f, "own: the test: 60 km/h meanwhile"); int n=cg.autos; DRV(2000); CHECK(cg.autos==n, "own: asked once");
+        ow_want=OWN_DRIVES; SEE(2); DRV(800); cg.autos=0; cg.temp=0; cg.cruise=0; n=cg.vclear; cg.speed=0; DRV(40000); CHECK(ad.own==2 && ad.mode==AD_WAY && !cg.autos && !cg.temp && !cg.cruise && ow_held==6, "own: drives: nobody else touches the car, not even when it stands"); cg.speed=20;
+        cg.to[0]=300; DRV(800); CHECK(ad.own==2 && ey.t.to[0]==300.f && ow_starts==1, "own: the waypoint moved: goes on to the new one"); cg.to[0]=0; DRV(800);
+        { uint64_t e[2]; struct own_car c[4]; int k=own_cars(c,4); CHECK(k>=1 && c[0].obj==VO && c[0].at[0]>990 && c[0].at[0]<1010, "own: sees itself among the cars"); CHECK(own_kind(ow_trip.car)==2 && !own_kind((uint64_t[2]){0x123,0}), "own: what a thing is"); CHECK(own_entity(OB,e)==0 && e[0]==0xCC, "own: and its name"); }
+        cg.stars=2; n=ow_released; DRV(3000); CHECK(ad.mode==AD_FLEE && !ad.own && !ow_runs && ow_released>n, "own: the police: lets go, the game's driver flees"); cg.stars=0; DRV(6000); SEE(1); DRV(800); CHECK(ad.mode==AD_WAY && ad.own==2 && ow_starts==2, "own: gone: ours again");
+        ow_want=OWN_IDLE; SEE(2); cg.autos=0; DRV(800); CHECK(ad.own==1 && cg.autos, "own: lets go: the game's driver takes over"); ow_want=OWN_DRIVES; SEE(2); DRV(800);
+        ow_want=OWN_GAVE_UP; for(int i=0;i<2000&&ow_runs;i++) (usleep)(1000); cg.autos=0; DRV(4000); CHECK(ad.mode==AD_WAY && ad.gave && !ad.own && cg.autos && cg.aspeed>79.f && ow_starts==2, "own: gives up: the game's driver, at its own speed");
+        ow_want=OWN_DRIVES; g_ad_ask=4; DRV(1200); SEE(1); DRV(800); CHECK(ad.own==2 && ow_starts==3, "own: chosen again: tries again"); g_ad_ask=4; g_ad_type=1; DRV(800); CHECK(!ad.own && ad.type==1 && !ow_runs && ad.mode==AD_WAY, "own: another type"); g_ad_type=AD_OWN; g_ad_ask=4; DRV(1200); SEE(1); DRV(800);
+        cg.temp=0; cg.pos[0]=10; cg.pos[1]=0; DRV(800); CHECK(ad.mode==AD_STOPPING && cg.temp==1 && !ow_runs, "own: there: lets go and brakes"); cg.speed=0; DRV(5000); CHECK(ad.mode==AD_OFF, "own: done"); cg.speed=20; cg.pos[0]=1000; cg.pos[1]=500;
+        g_ad_ask=1; DRV(1400); SEE(1); DRV(800); CHECK(ad.own==2, "own: once more"); { uint16_t one=1; memcpy(MEM+SC_CTL+2,&one,2); } DRV(400); CHECK(ad.mode==AD_OFF && !ow_runs && strstr(g_ad_say,"you are driving"), "own: a stick: yours at once"); { uint16_t no=0; memcpy(MEM+SC_CTL+2,&no,2); }
+        { const uint32_t GM=0xd21e000; const uint64_t SL=0xc000000; U64(RC_ROUTES)=GM; U64(GM+0x30)=SL; U32(SL+RC_SLOT+0x10)=100; MEM[SL+RC_SLOT+RC_KIND]=3; for(int i=0;i<100;i++) CIRC(i,0); ONIT(0); cg.hx=1; cg.hy=0; cg.speed=0;
+          g_ad_ask=8; DRV(1400); SEE(1); cg.autos=0; DRV(6000); CHECK(ad.mode==AD_RACE && ad.own==2 && ow_trip.race==1 && ow_trip.slot==1 && !cg.autos, "own: a race: from the grid on");
+          static float p[2560][4]; uint32_t sum=0, was; CHECK(own_route(1,p,2560,&sum)==100 && p[50][2]==9.f && (was=sum, own_route(1,p,2560,&sum)==100) && was==sum, "own: the course"); U32(SL+RC_SLOT+0x10)=99; own_route(1,p,2560,&sum); CHECK(sum!=was, "own: another course");
+          cg.speed=50; { int bad=0; for(int k=0;k<96;k+=2){ ONIT(k); DRV(400); bad+=ad.mode!=AD_RACE||ad.own!=2; } CHECK(!bad && !cg.autos, "own: a race: round and round"); }
+          U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off"); U64(RC_ROUTES)=0; }
+        own_set("a","1 2"); own_set("hands","3"); own_set("a","4"); { char x[20]; CHECK(own_get("a",x,20)&&!strcmp(x,"4")&&own_get("hands",x,20)&&!strcmp(x,"3")&&!own_get("han",x,20), "own: what it learned is kept"); }
+        cg.pos[0]=1000; cg.pos[1]=500; cg.speed=20; g_ad_ask=1; DRV(1400); SEE(1); g_ad_ask=3; DRV(400);
+        memset(&sc,0,sizeof sc); memset(&ey,0,sizeof ey); g_ad_ask=1; n=ow_starts; cg.fn[0]=0; DRV(1400); SEE(1); DRV(400); CHECK(sc.in==1 && ey.in==1 && ey.b==0xc100000 && ow_starts==n+1 && ad.mode==AD_WAY, "own: the ELF anew while the old one's way is in: takes it over");
+        calls_off(77,0); CHECK(!ow_runs && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5), "own: the ELF ends: the game's own code is back");
+        MEM[EY_CAVE+0x20]^=1; g_ad_ask=1; DRV(1400); CHECK(ad.gave && ad.mode==AD_WAY && !ow_runs && MEM[EY_CAVE+0x20]!=EY_CODE[0x20], "own: its place is taken: left alone, the game's driver drives"); MEM[EY_CAVE+0x20]^=1; g_ad_ask=3; DRV(1000); memset(&ey,0,sizeof ey);
+        memcpy(cg.pos,kp,16); cg.hx=0; cg.hy=1; g_way=kw; g_ad_type=kt; U64(0xd211078)=0; T+=20000; }
       config_save(); g_way=0; config_load(); CHECK(g_way==2, "traffic: kept in config.txt"); g_way=kw; g_ad_type=kt; config_save(); GO(1000); cg.speed=20; U64(AI+0x100+8)=0; U64(AI+0x178)=0; }
     #define STOPPING() do{ cg.way=1; cg.speed=20; cg.to[0]=0; cg.pos[0]=1000; g_ad_ask=1; DRV(2000); cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING, "autodrive: brakes"); cg.n=0; }while(0)
     STOPPING(); *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && strstr(g_ad_say,"you are driving"), "autodrive: a stick or trigger takes over while it brakes");

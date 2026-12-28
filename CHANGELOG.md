@@ -2,6 +2,14 @@
 
 What each release said when it came out.
 
+## v2.0.64
+
+**Auto Drive: our own driver (test)**
+- New type **Egen förare** (`own`): the driver of EraSoftware's AutoDriveUnlocked 2.0 (MIT) instead of the game's. It sees the road, walls and cars, plans, steers, brakes and gets out of trouble itself, to the waypoint and in races. The first time it tests the steering on a straight at 60 km/h. If it cannot drive, the game's driver goes on.
+- The police, the traffic that makes way and taking over with the stick work as before.
+- The speed slider is gone from the web page.
+- Tested in a made-up game only, not on a console.
+
 ## v2.0.63
 
 **Auto Drive: faster in races**
