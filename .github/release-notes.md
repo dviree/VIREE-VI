@@ -2,7 +2,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
 - **Driving helps** (page Bil, Körhjälp): seat belt, sturdy vehicle, tyres that never burst, steady launches and cornering, engine power up to x2 (after better-driving, MIT). Our own driver uses the indicators. Not confirmed on a console yet.
-- **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). Not confirmed on a console yet.
+- **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). It works on a console; at The Y Hotel you no longer get stuck behind the room's door. If you do get stuck: a button on the page Bil takes you back to the door.
 - **Skip Trip**: puts your car on the road by the waypoint. A button on the page Bil, or D-pad Down twice while Auto Drive drives there (after AutoDriveUnlocked 2.0, MIT). Not confirmed on a console yet.
 - **Auto flash**: headlights and indicators flash at the car ahead. Not confirmed on a console yet.
 - **Fair races** (page Bil, Rättvisa lopp, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
@@ -18,7 +18,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Fly från polisen**).
 - **Auto Drive**: goes round a car in the way at once instead of waiting behind it, and does not back into a car behind. Every car makes way, the police and standing ones too; only the story's own are left alone.
 - **Auto Drive, type Police**: drives like the police that chased you, no reading needed first.
-- **Run indoors**: hotels, safe houses and shops (after Derksniff's mod, MIT).
+- **Run indoors**: hotels, safe houses and shops (after Derksniff's mod and VISE, MIT). The new part is not confirmed on a console yet.
 - **Auto Drive**: the traffic makes way (it never found the other cars before), and a car that braked just before a crash backs up and drives on.
 - **Auto update within minutes**: a new release is fetched and started by itself when no game runs (installed from our source in Payload Manager).
 - **Auto Drive after a crash**: backs up and drives on after about a second, and starts the engine if it stopped. Not confirmed on a console yet.
