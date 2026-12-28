@@ -107,14 +107,16 @@ static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ d
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 /* trip.h's functions: each at TS+i*0x100, by its own id */
 #define TS 0x6f00000u
-static struct { volatile int dark, still, road, loaded, beam, blink, clock; float at[4], head, ground; volatile int car, n; } tw;
+static struct { volatile int dark, still, road, loaded, beam, blink, clock; float at[4], head, ground, dx, dy, top; volatile int car, n, door; } tw;
 static void travel_fn(int i, const uint64_t *a, uint64_t *r){ float f[4]; tw.n++;
   switch(i){ case TF_FADE: tw.dark=1; break; case TF_REVOKE: tw.dark=0; break; case TF_FADED: r[0]=tw.dark; break; case TF_FREEZE: tw.still=(int)a[2]; break;
-    case TF_COORDS: case TF_PLACE: memcpy(tw.at,a+2,16); tw.car=i==TF_PLACE; memcpy(cg.pos,tw.at,16); break; case TF_HEAD: tw.head=bf(a[2]); break; case TF_HEADING: memcpy(r,&tw.head,4); break;
+    case TF_COORDS: case TF_PLACE: memcpy(tw.at,a+2,16); tw.car=i==TF_PLACE; memcpy(cg.pos,tw.at,16); tw.top=0; if(tw.door){ float x=tw.at[0]-tw.dx, y=tw.at[1]-tw.dy; if(x*x+y*y<(tw.door==9?900.f:.64f)){ cg.pos[2]+=1.03f; tw.top=tw.at[2]+1.76f; } } break; case TF_HEAD: tw.head=bf(a[2]); break; case TF_HEADING: memcpy(r,&tw.head,4); break;
     
-    case TF_GROUND: r[0]=tw.loaded; memcpy(f,a,16); memcpy(MEM+SC_ARGS+16,&tw.ground,4); break; case TF_CLOCK: tw.clock=(int)(a[0]*3600+a[1]*60+a[2]); break;
+    case TF_GROUND: r[0]=tw.loaded; memcpy(f,a,16); memcpy(MEM+SC_ARGS+16,tw.top>0&&f[2]>tw.top?&tw.top:&tw.ground,4); break; case TF_CLOCK: tw.clock=(int)(a[0]*3600+a[1]*60+a[2]); break;
     case TF_LIGHT: if((uint32_t)a[2]==0xE3A0BAC9u&&a[3]) tw.beam++; break; case TF_BLINK: if(a[3]) tw.blink++; break; } }
 /* helps.h's functions, at HFN+i*0x100, and what its thread asks in every frame */
+#define CNF 0x6f07800u /* cine.h: at CNF+i*0x100 */
+static struct { int on, cam; } cw;
 #define QF 0x6f07000u /* siren.h: at QF+i*0x100 */
 static struct { volatile int on, act, puts; } qw;
 static volatile int g_half; /* another driver with the player's first half, as on the console */
@@ -141,6 +143,7 @@ static void *game_thread(void *x){ (void)x;
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
     if(f>=TS&&f<TS+TF_N*0x100){ travel_fn((f-TS)/0x100,a,r); f=1; }
+    if(f>=CNF&&f<CNF+CN_N*0x100){ r[0]=(f-CNF)/0x100==CN_DRIVES?cw.on:cw.cam; f=1; }
     if(f>=QF&&f<QF+0x600){ int i=(f-QF)/0x100; if(a[0]!=0xCA) printf("FAIL quiet siren: whose\n"); if(i==QS_ISON) r[0]=qw.on; else { qw.act=(int)a[2]; qw.puts++; } f=1; }
     if(f>=SIN&&f<SIN+0x400){ int i=(f-SIN)/0x100; if(i!=SI_INSIDE&&a[1]!=0x3F) printf("FAIL sprint: whose pace\n"); if(i==SI_WHERE) r[0]=sq_in?77:0; else if(i==SI_INSIDE) r[0]=(uint32_t)a[0]==77; else if(i==SI_PACE){ sq_pace=bf(a[2]); sq_set++; } else sq_free++; f=1; }
     if(f>=HFN&&f<HFN+HF_N*0x100){ helps_fn((f-HFN)/0x100,a,r); f=1; }
@@ -1141,9 +1144,16 @@ int main(void){
       CHECK(tw.dark && tw.still && !tw.car && tw.at[0]==-476.02f && tw.at[2]==8.05f && tw.head>5.44f && tw.head<5.45f && !ht.on && !ad.pad, "hotel: D-pad Down: dark, held still, in the room with the back to its door"); CHECK(sc.lost==0, "hotel: every call answered");
       TRP(1200); CHECK(!tw.still && tw.dark, "hotel: let go while it is still dark"); TRP(2400); CHECK(!tw.dark && tv.step==0 && !strcmp(g_tv_say,"there"), "hotel: and light again"); TRP(3000); CHECK(!ht.on, "hotel: on arrival nothing is offered");
       AT(-476,1240,8.05f,2.3f); TRP(1000); AT(-476,1231,8.05f,2.3f); TRP(1000); CHECK(ht.on && !strcmp(ht.what[0],"Parking lot") && !strcmp(ht.what[2],"Lobby"), "hotel: at the room's door: two ways"); PRESS(0x1000); TRP(400); CHECK(!ht.on, "hotel: triangle is the game's own elevator"); AT(-476,1240,8.05f,2.3f); TRP(1000); AT(-476,1231,8.05f,2.3f); TRP(1000); CHECK(!ht.on, "hotel: quiet for a while after it"); TRP(20000); AT(-476,1240,8.05f,2.3f); TRP(1000); AT(-476,1231,8.05f,2.3f); TRP(1000);
-      { float w[3]={cg.pos[0],cg.pos[1],cg.pos[2]}; tw.ground=3.5f; g_tv_ask=2; TRP(14000); CHECK(lt.back&&!lt.looks&&!tv.step&&(cg.pos[0]!=w[0]||cg.pos[1]!=w[1]), "back: a trip leaves a way back"); tw.ground=w[2]; g_tv_ask=6; TRP(6000); CHECK(!tv.step&&!lt.back&&cg.pos[0]==w[0]&&cg.pos[1]==w[1]&&!tw.dark&&!tw.still, "back: at the door it began at"); tw.at[0]=0; g_tv_ask=6; TRP(2000); CHECK(!tv.step&&tw.at[0]==0&&strstr(g_tv_say,"no trip"), "back: once");
+      { float w[3]={cg.pos[0],cg.pos[1],cg.pos[2]}; tw.ground=2.9f; g_tv_ask=2; TRP(14000); CHECK(lt.back&&!lt.looks&&!tv.step&&(cg.pos[0]!=w[0]||cg.pos[1]!=w[1]), "back: a trip leaves a way back"); tw.ground=w[2]-1; g_tv_ask=6; TRP(6000); CHECK(!tv.step&&!lt.back&&cg.pos[0]==w[0]&&cg.pos[1]==w[1]&&!tw.dark&&!tw.still, "back: at the door it began at"); tw.at[0]=0; g_tv_ask=6; TRP(2000); CHECK(!tv.step&&tw.at[0]==0&&strstr(g_tv_say,"no trip"), "back: once");
         AT(-476,1240,8.05f,2.3f); TRP(1500); AT(-476,1231,8.05f,2.3f); TRP(1500); }
       tw.ground=3.f; g_tv_ask=2+2; TRP(6000); CHECK(tw.at[0]==-465.72f && tw.head==4.680f && !tw.dark, "hotel: a choice from the web page"); AT(-5.07f,-952.36f,164.36f,1.5f); TRP(3000); CHECK(ht.on==3 && ht.what[0] && ht.what[1] && ht.what[2] && !strcmp(ht.what[3],"Lobby"), "hotel: the sky garage: three floors and the lobby"); tw.loaded=0; PRESS(0x20); TRP(3000); CHECK(tw.at[2]==189.16f && tw.still && tw.dark, "hotel: the floor is not there yet: held"); tw.loaded=1; tw.ground=188.2f; TRP(3000); CHECK(!tw.still && !tw.dark, "hotel: then let go");
+      { /* a shut door: whoever is put within .8 m of it ends up 1 m too high in it, and stays there */
+        tw.door=1; tw.dx=1999.44f; tw.dy=1585.9f; tw.ground=24.78f; ht.on=0; AT(1960.37f,1580,4.54f,6.1f); TRP(3000); AT(1960.37f,1573,4.54f,6.1f); TRP(1500); CHECK(ht.on==2, "hotel: The Y Hotel"); PRESS(0x40); TRP(8000);
+        CHECK(!tv.step && !tw.dark && !tw.still && tw.at[1]==1584.73f && !strcmp(g_tv_say,"there"), "hotel: The Y Hotel: a step from the shut door, not in it");
+        tw.dy=1584.8f; AT(1960.37f,1580,4.54f,6.1f); TRP(3000); AT(1960.37f,1573,4.54f,6.1f); TRP(1500); CHECK(ht.on==2, "hotel: once more"); PRESS(0x40); TRP(9000);
+        CHECK(!tv.step && !tw.dark && tw.at[1]<1583.6f && tw.at[1]>1583.4f && tw.at[0]>1999.5f && tw.at[0]<1999.6f, "hotel: put into something: beside it, away from the door");
+        tw.door=9; AT(1960.37f,1580,4.54f,6.1f); TRP(3000); AT(1960.37f,1573,4.54f,6.1f); TRP(1500); PRESS(0x40); TRP(16000); CHECK(!tv.step && !tw.dark && !tw.still && tw.at[1]==1573.f && strstr(g_tv_say,"no room"), "hotel: no room anywhere: back where the trip began");
+        tw.door=0; AT(1960.37f,1580,4.54f,6.1f); TRP(3000); AT(1960.37f,1573,4.54f,6.1f); TRP(1500); PRESS(0x40); TRP(3600); while(tv.step) TRP(200); cg.pos[2]=26.75f; tw.top=27.48f; TRP(1000); tw.top=0; TRP(14000); CHECK(tw.at[1]==1573.f && !tv.step && !tw.dark, "hotel: the door comes afterwards: back by itself"); tw.ground=188.2f; }
       AT(-5.07f,-952.36f,164.36f,1.5f); TRP(3000); AT(-5.07f,-940,164.36f,1.5f); TRP(1000); AT(-5.07f,-952.36f,164.36f,1.5f); TRP(1000); CHECK(ht.on, "hotel: again"); PRESS(0x40); TRP(400); cg.paused=1; TRP(60000); CHECK(tv.step==TV_END && tw.dark, "hotel: paused on the way: it is not left like that"); cg.paused=0; TRP(3000); CHECK(!tv.step && !tw.dark && !tw.still, "hotel: after the pause light again, and not held"); g_hotel=0; AT(-476,1231,8.05f,2.3f); TRP(3000); CHECK(!ht.on, "hotel: turned off");
       fl.pid=sc.pid; fl.in=1; fl.stars=0; cg.car=0xCA; cg.seat=0x3E; cg.way=0; AT(1000,0,9,1); g_tv_ask=1; TRP(400); CHECK(!tv.step && strstr(g_tv_say,"put a waypoint"), "skip: no waypoint"); cg.way=1; cg.to[0]=950; cg.to[1]=0; g_tv_ask=1; TRP(400); CHECK(!tv.step && strstr(g_tv_say,"already there"), "skip: too near");
       cg.to[0]=-2000; cg.to[1]=500; tw.loaded=0; g_tv_ask=1; TRP(3000); CHECK(tw.dark && tw.still && tw.car && cg.pos[0]==-2000.f && cg.pos[1]==500.f && tv.step==TV_LOAD, "skip: dark, there and held still while the game loads"); tw.loaded=1; tw.ground=7.2f; TRP(400); CHECK(tw.car && tw.at[0]==-1995.f && tw.at[1]==500.f && tw.at[2]>7.9f && tw.at[2]<8.1f && !tw.still, "skip: on the road by the waypoint"); TRP(2000); CHECK(!tw.dark && !tv.step && tw.clock>4000 && tw.clock<5200, "skip: light again, the clock as after the trip");
@@ -1303,6 +1313,24 @@ int main(void){
         calls_off(77,0); CHECK(!ow_runs && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5), "own: the ELF ends: the game's own code is back");
         MEM[EY_CAVE+0x30]^=1; g_ad_ask=1; DRV(1400); CHECK(ad.gave && ad.mode==AD_WAY && !ow_runs && MEM[EY_CAVE+0x30]!=EY_CODE[0x30], "own: its place is taken: left alone, the game's driver drives"); MEM[EY_CAVE+0x30]^=1; g_ad_ask=3; DRV(1000); memset(&ey,0,sizeof ey);
         memcpy(cg.pos,kp,16); cg.hx=0; cg.hy=1; g_way=kw; g_ad_type=kt; U64(0xd211078)=0; T+=20000; }
+      { /* cine.h */ int kc=g_ad_type, kf=g_flee, kw2=g_way; g_flee=0; g_way=0; g_ad_type=1; g_ad_ask=3; DRV(1000); const uint32_t TK=0xd213000; CHECK(g_cine==1, "cinematic: a fourth speed unless turned off");
+        for(int i=0;i<CN_N;i++){ uint32_t q=CNF+i*0x100; memset(MEM+q-16,0xcc,0x100); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=CN_ID[i]; }
+        cg.car=0xCA; cg.seat=0x3E; cg.way=1; cg.pos[0]=1000; cg.to[0]=0; cg.speed=20; cg.apno=0; cg.stars=0; U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000;
+        #define OWNDRIVE() do{ cw.on=cw.cam=1; U32(TK+0xd0)=0x3f9e2; U32(TK+0x244)=U32(TK+0x248)=1; U32(TK+0x140)=0x4000003; F32(TK+0x1d4)=15.f; F32(TK+0x210)=5.f; F32(TK+0x214)=6.f; }while(0)
+        #define TAP(b) do{ *(uint16_t*)(MEM+SC_CTL+2)|=(b)|1; DRV(400); }while(0)
+        memset(&cn,0,sizeof cn); cg.autos=0; DRV(32000); CHECK(cn.in==1 && !cn.on && !cg.autos, "cinematic: the functions by their ids; the game's does not drive: nothing");
+        OWNDRIVE(); DRV(2000); CHECK(cn.on && ad.pad && ad.mode==AD_OFF && !cg.autos && cn.at==2 && cn.style==0x4000003, "cinematic: the game's drives, and is left alone");
+        TAP(0x200); CHECK(cn.at==3 && ad.mode==AD_OFF, "cinematic: R2: the game's Speed 3"); *(uint16_t*)(MEM+SC_CTL+2)|=0x200; DRV(200); *(uint16_t*)(MEM+SC_CTL+2)|=0x200; DRV(200);
+        CHECK(ad.mode==AD_WAY && ad.type==AD_PARTNER && ad.cine && cg.amode==3 && cg.aspeed==120.f && cg.ato[0]==0.f && g_ad_type==1, "cinematic: R2 at Speed 3: Speed it up (Jason), the chosen type stays");
+        F32(TK+0x1d4)=120.f; DRV(3000); { int n=cg.autos; DRV(6000); CHECK(cg.autos==n && ad.mode==AD_WAY, "cinematic: drives, asked once"); U32(TK+0x248)=2; F32(TK+0x1d4)=15.f; DRV(1000); CHECK(cg.autos>n && cg.amode==3, "cinematic: the game sets its own speed: ours again"); F32(TK+0x1d4)=120.f; }
+        *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(2000); CHECK(ad.mode==AD_WAY, "cinematic: a stick only turns the camera"); cg.vclear=0; TAP(0x100);
+        CHECK(ad.mode==AD_OFF && cn.on && cn.at==3 && cg.amode==1 && cg.aspeed==15.f && cg.astyle==0x4000003 && cg.ato[0]==5.f && !cg.vclear && ad.pad, "cinematic: L2: the game's own again, in the same task"); DRV(1000);
+        TAP(0x200); CHECK(ad.mode==AD_WAY && ad.cine, "cinematic: R2: ours again"); DRV(2000); cw.on=0; DRV(1400); CHECK(ad.mode==AD_OFF && cg.vclear && !ad.cine && !ad.pad, "cinematic: stopped as in the game: off");
+        OWNDRIVE(); DRV(1600); TAP(0x200); DRV(400); TAP(0x200); DRV(2000); CHECK(ad.cine, "cinematic: once more"); cw.on=cw.cam=0; *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(1600); CHECK(ad.mode==AD_WAY && !ad.cine, "cinematic: the camera is left: drives on"); *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(400); CHECK(ad.mode==AD_OFF, "cinematic: then a stick ends it");
+        g_cine=2; OWNDRIVE(); DRV(2000); CHECK(ad.mode==AD_WAY && ad.cine, "cinematic: in place of the game's: at once"); g_ad_ask=3; DRV(3000); CHECK(ad.mode==AD_OFF, "cinematic: stopped on the web page: not again by itself"); cw.on=0; DRV(2000);
+        cg.way=0; OWNDRIVE(); DRV(3000); CHECK(ad.mode==AD_OFF && cn.wait, "cinematic: no waypoint: the game's own drives on"); cw.on=0; DRV(2000); cg.way=1;
+        g_cine=0; OWNDRIVE(); cg.autos=0; DRV(4000); CHECK(!cn.on && !cg.autos && !ad.pad, "cinematic: turned off: nothing"); cw.on=cw.cam=0; config_save(); g_cine=1; config_load(); CHECK(g_cine==0, "cinematic: kept in config.txt"); config_defaults(); CHECK(g_cine==1, "cinematic: on unless turned off"); config_save();
+        g_ad_type=kc; g_flee=kf; g_way=kw2; DRV(1000); }
       CHECK(!g_quiet && !qw.puts, "quiet siren: off unless turned on"); { struct ent c0={0xCA,1};
         for(int i=0;i<QS_N;i++){ uint32_t q=QF+i*0x100; memset(MEM+q-16,0xcc,0x100); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=QS_ID[i]; }
         #define QT(n) do{ for(int q_=0;q_<(n);q_++){ T+=800; qs_tick(c0,T); } }while(0)

@@ -199,6 +199,7 @@ static struct {
     int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_round */
     const char *why; /* what to say when it has stopped; NULL = you are there */
     int wants, own, test, gave; /* wants: AD_OWN or AD_RACING, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
+    int cine; /* cine.h: in the cinematic camera, in place of the game's own */
     int near; /* hit: when it crashed, 0 = it drives again */
 } ad;
 
@@ -350,7 +351,7 @@ static void ad_end(const char *lvl, const char *why) {
     ow_off();
     if (ad.mode != AD_OFF) ad.clear = ad_let_go(); /* paused: calls_tick asks again */
     ad_pad(0);
-    ad.mode = AD_OFF;
+    ad.mode = AD_OFF; ad.cine = 0;
     ad_say(lvl, why);
 }
 
@@ -419,23 +420,25 @@ static void ad_target(const float to[4], const float at[4]) {
 }
 
 static int fl_open(void), fl_ask(void), fl_go(int then, const float at[4], unsigned long now), fl_tick(const float at[4], unsigned long now);
+static uint32_t ad_as; /* a type for this start only; 0 = the one chosen */
 static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
+    uint32_t type = ad_as ? ad_as : g_ad_type;
     float to[4] = { 0 }, at[4];
     uint64_t r[2];
     int c;
     int then = ad.pid == pid && (ad.mode == AD_WAY || ad.mode == AD_AROUND) ? ad.mode : AD_OFF; /* after the police: on with that */
     if (mode == AD_FLEE && ad.pid == pid && ad.mode == AD_FLEE) return;
-    if (mode <= AD_AROUND && g_ad_type == 6 && !g_pl_flags) { ad_say("WARN", "read the police first"); return; }
-    if (mode <= AD_AROUND && g_ad_type == 4 && !g_tx_flags) { ad_say("WARN", "learn from a driver first"); return; }
+    if (mode <= AD_AROUND && type == 6 && !g_pl_flags) { ad_say("WARN", "read the police first"); return; }
+    if (mode <= AD_AROUND && type == 4 && !g_tx_flags) { ad_say("WARN", "learn from a driver first"); return; }
     if (sc_open(pid, base)) { ad_say("WARN", "another mod is in the way"); return; }
     ow_off();
     if (ad.mode != AD_OFF) ad_let_go();
     int pad = ad.pad;
     memset(&ad, 0, sizeof ad);
-    ad.pid = pid; ad_set(g_ad_type); ad.pad = pad;
+    ad.pid = pid; ad_set(type); ad.pad = pad;
     if ((c = sc_car(&ad.me, &ad.car))) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "get in a car first"); return; }
     if ((c = sc_drives(ad.me, ad.car)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "sit in the driver's seat first"); return; }
-    if (mode == AD_WAY && g_ad_type == AD_RACING && !ad_way(to) && rc_there()) mode = AD_RACE; /* type racing in a race: its course is the way, no mark is needed */
+    if (mode == AD_WAY && type == AD_RACING && !ad_way(to) && rc_there()) mode = AD_RACE; /* type racing in a race: its course is the way, no mark is needed */
     if (mode == AD_WAY && (c = ad_way(to)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "put a waypoint on the map first"); return; }
     if (sc_ent(SC_POS, ad.car, 0, r)) { ad_pad(0); ad_say("WARN", "the game is paused"); return; }
     memcpy(at, r, 16);
@@ -504,7 +507,7 @@ static void ad_tick(unsigned long now) {
     float at[4], to[4], v;
     int c;
     if (now - ad.since < 1200ul) ad_touched(1); /* the finger that was there when it started */
-    else if (ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
+    else if (!ad.cine && ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
     if ((long)(now - ad.next) < 0) return;
     ad.next = now + 400ul;
     /* before any call: this end does not depend on an answer */
@@ -870,6 +873,7 @@ static void pl_look(unsigned long now) {
 #include "eyes.h"
 #include "trip.h"
 #include "helps.h"
+#include "cine.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
@@ -916,6 +920,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     sp_look(pid, base, now);
     nr_tick(pid, base, now);
     helps_tick(pid, base, now);
+    cn_tick(pid, base, now);
     if (ln.on) ln_look(now);
     if (pl.on) pl_look(now);
     if (ad.mode != AD_OFF) { if (gw.pid == pid && (!g_way || !ad.type)) gw_quiet(now); ad_tick(now); }
