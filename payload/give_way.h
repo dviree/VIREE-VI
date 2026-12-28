@@ -21,7 +21,7 @@ struct gw_car {
 };
 static struct {
     uint32_t pid, near, pop;
-    int in, asked, room, back, no, on; /* in: 1 = ready, -1 = not in this game */
+    int in, asked, room, back, no, on, said, told; /* in: 1 = ready, -1 = not in this game */
     unsigned long next, seen;
     uint64_t mine;
     float at[3], dir[2], v;
@@ -76,11 +76,15 @@ static int gw_open(void) {
     logmsg(gw.in > 0 ? "OK" : "WARN", "traffic: nearby cars %08x, kind of car %08x%s", gw.near, gw.pop, gw.in > 0 ? "" : ": not all found, the traffic does not make way");
     return gw.in;
 }
+/* a place is kept as metres within a square of 32 m; the square's number is beside it (GET_ENTITY_COORDS, 0x06a7ebb5) */
 static int gw_place(uint64_t obj, uint32_t *id, float p[3]) {
     uint8_t b[0x70];
     if (!obj || rd(sc.pid, obj + 0x30, b, sizeof b) || b[0] != 2) return -1; /* 2 = vehicle */
     memcpy(id, b + 0x6c, 4);
+    int16_t sq[2];
     memcpy(p, b + 0x40, 12);
+    memcpy(sq, b + 0x4c, 4);
+    p[0] += 32.f * sq[0]; p[1] += 32.f * sq[1];
     return (*id & 0x3e0000) == 0x40000 && __builtin_isfinite(p[0]) && __builtin_isfinite(p[1]) && __builtin_isfinite(p[2]) ? 0 : -1;
 }
 /* object to Entity: in the list at +0x10, once a script has asked for it; the game's own table has to agree */
@@ -185,12 +189,20 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
     uint64_t s = 0, v[2], b[16], task;
     float at[3], d, range;
     uint32_t id;
-    int asked = 0;
+    int asked = 0, cars = 0, ahead = 0;
     if (gw.pid != sc.pid) { memset(&gw, 0, sizeof gw); gw.pid = sc.pid; }
     if ((long)(now - gw.next) < 0 || gw_open() < 0) return;
     gw.next = now + 350ul;
     gw.mine = ln_obj(car);
     if (gw_place(gw.mine, &id, at)) return;
+    if (!gw.told) { /* does the place read here agree with what the game says? */
+        float p[4];
+        if (sc_ent(SC_POS, car, 0, b)) return;
+        gw.told = 1;
+        memcpy(p, b, 16);
+        d = gw_len(p[0] - at[0], p[1] - at[1]);
+        logmsg(d < 40.f ? "OK" : "WARN", "traffic: the car's place agrees within %.0f m", (double)d);
+    }
     unsigned long dt = now - gw.seen;
     int fresh = !gw.seen || dt > 1500ul || !dt;
     float x = at[0] - gw.at[0], y = at[1] - gw.at[1];
@@ -206,10 +218,11 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
     for (int i = 0; i < 400; i++) {
         struct gw_car *c = NULL, *old = NULL;
         int32_t n = -1;
-        if (rd(sc.pid, v[0] + i * v[1], b, sizeof b)) break;
+        if (rd(sc.pid, v[0] + i * v[1], b, sizeof b)) continue;
         if (!b[1] || b[1] == gw.mine || gw_place(b[1], &id, at)) continue;
         x = at[0] - gw.at[0]; y = at[1] - gw.at[1]; d = at[2] - gw.at[2];
         if (x * x + y * y > 180.f * 180.f) continue;
+        cars++;
         for (int k = 0; k < GW_N; k++) {
             if (gw.c[k].obj == b[1] && gw.c[k].id == id) { c = &gw.c[k]; break; }
             if (!gw.c[k].on && (!old || (long)(gw.c[k].seen - old->seen) < 0)) old = &gw.c[k];
@@ -228,6 +241,7 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         memcpy(c->at, at, 12);
         c->seen = now;
         float along = x * gw.dir[0] + y * gw.dir[1], side = x * gw.dir[1] - y * gw.dir[0], same = c->go[0] * gw.dir[0] + c->go[1] * gw.dir[1];
+        ahead += along >= 4.f && along <= range && side < 7.f && side > -7.f;
         if (c->on) { if (gw_keep(c, along, now)) return; continue; }
         if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || c->v < 1.f || (c->free && (long)(now - c->free) < 0) || along < 4.f || along > range || d > 5.f || d < -5.f) continue;
         if (side > 7.f || side < -7.f || !(same >= .7f || (same <= -.7f && side > -3.5f && side < 3.5f)) || (same > 0.f && c->v > gw.v + 3.f)) continue;
@@ -236,6 +250,7 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         gw_ask(c, task, me, car, same < 0.f, side, now);
         if (sc.lost) return;
     }
+    if (gw.v >= 4.f && gw.said < 60 && ++gw.said % 15 == 0) logmsg("INFO", "traffic: %d cars around you, %d ahead, %d asked so far", cars, ahead, gw.asked);
     for (int i = 0; i < GW_N; i++) if (gw.c[i].on && gw.c[i].seen != now && gw_free(&gw.c[i], now)) return; /* gone, or far behind */
 }
 /* give_way=2: the player drives */

@@ -188,7 +188,8 @@ static struct {
     struct ent me, car;
     float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
-    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
+    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
+    int near; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 9; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -256,6 +257,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
     ad.last = v; ad.seen = now;
     if (first || ad.backing || dt <= 0.f || dt > 2.f) return;
     if (ad.type && ((was - v) / dt > AD_CRASH || (v < .5f && (was - v) / dt > 12.f))) ad.hit = now; /* or dead still between two looks */
+    if (ad.type && ad.type != 5 && (was - v) / dt > 6.f) ad.brk = now; /* braked hard: something is in the way */
     if ((was - v) / dt > AD_CRASH) {
         ad.open = 0;
         if (ad.type == 2) ad.cap = cap * .7f < 60.f ? 60.f : cap * .7f;
@@ -507,15 +509,16 @@ static void ad_tick(unsigned long now) {
             return;
         }
     }
-    if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
-    if (!ad.still) ad.still = now;
-    if (now - ad.still < (ad.hit ? 800ul : ad.type ? 8000ul : 25000ul)) return;
-    if (ad.hit) gw_engine(ad.car);
-    if (++ad.tries > (ad.hit ? 12 : 5)) { ad_end("WARN", "off, the car does not get anywhere"); return; }
-    logmsg("INFO", "autodrive: stands still%s, try %d", ad.hit ? " after a crash" : "", ad.tries);
+    if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = ad.near = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
+    if (!ad.still) { ad.still = now; if (ad.brk && now - ad.brk < 2500ul) ad.near = 1; }
+    int haste = AD_AP(ad.type) || ad.type == 2 || ad.type == 6; /* these do not wait at red lights */
+    if (now - ad.still < (ad.hit ? 800ul : ad.near ? 2500ul : haste ? 4000ul : ad.type ? 8000ul : 25000ul)) return;
+    if (ad.hit || ad.near) gw_engine(ad.car);
+    if (++ad.tries > (ad.hit || ad.near ? 12 : haste ? 10 : 5)) { ad_end("WARN", "off, the car does not get anywhere"); return; }
+    logmsg("INFO", "autodrive: stands still%s, try %d", ad.hit ? " after a crash" : ad.near ? " after braking hard" : "", ad.tries);
     ad.still = 0;
-    if (ad.type && (ad.hit || ad.tries > 1)) { /* 3 = back up, after a crash further each time */
-        uint32_t ms = !ad.hit ? 1500 : ad.tries > 3 ? 2800 : 600 + 600 * (uint32_t)ad.tries;
+    if (ad.type && (ad.hit || ad.near || ad.tries > 1)) { /* 3 = back up, further each time */
+        uint32_t ms = !ad.hit && !ad.near ? 1500 : ad.tries > 3 ? 2800 : 600 + 600 * (uint32_t)ad.tries;
         if (ad.ap > 0) { sc_ent(SC_VCLEAR, car, 0, NULL); ad.ap = 0; } /* else the car's own task drives on, or is taken for lost */
         sc_call(SC_TEMP, (uint64_t[10]){ me.a, me.b, car.a, car.b, 3, ms }, NULL);
         ad.backing = 1;
