@@ -1180,7 +1180,7 @@ int main(void){
         CHECK(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5) && !memcmp(MEM+EY_PLAIN,EY_PLAIN_CODE,sizeof EY_PLAIN_CODE) && U64(EY_CAVE+EY_BLOCK)==0xc100000 && U32(0xc100000)==EY_MAGIC && ow_asks>=3, "own: its questions are answered");
         CHECK(!ow_trip.race && !ow_trip.slot && ow_trip.car[0]==cg.car && ow_trip.me[0]==0x3E && ow_trip.id==U32(VO+0x9c) && ow_trip.to[0]==0.f, "own: it knows the way and the car");
         ow_want=OWN_NEEDS; SEE(2); cg.autos=0; DRV(800); CHECK(cg.autos && cg.aspeed<16.8f && cg.aspeed>16.6f, "own: the test: 60 km/h until it is done"); int n=cg.autos; DRV(2000); CHECK(cg.autos==n, "own: asked once");
-        { int m=ad.mode; ad.mode=AD_RACE; CHECK(ad_speed()==120.f, "own: not in a race"); ad.mode=m; } ow_want=OWN_IDLE; SEE(2); DRV(800); CHECK(cg.aspeed==120.f, "own: no test needed: full speed");
+        { int m=ad.mode; ad.mode=AD_RACE; CHECK(ad_speed()>16.6f && ad_speed()<16.7f, "own: in a race too"); ad.mode=m; } ow_want=OWN_IDLE; SEE(2); DRV(800); CHECK(cg.aspeed==120.f, "own: no test needed: full speed");
         ow_want=OWN_DRIVES; SEE(2); DRV(800); cg.autos=0; cg.temp=0; cg.cruise=0; n=cg.vclear; cg.speed=0; DRV(40000); CHECK(ad.own==2 && ad.mode==AD_WAY && !cg.autos && !cg.temp && !cg.cruise && ow_held==6, "own: drives: nobody else touches the car, not even when it stands"); cg.speed=20;
         cg.to[0]=300; DRV(800); CHECK(ad.own==2 && ey.t.to[0]==300.f && ow_starts==1, "own: the waypoint moved: goes on to the new one"); cg.to[0]=0; DRV(800);
         { uint64_t e[2]; struct own_car c[4]; int k=own_cars(c,4); CHECK(k>=1 && c[0].obj==VO && c[0].at[0]>990 && c[0].at[0]<1010, "own: sees itself among the cars"); CHECK(own_kind(ow_trip.car)==2 && !own_kind((uint64_t[2]){0x123,0}), "own: what a thing is"); CHECK(own_entity(OB,e)==0 && e[0]==0xCC, "own: and its name"); }
@@ -1197,6 +1197,8 @@ int main(void){
           g_ad_ask=8; DRV(1400); SEE(1); cg.autos=0; DRV(6000); CHECK(ad.mode==AD_RACE && ad.own==2 && ow_trip.race==1 && ow_trip.slot==1 && !cg.autos, "own: a race: from the grid on");
           static float p[2560][4]; uint32_t sum=0, was; CHECK(own_route(1,p,2560,&sum)==100 && p[50][2]==9.f && (was=sum, own_route(1,p,2560,&sum)==100) && was==sum, "own: the course"); U32(SL+RC_SLOT+0x10)=99; own_route(1,p,2560,&sum); CHECK(sum!=was, "own: another course");
           cg.speed=50; { int bad=0; for(int k=0;k<96;k+=2){ ONIT(k); DRV(400); bad+=ad.mode!=AD_RACE||ad.own!=2; } CHECK(!bad && !cg.autos, "own: a race: round and round"); }
+          ow_want=OWN_NEEDS; cg.speed=30; SEE(2); cg.autos=0; ONIT(5); DRV(2400); CHECK(ad.mode==AD_RACE && ad.own==1 && ad.test && cg.autos && cg.aspeed<16.8f && cg.aspeed>16.5f, "own: a race: 60 km/h until the test is done, as elsewhere");
+          ow_want=OWN_DRIVES; SEE(2); DRV(800); CHECK(ad.own==2 && !ad.test, "own: a race: then the car is ours");
           U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off");
           { int way=cg.way; U32(SL+RC_SLOT+0x10)=100; ONIT(0); cg.speed=0; cg.way=0; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"put a waypoint"), "own: no mark: says so");
             g_ad_type=AD_RACING; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_RACE, "racing: no mark, but in a race: along its course"); g_ad_ask=3; DRV(6000);
