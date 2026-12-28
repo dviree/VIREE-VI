@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.45
+
+**Auto Drive**: hard braking no longer counts as a crash, which made aggressive slow down for nothing. The console's log shows RydeMe's own driving in the player's car, with the hurried pace.
+
 ## v2.0.44
 
 **Auto Drive, "Speed it up (RydeMe)"** now asks the game for RydeMe's own driving, in a hurry, instead of only borrowing its style. When the game does not take it for the player's car, it drives the old way and the log says so. The learning button logs the pace of the driver's task. Not confirmed on a console yet.

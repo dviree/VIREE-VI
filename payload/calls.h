@@ -166,6 +166,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[5
 #define AD_GPS 0x4000000u
 #define AD_PUSH_KMH 30
 #define AD_CAP 130.f
+#define AD_CRASH 23.f
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver, on and off */
 static struct {
@@ -233,13 +234,14 @@ static void ad_bend(struct ent me, const float at[4], float v, unsigned long now
         if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
     }
 }
-/* A crash is a loss of speed no brakes give. Aggressive drives slower after one, and faster while the road is open */
+/* A crash is a loss of speed no brakes give (the game's give up to 19 m/s2: the console, v2.0.44).
+ * Aggressive drives slower after one, and faster while the road is open */
 static void ad_pace(struct ent me, float v, unsigned long now) {
     float was = ad.last, dt = (float)(now - ad.seen) / 1000.f, cap = ad.cap;
     int first = !ad.seen;
     ad.last = v; ad.seen = now;
     if (first || ad.backing || dt <= 0.f || dt > 2.f) return;
-    if ((was - v) / dt > 14.f) {
+    if ((was - v) / dt > AD_CRASH) {
         ad.open = 0;
         if (ad.type == 2) ad.cap = cap * .7f < 60.f ? 60.f : cap * .7f;
         logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
@@ -247,7 +249,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
         ad.open += (unsigned long)(dt * 1000.f);
         if (ad.open >= 1200ul) { ad.open = 0; ad.cap = cap + 25.f < (float)g_ad_kmh ? cap + 25.f : (float)g_ad_kmh; }
     } else ad.open = 0;
-    if (ad.type && ad.type != 4 && (was - v) / dt > 3.f && (was - v) / dt <= 14.f) ad_hold(me, v * .85f, now);
+    if (ad.type && ad.type != 4 && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
     if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
 }
 
