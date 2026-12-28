@@ -27,6 +27,8 @@ static struct {
     uint64_t mine;
     float at[3], dir[2], v;
     struct gw_car c[GW_N];
+    struct { uint64_t obj; struct ent e; } list[32]; /* what the game's own list of the cars around said last */
+    int listed, shy, empty;                          /* shy: without an Entity, empty: without a driver */
 } gw;
 
 /* a script function by the id its own code holds: back from there to where it begins */
@@ -110,6 +112,28 @@ static int gw_ent(uint64_t obj, struct ent *e) {
     }
     return -1;
 }
+/* The cars around the player with their Entity: a script's array that the game made (+8 how many, +0x10 how big each is, from +0x28 on).
+ * It is only sure to be there in the moment that it was made: what is read has to be cars. Which layout: VISE by letilav0 (MIT) */
+static void gw_list(void) {
+    uint64_t p = 0, self = sc.base + SC_ARGS + 16;
+    uint32_t h[10], id;
+    struct ent e[32];
+    float at[3];
+    if (rd(sc.pid, self, &p, 8) || p == self || p < 0x10000 || p >> 47 || rd(sc.pid, p, h, sizeof h) || h[4] != 16 || (h[2] & 0xffff) > 32) return;
+    uint32_t n = h[2] & 0xffff;
+    if (!n || rd(sc.pid, p + 0x28, e, n * 16u)) return;
+    gw.listed = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t o = e[i].a ? ln_obj(e[i]) : 0;
+        if (!o || gw_place(o, &id, at)) continue;
+        gw.list[gw.listed].obj = o;
+        gw.list[gw.listed++].e = e[i];
+    }
+}
+static int gw_known(uint64_t obj, struct ent *e) {
+    for (int i = 0; i < gw.listed; i++) if (gw.list[i].obj == obj && ln_obj(gw.list[i].e) == obj) { *e = gw.list[i].e; return 0; }
+    return gw_ent(obj, e);
+}
 static float gw_len(float x, float y) { float d = x * x + y * y; __asm__("sqrtss %0, %0" : "+x"(d)); return d; }
 
 /* on to the point ahead, on the same line beside its old one */
@@ -172,28 +196,26 @@ static int gw_street(struct ent e, uint32_t *kind) {
     *kind = (uint32_t)r[0];
     return *kind != 7; /* 7 = of the story */
 }
-static void gw_ask(struct gw_car *c, uint64_t task, struct ent me, struct ent car, int onc, float side, unsigned long now) {
-    static uint32_t w[0x400 / 4];
+static void gw_ask(struct gw_car *c, struct ent me, int onc, float side, unsigned long now) {
     uint64_t r[2];
     uint32_t kind = 99;
     const char *why = NULL;
     int k;
     c->free = now + 10000ul; /* one that is no good now: not asked again at once */
-    if (rd(sc.pid, task, w, sizeof w) || memcmp(w + 4, &c->obj, 8)) return;
-    (void)car;
     {
-        if (gw_ent(c->obj, &c->car)) { c->free = now + 800ul; return; }
+        if (gw_known(c->obj, &c->car)) { gw.shy++; c->free = now + 600ul; return; }
         if ((k = gw_street(c->car, &kind)) < 0) return;
         if (!k) why = "a car of the story";
         else {
-            if (sc_ent(SC_SEAT, c->car, 0xffffffffu, r) || !r[0] || r[0] == me.a) return;
+            if (sc_ent(SC_SEAT, c->car, 0xffffffffu, r) || r[0] == me.a) return;
+            if (!r[0]) { gw.empty++; return; }
             c->drv.a = r[0]; c->drv.b = r[1];
             if ((k = gw_street(c->drv, &kind)) < 0) return;
             if (!k) why = "a driver of the story";
         }
     }
     if (why) {
-        if (gw.no++ < 12) logmsg("INFO", "traffic: left alone: %s (kind %u, style 0x%08x)", why, kind, w[0x140 / 4]);
+        if (gw.no++ < 12) logmsg("INFO", "traffic: left alone: %s (kind %u)", why, kind);
         return;
     }
     c->onc = onc; c->home = c->v < 5.f ? 5.f : c->v; c->moved = 0; c->done = 0.f;
@@ -228,7 +250,7 @@ static void gw_quiet(unsigned long now) {
     memset(gw.c, 0, sizeof gw.c);
 }
 static void gw_look(struct ent me, struct ent car, unsigned long now) {
-    uint64_t s = 0, v[2], b[16], task;
+    uint64_t s = 0, v[2], b[2];
     float at[3], d, range;
     uint32_t id;
     int asked = 0, cars = 0, ahead = 0;
@@ -254,12 +276,14 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
     if (gw.v >= 2.f) { gw.dir[0] = x / d; gw.dir[1] = y / d; }
     memcpy(gw.at, at, 12);
     gw.seen = now;
-    if (gw.v >= 2.f && sc_call(gw.near, (uint64_t[10]){ me.a, me.b, sc.base + SC_ARGS + 16 }, NULL)) return;
+    if (gw.v >= 2.f) {
+        if (sc_call(gw.near, (uint64_t[10]){ me.a, me.b, sc.base + SC_ARGS + 16 }, NULL)) return;
+        gw_list();
+    }
     range = gw.v * 3.f < 25.f ? 25.f : gw.v * 3.f > 120.f ? 120.f : gw.v * 3.f;
     if (rd(sc.pid, sc.base + 0x0dbf7fe0, &s, 8) || !s || rd(sc.pid, s + 0x2c0, v, 16) || !v[0] || v[1] < 0x80 || v[1] > 0x10000) return;
     for (int i = 0; i < 400; i++) {
         struct gw_car *c = NULL, *old = NULL;
-        int32_t n = -1;
         if (rd(sc.pid, v[0] + i * v[1], b, sizeof b)) continue;
         if (!b[1] || b[1] == gw.mine || gw_place(b[1], &id, at)) continue;
         x = at[0] - gw.at[0]; y = at[1] - gw.at[1]; d = at[2] - gw.at[2];
@@ -290,7 +314,7 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
             uint64_t q[2];
             float f[2], m;
             uint32_t fn = gw_ahead();
-            if (!fn || gw_ent(c->obj, &e)) continue;
+            if (!fn || gw_known(c->obj, &e)) { gw.shy += fn != 0; continue; }
             if (sc_ent(fn, e, 0, q)) return;
             memcpy(f, q, 8);
             m = gw_len(f[0], f[1]);
@@ -302,12 +326,11 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         if (c->on) { if (gw_keep(c, along, now)) return; continue; }
         if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || (c->go[0] == 0.f && c->go[1] == 0.f) || (c->free && (long)(now - c->free) < 0) || along < 4.f || along > range || d > 5.f || d < -5.f) continue;
         if (side > 7.f || side < -7.f || !(same >= .7f || (same <= -.7f && side > -3.5f && side < 3.5f)) || (same > 0.f && c->v > gw.v + 3.f)) continue;
-        if (!b[15] || rd(sc.pid, b[15] + 0x10, &n, 4) || n < 0 || n > 15 || rd(sc.pid, b[15] + 0x20 + 8 * n, &task, 8) || !task) continue;
         asked++;
-        gw_ask(c, task, me, car, same < 0.f, side, now);
+        gw_ask(c, me, same < 0.f, side, now);
         if (sc.lost) return;
     }
-    if (gw.v >= 4.f && gw.said < 60 && ++gw.said % 15 == 0) logmsg("INFO", "traffic: %d cars around you, %d ahead, %d asked so far", cars, ahead, gw.asked);
+    if (gw.v >= 4.f && gw.said < 60 && ++gw.said % 15 == 0) logmsg("INFO", "traffic: %d cars around you (%d in the game's own list), %d ahead; so far %d asked, %d made room, %d without an id, %d without a driver, %d left alone", cars, gw.listed, ahead, gw.asked, gw.room, gw.shy, gw.empty, gw.no);
     for (int i = 0; i < GW_N; i++) if (gw.c[i].on && gw.c[i].seen != now && gw_free(&gw.c[i], now)) return; /* gone, or far behind */
 }
 /* give_way=2: the player drives */

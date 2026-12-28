@@ -272,6 +272,7 @@ static int ow_tick(const float at[4], unsigned long now) {
     if (!ad.own) {
         if (ey_start(ad.mode == AD_RACE)) { ad.gave = 1; ad_say("WARN", "the own driver cannot start: the game's drives"); return 0; }
         ad.own = 1;
+        ad.tested = now + AD_TEST_MS;
         return 0;
     }
     s = g_own_state;
@@ -286,11 +287,11 @@ static int ow_tick(const float at[4], unsigned long now) {
         return 1;
     }
     if (s != OWN_TESTS && s != OWN_DRIVES) {
-        int task = ad.own == 2 || ad.test != (s == OWN_NEEDS);
+        int test = s == OWN_NEEDS && (long)(now - ad.tested) < 0, task = ad.own == 2 || ad.test != test;
+        if (ad.test && !test && s == OWN_NEEDS) logmsg("INFO", "autodrive: no test of the steering yet: full speed meanwhile");
         ad.own = 1;
-        ad.test = s == OWN_NEEDS;
-        ad.still = 0;
-        if (task) { ad.ap = 0; ad_task(); }
+        ad.test = test;
+        if (task) { ad.still = 0; ad.ap = 0; ad_task(); } /* only then: a car that stands is still to be noticed */
         return 0;
     }
     if (ad.own != 2) { ad.own = 2; ad.ap = 0; ad.test = ad.push = ad.slow = 0; ad.hit = ad.still = ad.queue = 0; ad.tries = 0; }

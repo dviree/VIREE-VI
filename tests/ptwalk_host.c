@@ -52,7 +52,7 @@ static void *both(void *x) { /* each its own words, written and read back; with 
     uint64_t bad = 0, w = (uint64_t)(uintptr_t)x, v = 0;
     for (uint64_t i = 1; i < 40000; i++) {
         uint64_t n = i << 8 | w, a = 0x10f4c00000ull + w * 0x1000 + i % 64 * 8;
-        bad += ptwalk_write(4, a, &n, 8) != PTWALK_OK || ptwalk_read(4, a, &v, 8) != PTWALK_OK || v != n || ptwalk_space(4) != 0x1000 || ptwalk_read_in(0x1000, a, &v, 8) || v != n;
+        bad += ptwalk_write(4, a, &n, 8) != PTWALK_OK || ptwalk_read(4, a, &v, 8) != PTWALK_OK || v != n || ptwalk_space(4) != 0x1000 || ptwalk_read_in(0x1000, a, &v, 8) || v != n || ptwalk_write_quick(4, a, &a, 8) || ptwalk_read_quick(4, a, &v, 8) || v != a;
     }
     return (void *)(uintptr_t)bad;
 }
@@ -70,6 +70,15 @@ int main(void) {
     CHECK(run(0x10f4c00ff8ull, 0x600ff8, 0x1000, 0) && writes == 1, "ptwalk: 4 KB stays one write");
     CHECK(run(0x200178020ull, 0x200000, 0x10000, 1), "ptwalk: 4 KB pages, swapped in pairs");
     CHECK(ptwalk_write(4, 0x10f5000000ull, vms, 8) != PTWALK_OK && ptwalk_write(4, 0x5000, vms, 8) != PTWALK_OK, "ptwalk: nothing mapped: nothing written");
+    { uint64_t v = 0, n = 0x1234567890ull, was;
+      *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 4;
+      CHECK(!ptwalk_write_quick(4, 0x10f4c00ffcull, &n, 8) && !ptwalk_read_quick(4, 0x10f4c00ffcull, &v, 8) && v == n && !memcmp(ram + 0x600ffc, &n, 8), "ptwalk: the quick way reads and writes the same");
+      was = *(uint64_t *)(vms + 0x308); *(uint64_t *)(vms + 0x308) = 0x2000; *(uint64_t *)(vms + 0x300) = DM + 0x2000;
+      CHECK(ptwalk_read_quick(4, 0x10f4c00ffcull, &v, 8), "ptwalk: other page tables: refused"); *(uint64_t *)(vms + 0x308) = was; *(uint64_t *)(vms + 0x300) = DM + was;
+      CHECK(!ptwalk_read_quick(4, 0x10f4c00ffcull, &v, 8), "ptwalk: then looked up again");
+      *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 9; v = 0;
+      CHECK(ptwalk_read_quick(4, 0x10f4c00ffcull, &v, 8) && ptwalk_write_quick(4, 0x10f4c00ffcull, &v, 8) && !v && !memcmp(ram + 0x600ffc, &n, 8), "ptwalk: the game closed and another process is there: nothing read or written");
+      *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 4; }
     pthread_t th[3];
     void *bad, *all = 0;
     for (uintptr_t i = 0; i < 3; i++) pthread_create(th + i, 0, both, (void *)(i + 1));

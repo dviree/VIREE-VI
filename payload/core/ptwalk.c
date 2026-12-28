@@ -266,6 +266,7 @@ static int ptw_do_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
  * comes, and far over 64 KB it is a kernel panic (Leonida Enhanced Edition 0b256c9). A 2 MB page cuts nothing. */
 #define PTW_WRITE_MOST 0x1000ULL
 
+static int ptw_write_in(uint64_t cr3, uint64_t va, const void *src, uint64_t len);
 static int ptw_do_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
     if ((int32_t)pid <= 0 || !src || len == 0 || va + len < va)
         return PTWALK_RESOLVE_FAILED;
@@ -273,7 +274,10 @@ static int ptw_do_write(uint32_t pid, uint64_t va, const void *src, uint64_t len
     uint64_t cr3 = 0;
     if (ptw_get_cr3(pid, &cr3) != PTWALK_OK)
         return PTWALK_RESOLVE_FAILED;
+    return ptw_write_in(cr3, va, src, len);
+}
 
+static int ptw_write_in(uint64_t cr3, uint64_t va, const void *src, uint64_t len) {
     const uint8_t *in   = (const uint8_t *)src;
     uint64_t       done = 0;
     while (done < len) {
@@ -316,6 +320,47 @@ int ptwalk_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
 int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
     kmem_lock();
     int r = ptw_do_write(pid, va, src, len);
+    kmem_unlock();
+    return r;
+}
+
+static struct { uint32_t pid; intptr_t kproc; uint64_t vmspace, cr3; } g_quick;
+
+/* its page tables, 0 = it is gone. A proc and a vmspace that were freed stay readable in this kernel, with others in them */
+static uint64_t ptw_quick(uint32_t pid) {
+    int32_t is = 0;
+    uint64_t vmspace = 0, pair[2];
+    if ((int32_t)pid <= 0) return 0;
+    if (g_quick.pid == pid) {
+        if (!kernel_copyout((intptr_t)(g_quick.kproc + KERNEL_OFFSET_PROC_P_PID), &is, 4) && is == (int32_t)pid &&
+            !kernel_copyout((intptr_t)(g_quick.kproc + KERNEL_OFFSET_PROC_P_VMSPACE), &vmspace, 8) && vmspace == g_quick.vmspace &&
+            !kernel_copyout((intptr_t)(vmspace + g_ptw_pmap_off), pair, sizeof(pair)) && pair[1] == g_quick.cr3 && pair[0] - pair[1] == g_ptw_dmap)
+            return g_quick.cr3;
+        g_quick.pid = 0;
+        return 0;
+    }
+    if (ptw_get_cr3(pid, &g_quick.cr3) != PTWALK_OK) return 0;
+    g_quick.kproc = kernel_get_proc((pid_t)pid);
+    if (!g_quick.kproc || kernel_copyout((intptr_t)(g_quick.kproc + KERNEL_OFFSET_PROC_P_VMSPACE), &g_quick.vmspace, 8) || !g_quick.vmspace) return 0;
+    g_quick.pid = pid;
+    return ptw_quick(pid);
+}
+int ptwalk_read_quick(uint32_t pid, uint64_t va, void *out, uint64_t len) {
+    kmem_lock();
+    uint64_t cr3 = ptw_quick(pid);
+    int r = cr3 ? ptw_do_read_in(cr3, va, out, len) : PTWALK_RESOLVE_FAILED;
+    kmem_unlock();
+    return r;
+}
+int ptwalk_write_quick(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
+    kmem_lock();
+    uint64_t cr3 = src && len && va + len > va ? ptw_quick(pid) : 0;
+    int r = PTWALK_RESOLVE_FAILED, lvl;
+    uint64_t e = 0;
+    /* only where the game may write itself: another page may still be shared with the file or with others. That is for the usual way */
+    for (uint64_t at = va; cr3 && at < va + len; at = (at | 0xfff) + 1)
+        if (ptw_walk_leaf(g_ptw_dmap, cr3, at, &e, &lvl) || !(e & 2)) cr3 = 0;
+    if (cr3) r = ptw_write_in(cr3, va, src, len);
     kmem_unlock();
     return r;
 }

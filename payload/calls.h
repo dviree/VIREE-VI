@@ -181,7 +181,8 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
-#define AD_TEST_KMH 60
+#define AD_TEST_KMH 80
+#define AD_TEST_MS 40000ul /* no longer than this is a trip slowed down for the test; it still comes when the car is slow enough */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_PUSH_KMH 30
 #define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
@@ -197,7 +198,8 @@ static struct {
     unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
     int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_push or ad_round */
     const char *why; /* what to say when it has stopped; NULL = you are there */
-    int wants, own, test, gave; /* wants: type own; own: 1 = it runs, 2 = it has the car; test: it needs a straight road at 60 km/h; gave: it gave up on this trip */
+    int wants, own, test, gave; /* wants: type own; own: 1 = it runs, 2 = it has the car; test: it needs a straight road at AD_TEST_KMH, until `tested`; gave: it gave up on this trip */
+    unsigned long tested;
     int near; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
 } ad;
 

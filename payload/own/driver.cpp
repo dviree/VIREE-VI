@@ -1814,7 +1814,8 @@ void own_drive(const own_trip* t) {
             const Pos at = g_frame.at;
             const double speed = std::hypot(g_frame.velocity.x, g_frame.velocity.y);
             metres += std::hypot(at.x - last.x, at.y - last.y), last = at, top = std::fmax(top, speed);
-            readRoute(*t), lookAround();
+            readRoute(*t);
+            if (g_own.state() != 1) lookAround();  // a test takes a second and a half, and needs every frame: nobody was near when it began
             g_now.wp = {t->to[0], t->to[1], t->to[2]};  // it may have been moved
             g_now.gpsLost = g_route.empty();
             noRoute = g_route.empty() ? noRoute + 1 : 0;
