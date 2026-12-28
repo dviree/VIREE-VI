@@ -11,11 +11,7 @@
 #define SC_WAIT 3000000 /* usleep is a no-op here */
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
-#define XP_ST_GUARD_PATH "/tmp/xp_host_station.guard"
 #define XP_ST_ANY_BASE 1
-#define XP_REGION_TRY "/tmp/xp_host_region.trying"
-#define LX_TRY "/tmp/xp_host_%s.trying"
-#define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
 #define XP_WS_MARK_PATH "/tmp/xp_host_water_sun.mark"
 static long long g_boot=1000000;
 #define WS_BOOT() g_boot
@@ -30,7 +26,6 @@ static long long g_boot=1000000;
 #define XP_FOCUS_BK "/tmp/xp_host_focus_bk.txt"
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_MODE_DONE "/tmp/xp_host_fgmode.done"
-#define XP_FG_HZ_GUARD "/tmp/xp_host_hz.trying"
 #define XP_FOCUS_ATTR "/tmp/xp_host_focus_points.txt"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
@@ -69,7 +64,6 @@ int xp_malloc_of(uint32_t pid, uint64_t *fn){(void)pid; *fn=0x800005000ull; retu
 static int g_answer, g_asked;
 #include <unistd.h>
 #define usleep(us) 0
-int vo_syms(uint32_t pid, uint64_t s[3]){(void)pid; s[0]=0x800001000ull; s[1]=0x800002000ull; s[2]=0x800003000ull; return 0;}
 /* the game's GPU memory (water_sun.h): one mapped piece in each search range */
 static uint8_t GPU[2][0x100000]; static const uint64_t GPUA[2]={0x1068400000ull,0x10a0000000ull};
 static uint64_t g_space=0x1000; static int g_ptw_writes, g_space_after=-1; static uint64_t g_ptw_trail[2];
@@ -135,7 +129,7 @@ static int station_tests(void){ int fails=0;
     for (int bb=2;bb<=3;bb++) {
       char tm[160]; 
       #define SAY(x) (snprintf(tm,sizeof tm,"station %d: %s",bb,x),tm)
-      g_build=bb; int i3=bb==3; memset(&st,0,sizeof st); remove(XP_ST_GUARD_PATH); g_station=1; g_radio=1; memset(HI,0,sizeof HI);
+      g_build=bb; int i3=bb==3; memset(&st,0,sizeof st); g_station=1; g_radio=1; memset(HI,0,sizeof HI);
       uint32_t pid=70+bb; unsigned long T=200000; g_attach_ms=T-20000;
       uint64_t ro=HIB+0x100, stn=HIB+0x2000, ast=HIB+0x4000, tab=HIB+0x6000; const uint32_t N=12, W=5, HID=9;
       U64(ST_RADIO)=ro; U64(ST_PED)=HIB+0x9000; HU(ro+0x840)=N; HU(ro+0x964)=W; H64(ro+8)=tab; *(uint16_t*)(HI+(ro+0x10-HIB))=4;
@@ -149,28 +143,27 @@ static int station_tests(void){ int fails=0;
       #define RUN(n) do{ for(int q=0;q<(n);q++) st_tick(pid,0,T+=1000); }while(0)
       RUN(9); CHECK(ORIG() && HU(mas+1)==fl0 && !strcmp(st_text(),"waiting"), SAY("nothing written while the list is not known to be stable"));
       U64(ST_PED)=0; RUN(15); CHECK(ORIG(), SAY("nothing without a player character")); U64(ST_PED)=HIB+0x9000;
-      RUN(12); CHECK(st.state==ST_ON && st.cave==ST_PLACE && st.in==15 && !strcmp(st_text(),"ready") && !access(XP_ST_GUARD_PATH,F_OK), SAY("on, all four places, crash guard armed"));
+      RUN(12); CHECK(st.state==ST_ON && st.cave==ST_PLACE && st.in==15 && !strcmp(st_text(),"ready"), SAY("on, all four places"));
       CHECK(U64(ST_HOOKS[0].at[i3])==ST_PLACE+ST_AT_GEN && U64(ST_HOOKS[1].at[i3])==ST_PLACE+ST_AT_STAY && MEM[ST_HOOKS[3].at[i3]]==0xe9 && ST_HOOKS[3].at[i3]+5+*(int32_t*)(MEM+ST_HOOKS[3].at[i3]+1)==ST_PLACE+ST_AT_NAME && MEM[ST_HOOKS[2].at[i3]+7]==0, SAY("the places lead to our code"));
       CHECK((HU(mas+1)&0x3c)==0 && (HU(mas+1)&~0x3cu)==(fl0&~0x3cu) && HU(mas+0xc)==1500 && HU(mas+0x2c)==~0u && H64(tab+0x20)==0x222 && HI[ro+0x978-HIB]==1, SAY("station last on the wheel, stereo, with an icon"));
       CHECK(U64(ST_RS)==0x800005000ull && U32(ST_RS+0x2c)==ST_MAGIC && U64(ST_RS+0x78)==mst, SAY("state for the player written"));
       RUN(1); CHECK(U32(ST_RS+0x18)==20+HID, SAY("sound id set")); HF(mst+0x64c)=0; *(uint16_t*)(HI+(mst+8-HIB))=77; RUN(1); CHECK(HF(mst+0x64c)==1 && U32(ST_RS+0x18)==77, SAY("kept playable, new sound id followed"));
       HU(mas+1)|=0x10; HI[ro+0x978-HIB]=0; RUN(1); CHECK(!(HU(mas+1)&0x3c) && HI[ro+0x978-HIB]==1, SAY("hidden by the game: back on the wheel"));
-      RUN(61); CHECK(access(XP_ST_GUARD_PATH,F_OK), SAY("guard gone after 60 s")); U32(ST_RS+0x48)=5; RUN(1); CHECK(st.heard && !strcmp(st_text(),"playing") && !access(XP_ST_GUARD_PATH,F_OK), SAY("first song: guard again")); RUN(61); CHECK(access(XP_ST_GUARD_PATH,F_OK), SAY("and gone again"));
+      RUN(61); U32(ST_RS+0x48)=5; RUN(1); CHECK(st.heard && !strcmp(st_text(),"playing"), SAY("first song")); RUN(61);
       /* the game builds its list again, our station elsewhere in it */
       H64(ro+0x40+8*HID)=stn; RUN(1); CHECK(st.state==ST_WAIT && U32(ST_RS+0x18)==0xffff && U64(ST_RS+0x78)==0, SAY("station gone from the list: nothing points at it")); H64(ro+0x40+8*HID)=mst;
       RUN(12); CHECK(st.state==ST_ON && st.fl==fl0 && st.ord==7, SAY("set up again, the first values kept"));
       g_station=0; int ag=st_tick(pid,0,T+=1000); CHECK(ag==1 && ORIG() && HU(mas+1)==fl0 && HU(mas+0xc)==7 && HU(mas+0x2c)==ST_FX && H64(tab+0x20)==0x111 && U32(ST_RS+0x18)==0xffff && U64(ST_RS+0x78)==0, SAY("turned off: everything is back, player restarted"));
       g_station=1; RUN(13); CHECK(st.state==ST_ON && st.cave==ST_PLACE, SAY("on again in the same game, same place"));
       /* ELF closed hard: a new copy takes over */
-      memset(&st,0,sizeof st); remove(XP_ST_GUARD_PATH); RUN(13); CHECK(st.state==ST_ON && st.cave==ST_PLACE && st.in==15, SAY("a new copy of the ELF takes the place over")); g_station=0; RUN(1); CHECK(ORIG() && (HU(mas+1)&0x30)==0x10, SAY("and can still take it out, station hidden"));
+      memset(&st,0,sizeof st); RUN(13); CHECK(st.state==ST_ON && st.cave==ST_PLACE && st.in==15, SAY("a new copy of the ELF takes the place over")); g_station=0; RUN(1); CHECK(ORIG() && (HU(mas+1)&0x30)==0x10, SAY("and can still take it out, station hidden"));
       /* other mods */
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); memset(MEM+ST_PLACE+0x20,0x90,0x40); MEM[ST_HOOKS[3].at[i3]]=0xe9; MEM[ST_PAD_LO+0x100]=1; memset(&st,0,sizeof st); g_station=1; RUN(13);
       CHECK(st.state==ST_ON && st.cave!=ST_PLACE && st.in==7 && st.cave>=ST_PAD_LO && st.cave+ST_CODE_LEN<=ST_PAD_HI && MEM[ST_PAD_LO+0x100]==1 && MEM[ST_PLACE+0x20]==0x90, SAY("place and name taken by another mod: another place, without the name")); 
-      g_station=0; RUN(1); memcpy(MEM+ST_HOOKS[3].at[i3],og[3],8); remove(XP_ST_GUARD_PATH);
-      MEM[ST_HOOKS[0].at[i3]]^=0x55; memset(&st,0,sizeof st); g_station=1; int r1=0; for(int q=0;q<13;q++) r1|=st_tick(pid,0,T+=1000); CHECK(r1==1 && st.state==ST_FAIL && !st_wanted() && !st.in && access(XP_ST_GUARD_PATH,F_OK) && MEM[ST_HOOKS[1].at[i3]]==og[1][0], SAY("the wave player is another mod's: nothing written, usual player")); memcpy(MEM+ST_HOOKS[0].at[i3],og[0],8);
+      g_station=0; RUN(1); memcpy(MEM+ST_HOOKS[3].at[i3],og[3],8);
+      MEM[ST_HOOKS[0].at[i3]]^=0x55; memset(&st,0,sizeof st); g_station=1; int r1=0; for(int q=0;q<13;q++) r1|=st_tick(pid,0,T+=1000); CHECK(r1==1 && st.state==ST_FAIL && !st_wanted() && !st.in && MEM[ST_HOOKS[1].at[i3]]==og[1][0], SAY("the wave player is another mod's: nothing written, usual player")); memcpy(MEM+ST_HOOKS[0].at[i3],og[0],8);
       memset(MEM+ST_PAD_LO,0x90,ST_PAD_HI-ST_PAD_LO); memset(&st,0,sizeof st); RUN(13); CHECK(st.state==ST_FAIL && ORIG(), SAY("no free place: nothing written"));
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); HU(mas+8)=1; memset(&st,0,sizeof st); RUN(120); CHECK(st.state==ST_WAIT && ORIG(), SAY("not in the list yet after 2 min (long loading): still waiting")); HU(mas+8)=ST_HASH; RUN(12); CHECK(st.state==ST_ON, SAY("the list got complete: on")); g_station=0; RUN(1); g_station=1; HU(mas+8)=1; memset(&st,0,sizeof st); RUN(320); CHECK(st.state==ST_FAIL && ORIG(), SAY("no such station: given up after 5 min")); HU(mas+8)=ST_HASH;
-      { FILE *gf=fopen(XP_ST_GUARD_PATH,"w"); fclose(gf); memset(&st,0,sizeof st); RUN(20); CHECK(g_station==1 && st.state==ST_ON, SAY("game ended early last time: the station stays on")); g_station=0; RUN(1); CHECK(ORIG(), SAY("and can be turned off")); remove(XP_ST_GUARD_PATH); }
       g_build=0; g_station=1; memset(&st,0,sizeof st); RUN(20); CHECK(ORIG(), SAY("unknown build: nothing")); g_station=0;
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO);
     }
@@ -193,8 +186,7 @@ int main(void){
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
   memset(g_on,0,sizeof g_on); g_markov=1; g_stuck=0;
-  g_refresh_hz=60;
-  CHECK(config_load()==0 && g_markov==0 && g_stuck==1 && g_rain==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (Leonida's weather and rain fix on, markov off, 10 min, refresh_hz auto)");
+  CHECK(config_load()==0 && g_markov==0 && g_stuck==1 && g_rain==1 && g_interval_min==10 , "config: saved defaults load back (Leonida's weather and rain fix on, markov off, 10 min");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
@@ -203,7 +195,7 @@ int main(void){
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
   CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
-    CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
+    CHECK(!strstr(buf,"refresh_hz"), "config: no refresh_hz"); }
   { int fw=group_index("full_weather_fix_181_days"); char b[8192]={0};
     CHECK(group_index("weather_fix")<0 && group_index("weather_fix_classic")<0, "weather: VI-Patch's two fixes are gone");
     FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_markov=1\nweather_fix=1\nweather_fix_classic=0\nfull_weather_fix_181_days=0\nweather_lock=off\n",cf); fclose(cf); config_load();
@@ -211,9 +203,9 @@ int main(void){
     cf=fopen(XP_CONFIG_PATH,"r"); fread(b,1,sizeof b-1,cf); fclose(cf); CHECK(!strstr(b,"\nweather_fix") && strstr(b,"\nleonida_weather_fix=1\n") && strstr(b,"\nweather_markov=0\n"), "config: written again without the old keys");
     g_markov=1; g_stuck=0; config_save(); g_markov=0; config_load(); CHECK(g_markov && !g_stuck, "config: markov=1 and leonida_weather_fix=0 set after that are kept");
     config_defaults(); config_save(); }
-  { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
+  { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("refresh_hz=auto\nfps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
     cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
-    CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && !strstr(buf,"max_stats") && strstr(buf,"\nrefresh_hz=auto\n"), "config: old fps / res_pct / max_stats lines are taken out of the file"); }
+    CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && !strstr(buf,"max_stats") && !strstr(buf,"refresh_hz"), "config: old refresh_hz / fps / res_pct / max_stats lines are taken out of the file"); }
   /* the data folder's old name -> the new one */
   { system("rm -rf /tmp/xp_mv_old /tmp/xp_mv_new; mkdir /tmp/xp_mv_old; cd /tmp/xp_mv_old; echo keep > config.txt; echo log > xmlpatch.log; echo prev > xmlpatch-prev.log");
     CHECK(xp_move_old_data("/tmp/xp_mv_old","/tmp/xp_mv_new","/xmlpatch.log","/viree_vi.log")==1 && access("/tmp/xp_mv_old",F_OK) && !access("/tmp/xp_mv_new/config.txt",F_OK)
@@ -221,27 +213,6 @@ int main(void){
     system("mkdir /tmp/xp_mv_old; echo other > /tmp/xp_mv_old/config.txt");
     CHECK(xp_move_old_data("/tmp/xp_mv_old","/tmp/xp_mv_new","/xmlpatch.log","/viree_vi.log")==0 && !system("grep -q keep /tmp/xp_mv_new/config.txt"), "rename: an existing new folder is never touched");
     system("rm -rf /tmp/xp_mv_old /tmp/xp_mv_new"); }
-  /* refresh_hz parsing: 120 / auto / 0 / 60 */
-  { const char *in[]={"refresh_hz=120\n","refresh_hz=auto\n","refresh_hz=0\n","refresh_hz=60\n"}; uint32_t want[]={120,HZ_AUTO,60,60}; int good=1;
-    for(int i=0;i<4;i++){ FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs(in[i],cf); fclose(cf); config_load(); if(g_refresh_hz!=want[i]) good=0; }
-    CHECK(good, "config: refresh_hz 120 -> 120, auto -> auto, 0/60 -> off");
-    config_defaults(); config_save(); }
-  /* 120 Hz */
-  for(unsigned i=0;i<VT_N(VT_HZ);i++) memcpy(MEM+VT_HZ[i].rva, VT_HZ[i].stock, VT_HZ[i].len);
-  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=16666; int fr=1;
-  hz_boot(1,0,&fr);
-  CHECK(!hz.pending && *(uint64_t*)(MEM+HZ_GOT_RVA)==0, "hz: game already running -> nothing hooked");
-  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=0; *(uint64_t*)(MEM+HZ_GOT_RVA)=0x800001000ull; MEM[VT_G_REQUESTED_FRAMELOCK]=0;
-  hz_boot(1,0,&fr);
-  uint8_t wc[111]; hz_build_cave(wc,HZ_CAVE_RVA);
-  CHECK(hz.pending && fr==1, "hz: wrapper installed, game still frozen");
-  CHECK(!memcmp(MEM+HZ_CAVE_RVA,wc,111) && *(uint64_t*)(MEM+HZ_GOT_RVA)==HZ_CAVE_RVA && *(uint64_t*)(MEM+HZ_SYM_RVA+8)==0x800002000ull, "hz: cave, symbol table and GOT slot written");
-  CHECK((int32_t)(*(uint32_t*)(wc+10))+(int32_t)HZ_CAVE_RVA+14==(int32_t)HZ_SYM_RVA && (int32_t)(*(uint32_t*)(wc+0x48))+(int32_t)HZ_CAVE_RVA+0x50==(int32_t)HZ_STATUS_RVA, "hz: cave rip offsets point at symbols and status");
-  CHECK(!hz_hits_xml(HZ_CAVE_RVA,111), "hz: cave does not overlap any XML patch");
-  hz_tick(1,0,100);
-  CHECK(hz.pending && MEM[0x44a326e]==0x3c, "hz: dividers untouched while sceVideoOutOpen has not run");
-  *(uint32_t*)(MEM+HZ_STATUS_RVA)=1; hz_tick(1,0,200);
-  CHECK(!hz.pending && MEM[0x44a326e]==0x78 && MEM[0x44a3288]==0x79 && MEM[0x851c81e]==0x78 && MEM[0x851c838]==0x79 && MEM[0x852228c]==0x78 && MEM[0x85222a7]==0x79 && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff, "hz: 120 Hz active -> 6 dividers patched + flip-rate recalc");
   /* exclusive; Pouya's weather fix goes in beside markov */
   g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("full_weather_fix_181_days")]=1;
   apply_all(1,0);
@@ -490,38 +461,20 @@ int main(void){
     g_water=1; WRUN(60000); CHECK(!g_ptw_writes && ws.tries && !ws.done, "water: three of four shaders: nothing written");
     PLANT(3,at[3]); while(!ws.done && T<900000){ ws_tick(4,T); T+=200; }
     CHECK(ws.done && WON()==4 && g_ptw_writes==8 && g_ptw_trail[0]==g_ptw_trail[1]+4, "water: all four patched, second half first");
-    { FILE*f=fopen(XP_WS_MARK_PATH,"r"); unsigned p=0; int a=0; if(f){fscanf(f,"%u %d",&p,&a);fclose(f);} CHECK(p==4&&a==1,"water: guard armed"); }
-    WRUN(61000); { FILE*f=fopen(XP_WS_MARK_PATH,"r"); unsigned p=0; int a=1; if(f){fscanf(f,"%u %d",&p,&a);fclose(f);} CHECK(p==4&&a==0,"water: guard cleared after 60 s"); }
+    CHECK(!access(XP_WS_MARK_PATH,F_OK),"water: noted that shaders may be patched");
+    WRUN(61000);
     memcpy(gpu_at(at[2]+16,8),WS_DEF[2].sig+16,8); WRUN(16000); CHECK(WON()==4,"water: a shader the game loaded again is patched again");
     g_water=0; ws_tick(4,T); CHECK(!WON() && !memcmp(gpu_at(at[1],32),WS_DEF[1].sig,32) && g_ptw_trail[1]==g_ptw_trail[0]+4,"water: off puts the game's bytes back at once, first half first");
     for(int i=0;i<20000&&ws.mark;i++){ ws_tick(4,T); T+=200; } CHECK(!ws.mark && access(XP_WS_MARK_PATH,F_OK),"water: off: done after a clean search");
     g_water=1; while(!ws.done){ ws_tick(4,T); T+=200; } memset(&ws,0,sizeof ws); g_water=0;
     ws_tick(4,T); T+=31000; for(int i=0;i<40000&&ws.mark;i++){ ws_tick(4,T); T+=200; } CHECK(!WON() && !ws.mark,"water: ELF restarted with the fix off: cleaned up");
     g_water=1; while(!ws.done){ ws_tick(4,T); T+=200; } config_save();
-    ws_tick(5,T); CHECK(!g_water,"water: game died within 60 s -> water_sun_fix=0"); config_load(); CHECK(!g_water,"water: saved in config");
+    ws_tick(5,T); CHECK(g_water && access(XP_WS_MARK_PATH,F_OK),"water: the game went down right after it: stays on"); config_load(); CHECK(g_water,"water: in config.txt too");
+    { FILE*f=fopen(XP_WS_MARK_PATH,"w"); fputs("4 2 5\n",f); fclose(f); memset(&ws,0,sizeof ws); ws_tick(4,T); CHECK(g_water && !ws.mark,"water: an old version's mark and a console that went down: stays on"); }
     for(int n=0;n<200;n+=n<30?1:17){ memset(&ws,0,sizeof ws); remove(XP_WS_MARK_PATH); for(int k=0;k<4;k++) PLANT(k,at[k]); g_space=0x1000; g_space_after=-1; g_water=1; T=0; ws_tick(4,T); T=31000; g_space_after=n;
       for(int i=0;i<3000&&g_space&&!ws.done;i++){ ws_tick(4,T); T+=200; } }
     CHECK(1,"water: game closing at any point: nothing read after it");
-    #define WMARK() ({FILE*f_=fopen(XP_WS_MARK_PATH,"r"); unsigned p_=0; int a_=-1; if(f_){if(fscanf(f_,"%u %d",&p_,&a_)<2)a_=-1;fclose(f_);} a_;})
-    #define WNEW() (g_space=0x1000, g_space_after=-1, remove(XP_WS_MARK_PATH), memset(&ws,0,sizeof ws), memset(GPU,0,sizeof GPU), g_water=1, T=0, ws_tick(4,T), T=31000, ws_tick(4,T))
-    WNEW(); CHECK(WMARK()==2 && ws.at,"water: the guard is on the disk while it searches");
-    ws_tick(5,T); CHECK(g_water,"water: the game closed during the search, the console did not go down: stays on");
-    WNEW(); g_boot+=600; memset(&ws,0,sizeof ws); ws_tick(4,T); CHECK(!g_water && WMARK()==-1,"water: the console went down during the search: off, also when the game has the same pid");
-    config_load(); CHECK(!g_water,"water: that is saved too");
-    WNEW(); g_water=0; ws_tick(4,T); CHECK(WMARK()==-1 && !ws.mark,"water: switched off during the search: nothing to clean up, no guard left");
-    WNEW(); while(!ws.tries&&T<900000){ ws_tick(4,T); T+=200; } CHECK(ws.tries==1 && WMARK()==-1,"water: nothing found: the guard is off between two searches");
     g_space=0x1000; g_space_after=-1; remove(XP_WS_MARK_PATH); memset(&ws,0,sizeof ws); memset(GPU,0,sizeof GPU); config_defaults(); config_save(); }
-  /* crash guard: armed when snow goes on, checked at attach */
-  { remove(XP_GUARD_PATH); g_snow=1; guard_check(); FILE *gf=fopen(XP_GUARD_PATH,"r");
-    CHECK(!gf && !g_guard_armed && g_snow==1, "guard: nothing armed at attach (game closed before snow is no crash)"); if(gf) fclose(gf);
-    guard_arm(1000); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf && g_guard_armed, "guard: armed when snow goes on"); if(gf) fclose(gf);
-    guard_tick(1000+59999); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf!=NULL, "guard: still there before 60 s"); if(gf) fclose(gf);
-    guard_check();
-    CHECK(g_snow==0 && !g_guard_armed, "guard: game died within 60 s of snow on -> snow off");
-    config_load(); CHECK(g_snow==0, "guard: weather_snow=0 saved in config");
-    g_snow=1; guard_arm(5000); guard_tick(65000); gf=fopen(XP_GUARD_PATH,"r");
-    CHECK(!gf && g_snow==1, "guard: cleared after 60 s healthy uptime"); if(gf) fclose(gf);
-    remove(XP_GUARD_PATH); config_defaults(); config_save(); }
   /* markov waits while snow is on */
   { memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25, XP_WX_STOCK, 7); g_markov=1; g_snow_live=1;
     wx_tick(5,0,1000); CHECK(wx.pid==0 && !memcmp(MEM+0x151bf25, XP_WX_STOCK, 7), "markov: paused while snow is on (nothing written)");
@@ -658,25 +611,25 @@ int main(void){
       g_st_pid=0; HTTP("GET /api/status HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"\"game\":0,\"build\":0,"), "web: no game -> no build");
       g_build=kb; g_st_pid=kp; }
     /* what became of each patch */
-    { int kb=g_build,kh=g_refresh_hz,km=g_markov,kp3=g_pro_auto; uint32_t kp=g_st_pid; uint8_t kon[XP_GROUP_COUNT]; struct patch_state kps[XP_GROUP_COUNT]; const char *kw=g_hz_why;
-      memcpy(kon,g_on,sizeof kon); memcpy(kps,g_ps,sizeof kps); memset(g_on,0,sizeof g_on); g_markov=1; g_pro_auto=0; g_refresh_hz=HZ_AUTO;
+    { int kb=g_build,km=g_markov,kp3=g_pro_auto; uint32_t kp=g_st_pid; uint8_t kon[XP_GROUP_COUNT]; struct patch_state kps[XP_GROUP_COUNT];
+      memcpy(kon,g_on,sizeof kon); memcpy(kps,g_ps,sizeof kps); memset(g_on,0,sizeof g_on); g_markov=1; g_pro_auto=0;
       #define PST(w) ({ config_save(); HTTP("GET /api/patches HTTP/1.1\r\n\r\n", out); strstr(out,w)!=NULL; })
       int si=group_index("skip_intro_logos"), nd=group_index("no_dark_edges"), sk=group_index("sky_and_side_lighting_fix"), as=-1;
       for(uint32_t i=0;i<XP_GROUP_COUNT;i++) if(strstr(XP_GROUPS[i].key,"autosave")) as=i;
       g_on[si]=g_on[nd]=g_on[sk]=1; g_st_pid=0;
       CHECK(PST("\"leonida_weather_fix\":[\"skip\",\"conflict\",\"weather_markov\"]"), "status: Leonida's weather fix rests beside markov"); uint32_t kl=g_wx_lock; g_wx_lock=1; g_markov=0; CHECK(PST("\"leonida_weather_fix\":[\"skip\",\"conflict\",\"weather_lock\"]"), "status: and beside a locked weather"); g_wx_lock=0; CHECK(PST("\"leonida_weather_fix\":[\"wait\",\"\",\"\"]"), "status: and waits for the game without them"); g_markov=1; g_wx_lock=kl;
-      CHECK(PST("\"skip_intro_logos\":[\"wait\",\"\",\"\"]") && PST("\"first_person\":[\"off\"") && PST("\"refresh_hz\":[\"wait\""), "status: no game -> waiting / off");
+      CHECK(PST("\"skip_intro_logos\":[\"wait\",\"\",\"\"]") && PST("\"first_person\":[\"off\""), "status: no game -> waiting / off");
       CHECK(PST("\"no_dark_edges\":[\"skip\",\"conflict\",\"sky_and_side_lighting_fix\"]"), "status: conflicts named before the game starts");
       uint32_t hr=0; for(uint32_t l=0;l<XP_GROUPS[as].count;l++) if(XP_GROUPS[as].lines[l].rva>=XP_CAVE_LO&&XP_GROUPS[as].lines[l].rva<XP_CAVE_HI) hr=XP_GROUPS[as].lines[l].rva;
-      uint8_t ks[64]; memcpy(ks,MEM+hr,64); memset(MEM+hr,0x5a,64); g_on[as]=1; g_build=2; apply_all(1,0); g_st_pid=77; g_hz_why="tv"; memcpy(MEM+hr,ks,64);
-      CHECK(PST("\"skip_intro_logos\":[\"on\"") && PST("autosave") && PST(":[\"skip\",\"busy\",\"\"]") && PST("\"refresh_hz\":[\"skip\",\"tv\""), "status: applied, skipped (place in use), no 120 Hz on the TV");
+      uint8_t ks[64]; memcpy(ks,MEM+hr,64); memset(MEM+hr,0x5a,64); g_on[as]=1; g_build=2; apply_all(1,0); g_st_pid=77; memcpy(MEM+hr,ks,64);
+      CHECK(PST("\"skip_intro_logos\":[\"on\"") && PST("autosave") && PST(":[\"skip\",\"busy\",\"\"]"), "status: applied, skipped (place in use)");
       HTTP("POST /api/config HTTP/1.1\r\nContent-Length: 35\r\n\r\nskip_intro_logos=0\nno_vignette=1\n\n\n", out);
       #undef PST
       #define PST(w) ({ HTTP("GET /api/patches HTTP/1.1\r\n\r\n", out); strstr(out,w)!=NULL; })
       CHECK(g_on[si] && PST("\"skip_intro_logos\":[\"stays\"") && PST("\"no_vignette\":[\"restart\""), "status: changed after the start -> restart the game");
-      g_build=0; CHECK(PST("\"no_vignette\":[\"skip\",\"build\"") && PST("\"refresh_hz\":[\"skip\",\"build\""), "status: unknown game version");
+      g_build=0; CHECK(PST("\"no_vignette\":[\"skip\",\"build\""), "status: unknown game version");
       { const char *b=strstr(out,"\r\n\r\n")+4; size_t L=strlen(b); int d=0; for(size_t i=0;i<L;i++) d+=b[i]=='{'?1:b[i]=='}'?-1:0; CHECK(d==0 && b[L-1]=='}' && !strstr(b,",}"), "status: whole JSON"); }
-      memcpy(g_on,kon,sizeof kon); memcpy(g_ps,kps,sizeof kps); g_build=kb; g_refresh_hz=kh; g_markov=km; g_pro_auto=kp3; g_st_pid=kp; g_hz_why=kw; config_save(); }
+      memcpy(g_on,kon,sizeof kon); memcpy(g_ps,kps,sizeof kps); g_build=kb; g_markov=km; g_pro_auto=kp3; g_st_pid=kp; config_save(); }
     HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
     struct stat st; CHECK(strstr(out,"200 OK") && !stat("/tmp/xp_host_radio/Jul/b c.mp3",&st) && st.st_size==5, "web: song uploaded into the folder");
     HTTP("POST /api/upload?folder=Jul&name=..%2Fx.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
@@ -725,34 +678,6 @@ int main(void){
       { remove(XP_FG_MODE_DONE); PUT(XP_FG_SET,"#mode=1\n mode = 1\nmode_now=1\nfov=1\n");
         CHECK(fg_mode_back()==1 && !strcmp(RDF(XP_FG_SET),"#mode=1\nmode=0\nmode_now=1\nfov=1\n"), "fg: our old 40 to 120 set back, the rest kept");
         PUT(XP_FG_SET,"mode=1\n"); CHECK(fg_mode_back()==0 && !strcmp(RDF(XP_FG_SET),"mode=1\n"), "fg: only once: the player's own later choice stays"); remove(XP_FG_MODE_DONE); }
-      { /* our 120 Hz beside FGNG */
-        uint32_t kh=g_refresh_hz; int kb=g_build; unsigned long t=1000; g_refresh_hz=HZ_AUTO; g_fg_hz_asked=0; remove(XP_FG_HZ_GUARD);
-        struct sv { uint32_t a,n; uint8_t b[128]; } sv[16]; int ns=0;
-        #define KEEP(r,l) do{ sv[ns].a=(r); sv[ns].n=(l); memcpy(sv[ns].b,MEM+(r),(l)); ns++; }while(0)
-        g_build=3; for(unsigned k=0;k<sizeof XP_SIG3/sizeof XP_SIG3[0];k++) KEEP(XP_SIG3[k].rva,16);
-        for(unsigned k=0;k<VT_N(VT_HZ3);k++) KEEP(VT_HZ3[k].rva,VT_HZ3[k].len);
-        KEEP(HZ_CAVE3_FG,111); KEEP(HZ_CAVE_RVA,111); KEEP(HZ_SYM_RVA,24); KEEP(HZ_STATUS_RVA,4); KEEP(HZ_GOT_RVA,8); KEEP(VT_G_TARGET_FRAMETIME_US,4); KEEP(VT_G_REQUESTED_FRAMELOCK,1);
-        #define SITES(f) ({ int ok_=1; for(unsigned k=0;k<VT_N(VT_HZ3);k++) ok_&=!memcmp(MEM+VT_HZ3[k].rva,VT_HZ3[k].f,VT_HZ3[k].len); ok_; })
-        #define FRESH() do{ for(unsigned k=0;k<sizeof XP_SIG3/sizeof XP_SIG3[0];k++) memcpy(MEM+XP_SIG3[k].rva,XP_SIG3[k].b,16); for(unsigned k=0;k<VT_N(VT_HZ3);k++) memcpy(MEM+VT_HZ3[k].rva,VT_HZ3[k].stock,VT_HZ3[k].len); \
-          memset(MEM+HZ_CAVE3_FG,0,111); memset(MEM+HZ_CAVE_RVA,0,111); memset(MEM+HZ_SYM_RVA,0,24); memset(MEM+HZ_STATUS_RVA,0,4); *(uint64_t*)(MEM+HZ_GOT_RVA)=0x800001000ull; memset(MEM+VT_G_TARGET_FRAMETIME_US,0,4); MEM[VT_G_REQUESTED_FRAMELOCK]=0; g_build=0; }while(0)
-        #define RAW() (*(uint64_t*)(MEM+0x0a346af8u)==0x800001000ull)
-        g_build=3; FRESH(); CHECK(!hz_hits_xml(HZ_CAVE3_FG,111) && HZ_CAVE3_FG>=0x08ecac00u, "hz beside FGNG: its cave overlaps no patch and lies above FGNG's own places"); g_build=3; CHECK(!hz_hits_xml(HZ_CAVE3_FG,111), "hz beside FGNG: same on the newer build");
-        char ln1[]="5 ms 2026-12-26 11:22:58 launch: stopped; console PS5 Pro, mode 0, made for 0; about to look up the system's functions and the video output's (120 Hz not asked), then", ln2[]="6 ms 2026-12-26 11:22:59 launch: resumed pid 9 (the lines of the stop are on the disk with this one)";
-        fg_bb_line(ln1); fg_bb_line(ln2); uint8_t c[111]; g_build=3; hz_build_cave(c,HZ_CAVE3_FG);
-        CHECK(fhz.pid==9 && *(uint64_t*)(MEM+HZ_GOT_RVA)==HZ_CAVE3_FG && !memcmp(MEM+HZ_CAVE3_FG,c,111) && all_byte(MEM+HZ_CAVE_RVA,111,0) && SITES(patch) && !access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: in at the end of its launch stop, only in our own cave, guard there");
-        t=fhz.at; fg_hz_tick(t+100); CHECK(!strcmp(g_hz_why,"wait"), "hz beside FGNG: waits for the screen");
-        *(uint32_t*)(MEM+HZ_STATUS_RVA)=1; fg_hz_tick(t+500); CHECK(!strcmp(g_hz_why,"on") && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff && !access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: 120 Hz on");
-        fg_hz_tick(t+61000); CHECK(!fhz.pid && access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: a minute later the guard is gone");
-        FRESH(); fg_hz_go(9,t); xp_test_gone=-1; fg_hz_tick(t+4000); xp_test_gone=0; CHECK(!strcmp(g_hz_why,"rest") && !access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: game closed after 4 s -> guard stays");
-        FRESH(); fg_hz_go(9,t); CHECK(!fhz.pid && RAW() && SITES(stock) && !strcmp(g_hz_why,"rest"), "hz beside FGNG: the next start is untouched");
-        g_refresh_hz=60; fg_hand(); CHECK(access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: refresh_hz=60 clears it"); FRESH(); fg_hz_go(9,t); CHECK(RAW() && !fhz.pid, "hz beside FGNG: 60 = nothing written"); g_refresh_hz=HZ_AUTO;
-        FRESH(); fg_hz_go(9,t); g_build=3; *(uint32_t*)(MEM+HZ_STATUS_RVA)=2; fg_hz_tick(t+500); CHECK(SITES(stock) && !strcmp(g_hz_why,"tv"), "hz beside FGNG: no 120 Hz screen -> the frame lock's constants back"); fg_hz_tick(t+61000);
-        FRESH(); fg_hz_go(9,t); g_build=3; fg_hz_tick(t+15000); CHECK(SITES(stock) && !strcmp(g_hz_why,"late"), "hz beside FGNG: screen opened before us -> constants back"); fg_hz_tick(t+61000);
-        FRESH(); *(uint32_t*)(MEM+0x0e2da8a0u)=33333; fg_hz_go(9,t); CHECK(RAW() && !fhz.pid && !strcmp(g_hz_why,"late"), "hz beside FGNG: game already drawing -> nothing written");
-        FRESH(); memset(MEM+HZ_CAVE3_FG,0x90,8); fg_hz_go(9,t); CHECK(RAW() && SITES(stock) && !fhz.pid && access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: cave taken -> all as before");
-        FRESH(); *(uint64_t*)(MEM+0x0a346af8u)=0x1234; fg_hz_go(9,t); CHECK(SITES(stock) && !fhz.pid, "hz beside FGNG: someone else on sceVideoOutOpen -> nothing written");
-        FRESH(); char ln3[]="launch: stopped; console PS5 Pro, mode 1, made for 1; (120 Hz asked for)"; fg_bb_line(ln3); fg_hz_go(9,t); CHECK(RAW() && !strcmp(g_hz_why,"fg"), "hz beside FGNG: FGNG asks itself -> left to it"); g_fg_hz_asked=0;
-        g_build=kb; g_refresh_hz=kh; for(int k=0;k<ns;k++) memcpy(MEM+sv[k].a,sv[k].b,sv[k].n); memset(&fhz,0,sizeof fhz); }
       PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
       CHECK(strstr(x,"Smooth") && !strstr(x,"0x068892d0") && !strstr(x,"0x04e84d03") && !strstr(x,"0x06fc8b1a") && strstr(x,"0x087f26a4"), "hand-over: the late patches are not given to FGNG, the region patch is");
@@ -853,7 +778,7 @@ int main(void){
     { __auto_type fw=xp3_find("full_weather_fix_181_days"); CHECK(fw->count==3 && fw->lines[2].rva==0x0529beb0u, "newer build: full weather fix has the forecast skip"); }
     const struct xp3_group *f3=xp3_find("first_person");
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
-    CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: 120 Hz / weather addresses switched");
+    CHECK(WX_TCUR_RVA==0x0d6b2750u, "newer build: weather addresses switched");
     CHECK(WX_CLOCK_RVA==0x0dc08a20u, "newer build: game clock address switched");
     { const char *ks[]={"remove_regional_censorship","full_weather_fix_181_days","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes"};
       g_markov=0; g_wx_lock=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
@@ -870,8 +795,6 @@ int main(void){
         for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) c2&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
         CHECK(n2==2 && !g_late_n && c2 && g_ps[group_index("autosave_every_5_minutes")].st==PS_ON && apply_late(1,0)==0, "late patches: in 45 s later, once"); }
       CHECK(na==6 && ok, "newer build: censorship, full weather fix, No clothing 2.2, Mandy 1.1, criminal profile and autosave written together"); }
-    for (uint32_t i=0;i<XP3_GROUP_COUNT;i++) for (uint32_t j=0;j<XP3_GROUPS[i].count;j++) { const struct xp3_line *l=&XP3_GROUPS[i].lines[j];
-      if (l->rva<HZ_CAVE_RVA+0x70u && HZ_CAVE_RVA<l->rva+l->len) CHECK(0, "newer build: a cave overlaps the 120 Hz cave"); }
     { const struct xp3_group *k3=xp3_find("sky_and_side_lighting_fix"); int sk=group_index("sky_and_side_lighting_fix"), ok=1;
       for (uint32_t j=0;j<k3->count;j++) memcpy(MEM+k3->lines[j].rva,k3->lines[j].orig,k3->lines[j].len);
       for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; g_on[sk]=1; apply_all(1,0);
@@ -965,9 +888,9 @@ int main(void){
     LXT(77,0,1,T+=11000);
     CHECK(ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&lx.needs_said&&!g_asked, "items hidden (region patch came too late): baggie and sticks stay out");
     P32(LX_REGION)=0x1010; for(int i=0;i<8;i++) LXT(77,0,1,T+=1000);
-    CHECK(ISI(BG_HOOKS)&&ISO(SK_HOOKS)&&!access("/tmp/xp_host_coke_baggie.trying",F_OK), "one at a time: the baggie is being tried, the sticks wait");
-    for(int i=0;i<20;i++) LXT(77,0,1,T+=1000); CHECK(ISO(SK_HOOKS)&&!g_asked&&access("/tmp/xp_host_manifesticks.trying",F_OK), "manifesticks: no station yet: nothing asked, nothing tried");
-    P64(ST_RS+8)=0x0a000000; for(int i=0;i<40;i++) LXT(77,0,1,T+=1000); CHECK(access("/tmp/xp_host_coke_baggie.trying",F_OK)&&access("/tmp/xp_host_manifesticks.trying",F_OK), "one at a time: all went well: no file is left");
+    CHECK(ISI(BG_HOOKS)&&ISO(SK_HOOKS)&&access("/tmp/xp_host_coke_baggie.trying",F_OK), "coke_baggie: in, no guard file; the sticks wait for the station");
+    for(int i=0;i<20;i++) LXT(77,0,1,T+=1000); CHECK(ISO(SK_HOOKS)&&!g_asked, "manifesticks: no station yet: nothing asked");
+    P64(ST_RS+8)=0x0a000000; for(int i=0;i<40;i++) LXT(77,0,1,T+=1000);
     CHECK(ISI(BG_HOOKS)&&P32(BG_STATE)==LX_KEY, "coke_baggie: in, with the smelling salts' key");
     CHECK(g_asked==1&&!P64(SP_ASK), "manifesticks: memory asked for once, through the station");
     CHECK(ISI(SK_HOOKS)&&P32(SK_STATE+0x20)==5&&P32(SK_STATE+0x24)==5, "manifesticks: on sale for $5 each");
@@ -1006,12 +929,12 @@ int main(void){
     { /* the game goes down right after the baggie went in */
       memset(&lx,0,sizeof lx); memset(MEM+BG_CAVE,0,0x200); memset(MEM+BG_STATE,0,BG_STATE_LEN); g_baggie=1; g_thunder=0; LXT(88,0,1,T); LXT(88,0,1,T+=11000); int in1=ISI(BG_HOOKS);
       PUTO(BG_HOOKS); LXT(89,0,1,T+=1000); for(int i=0;i<30;i++) LXT(89,0,1,T+=1000);
-      CHECK(in1&&ISO(BG_HOOKS)&&lx.rest==1u, "one at a time: gone right after a part went in: that part rests at the next start");
+      CHECK(in1&&ISI(BG_HOOKS), "coke_baggie: the game went down right after it: in again at the next start");
       g_baggie=0; LXT(89,0,1,T+=1000); g_baggie=1; for(int i=0;i<20;i++) LXT(89,0,1,T+=1000);
-      CHECK(ISI(BG_HOOKS)&&access("/tmp/xp_host_coke_baggie.trying",F_OK), "one at a time: switched off and on: tried again"); g_baggie=0; g_thunder=1; lx.pid=77; for(int i=0;i<40;i++) LXT(77,0,1,T+=1000); lx_off(77,0); }
+      CHECK(ISI(BG_HOOKS), "coke_baggie: switched off and on"); g_baggie=0; g_thunder=1; lx.pid=77; for(int i=0;i<40;i++) LXT(77,0,1,T+=1000); lx_off(77,0); }
     { /* no guard on the thunder: files of the old one change nothing, it is in at the first look, and it leaves no file */
       fclose(fopen("/tmp/xp_host_heavy_thunder.trying","w")); fclose(fopen("/tmp/xp_host_heavy_thunder_sky.trying","w")); lx_off(77,0); memset(&lx,0,sizeof lx); wx.pid=77;
-      LXT(77,0,1,T); LXT(77,0,1,T+=11000); CHECK(!lx.rest&&P64(tt+56+0x28)==LX_SKY, "heavy_thunder: never rests: in at the first look");
+      LXT(77,0,1,T); LXT(77,0,1,T+=11000); CHECK(P64(tt+56+0x28)==LX_SKY, "heavy_thunder: never rests: in at the first look");
       unlink("/tmp/xp_host_heavy_thunder.trying"); unlink("/tmp/xp_host_heavy_thunder_sky.trying"); LXT(77,0,1,T+=1000);
       CHECK(access("/tmp/xp_host_heavy_thunder.trying",F_OK)&&access("/tmp/xp_host_heavy_thunder_sky.trying",F_OK), "heavy_thunder: writes no guard file"); lx_off(77,0); lx.rain_said=0; }
     P32(rr+LX_MAPS)=5; LXT(77,0,1,T+=1000); CHECK(P64(tt+56+0x28)==rr+0x170&&lx.sky_bad, "heavy_thunder: unknown cloud records: nothing written");
@@ -1022,7 +945,7 @@ int main(void){
     CHECK(all_byte(MEM+0xe6e3000,0xf60,0xf6)&&all_byte(MEM+0xe6e3f90,0x70,0xf6)&&all_byte(MEM+0xe6e1db0,0xb78,0xf6), "extras: not a byte of FGNG's block or its Settings tab was touched");
     P32(WX_B)=0; P64(WX_B+0x38)=0; P32(LX_REGION)=0; free(shot);
     { FILE *f=fopen(XP_CONFIG_PATH,"a"); fputs("no_yellow_tint=1\n",f); fclose(f); config_load(); char b[256]; int k=0; f=fopen(XP_CONFIG_PATH,"r"); while(fgets(b,sizeof b,f)) k+=!!strstr(b,"yellow"); fclose(f); CHECK(!k, "config: the old no_yellow_tint key is taken out"); } memset(MEM+ST_RS,0,0xa0); g_answer=0;
-    /* the region patch at the start, and its guard */
+    /* the region patch at the start */
     int g=group_index("remove_regional_censorship"), was=g_on[g]; g_on[g]=1;
     CHECK(!xp3_late("remove_regional_censorship")&&xp3_late("first_person"), "region patch: goes in at the start");
     CHECK(!xp3_late("remove_regional_censorship"), "region: in at the start, whatever happened before");

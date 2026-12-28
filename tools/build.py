@@ -25,8 +25,8 @@ XML = os.path.join(ROOT, 'src', 'PPSA38500.xml')
 # The free code area: the page padding after eboot.bin's .text segment
 # (VI-Patch caves.map: 0x8F692DC..0x8F6C000, +0x400000).
 CAVE_AREA = (0x093692DC, 0x0936C000)
-# Used at runtime by the ELF payload (payload/main.c): ViceTuner's 120 Hz wrapper.
-RESERVED = [(0x09369500, 0x0936956F, 'ELF 120 Hz cave')]
+# Used at runtime by the ELF payload: (start, end, name)
+RESERVED = []
 
 PATCHES = [
     dict(name='Remove Regional Censorship', src='censorship.s', cave=0x0936AAF0,

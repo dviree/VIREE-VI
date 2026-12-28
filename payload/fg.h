@@ -1,13 +1,11 @@
 /* fg.h -- running beside FGNG (FrameGen NextGeneration, ps5-fg-ng.elf, Swordpdf; after LPZ Framegen by HSgod and
  * Lilpez), sent as its own payload. This ELF has no frame generation of its own. When a
  * process ps5-fg-ng.elf runs, this ELF
- *  - puts its own 120 Hz (sceVideoOutOpen; FGNG hooks the buffer registration, the flip and the controller, not that one)
- *    in right after FGNG's launch stop, before the game opens its screen (fg_hz_go), unless FGNG asks for 120 Hz itself,
  *  - hands the patches that are on to FGNG as an XML file (fg_hand): FGNG writes them while the game is stopped at its
  *    launch, before the game runs, so ours are in from the first moment,
  *  - keeps out of the game for 45 s after it appears (FGNG stops the game at its launch and writes its code then), and
  *    writes its own patches after that (a cave FGNG holds is skipped, never written over),
- *  - but goes in at once, 120 Hz too, when FGNG says it leaves this start alone (g_fg_left_pid),
+ *  - but goes in at once when FGNG says it leaves this start alone (g_fg_left_pid),
  *  - mirrors FGNG's log into ours.
  * Included by main.c after radio.h. */
 
@@ -30,7 +28,7 @@ static void fg_look(void) {
     if (on != g_fg_on)
         logmsg("INFO", on ? "FGNG (" XP_FG_PROC ") runs: our patches go in through it at the "
                             "game's start, the rest 45 s later"
-                          : "FGNG not running: our 120 Hz patch as usual");
+                          : "FGNG not running");
     g_fg_on = on;
 }
 
@@ -65,9 +63,6 @@ static int xp_is_pro(void) {
 #define XP_FG_XML XP_FG_XML_DIR "/viree_vi.xml"
 #define XP_FG_XML_OLD XP_FG_XML_DIR "/gtavi_xml_patch.xml"
 #define XP_FG_SET XP_FG_DIR "/settings.txt"
-#ifndef XP_FG_HZ_GUARD
-#define XP_FG_HZ_GUARD XP_DATA_DIR "/hz_beside_fgng.trying"
-#endif
 
 static int fg_other_xml(void) {
     DIR *d = opendir(XP_FG_XML_DIR);
@@ -155,7 +150,7 @@ static int fg_mode_back(void) {
         if (!(f = fopen(XP_FG_SET ".viree", "w"))) return -1;
         size_t w = fwrite(out, 1, o, f);
         if (fclose(f) != 0 || w != o || rename(XP_FG_SET ".viree", XP_FG_SET) != 0) { remove(XP_FG_SET ".viree"); return -1; }
-        logmsg("INFO", "FGNG set back from 40 to 120 to 30 to 60: the game closed at the start with it. 120 Hz comes from our own patch");
+        logmsg("INFO", "FGNG set back from 40 to 120 to 30 to 60: the game closed at the start with it");
     }
     if ((f = fopen(XP_FG_MODE_DONE, "w"))) fclose(f);
     return back;
@@ -174,7 +169,6 @@ static int fg_hand(void) {
     int n = 0, b3;
     unlink(XP_FG_XML_OLD);
     if (!g_fg_on) { unlink(XP_FG_XML); return 0; }
-    if (g_refresh_hz == 60) unlink(XP_FG_HZ_GUARD); /* off and on again = another try */
     xp_game_version(0, ver); /* the game does not run yet: the build from its param.json, "01.002.002" */
     if (strncmp(ver + 3, "002", 3) && strncmp(ver + 3, "003", 3)) {
         unlink(XP_FG_XML);
@@ -225,7 +219,7 @@ static char g_fg_bb_part[512];
 static size_t g_fg_bb_plen;
 
 /* The game start FGNG leaves alone (its launch code 11 = nothing touched: Auto-Launch Off, or the start after one that
- * went wrong): no reason to wait, and FGNG's own Close game fix and 120 Hz are not in that game. Not when ps5-mvfg is
+ * went wrong): no reason to wait, and FGNG's own Close game fix is not in that game. Not when ps5-mvfg is
  * the reason: that one hooks the same start. */
 static uint32_t g_fg_left_pid;
 static uint32_t fg_left_pid(const char *l) {
@@ -235,86 +229,6 @@ static uint32_t fg_left_pid(const char *l) {
     return code == 11 && !hooked && !strstr(l, "mvfg") ? p : 0;
 }
 
-/* Our 120 Hz beside FGNG, newer update only. FGNG's log says when its launch stop is over; it then only reads until the
- * game registers its buffers, about 0.3 s later, and the game opens its screen before that. The game is stopped a few ms
- * for our writes. The guard file is there from the write until the game has run 60 s: found at a start = the last one
- * closed (or the console went down) and 120 Hz rests until refresh_hz is switched to 60 and back. */
-static struct { uint32_t pid; int wait; unsigned long at; } fhz;
-static int g_fg_hz_asked; /* FGNG asks for 120 Hz itself at this start */
-
-static int fg_hz_sites(uint32_t pid, uint64_t base, int put) {
-    struct vt_site *s = VT_SEL(VT_HZ);
-    int bad = 0;
-    if (put) return vt_apply(pid, base, "refresh_hz", s, VT_SELN(VT_HZ));
-    for (unsigned i = 0; i < VT_SELN(VT_HZ); i++) bad |= proc_write(pid, base + s[i].rva, s[i].stock, s[i].len);
-    return !bad;
-}
-
-static void fg_hz_go(uint32_t pid, unsigned long now) {
-    uint64_t base = 0, sy[3], slot = 0;
-    uint32_t us = 0;
-    int frozen = 0, ok = 0;
-    memset(&fhz, 0, sizeof fhz);
-    if (g_refresh_hz == 60) { g_hz_why = "off"; return; }
-    if (g_fg_hz_asked) { g_hz_why = "fg"; logmsg("INFO", "refresh_hz: FGNG asks for 120 Hz itself at this start"); return; }
-    if (access(XP_FG_HZ_GUARD, F_OK) == 0) {
-        g_hz_why = "rest";
-        logmsg("WARN", "refresh_hz: the game closed within a minute the last time: 120 Hz rests. Set it to 60, start the game once, then auto to try again");
-        return;
-    }
-    g_hz_why = "fail";
-    if (xp_kill(pid, SIGSTOP)) return;
-    frozen = 1;
-    if (eboot_base(pid, &base) == 0 && (base || !g_hz_need_base) && (g_build = xp_build_detect(pid, base)) == 3 &&
-        !proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&us, 4) && vo_syms(pid, sy) == 0 &&
-        !proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&slot, 8)) {
-        FILE *f;
-        if (us) { g_hz_why = "late"; logmsg("WARN", "refresh_hz: the game had opened its screen already: 60 Hz this time"); }
-        else if (slot != sy[0]) logmsg("WARN", "refresh_hz: sceVideoOutOpen is not the system's own in this game: 60 Hz");
-        else if (!(f = fopen(XP_FG_HZ_GUARD, "w"))) logmsg("WARN", "refresh_hz: guard file not written: 60 Hz");
-        else {
-            fclose(f);
-            g_hz_beside = 1;
-            if (fg_hz_sites(pid, base, 1)) {
-                ok = hz_install(pid, base, &frozen) > 0;
-                if (!ok) fg_hz_sites(pid, base, 0);
-            }
-            g_hz_beside = 0;
-            if (!ok) unlink(XP_FG_HZ_GUARD);
-        }
-    } else logmsg("INFO", "refresh_hz: beside FGNG only on the newer game update, and the game's screen functions must be there: 60 Hz");
-    if (frozen) xp_kill(pid, SIGCONT);
-    if (!ok) return;
-    fhz.pid = pid; fhz.wait = 1; fhz.at = now;
-    g_hz_why = "wait";
-}
-
-static void fg_hz_tick(unsigned long now) {
-    uint64_t base = 0;
-    uint32_t st = 0;
-    uint8_t lock = 0xffu;
-    if (!fhz.pid) return;
-    if (xp_kill(fhz.pid, 0)) {
-        logmsg("WARN", "refresh_hz: the game closed %lu s after our 120 Hz went in: it rests from the next start", (now - fhz.at) / 1000ul);
-        notify_raw("VIREE VI | the game closed right after 120 Hz: it rests now");
-        fhz.pid = 0; g_hz_why = "rest";
-        return;
-    }
-    if (fhz.wait && eboot_base(fhz.pid, &base) == 0 && !proc_read(fhz.pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4)) {
-        if (st == 1u) {
-            proc_write(fhz.pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1);
-            fhz.wait = 0; g_hz_why = "on";
-            logmsg("OK", "refresh_hz: HDMI 120 Hz active (our patch, FGNG at 30 to 60)");
-            notify_raw("VIREE VI | 120 Hz on");
-        } else if (st == 2u || now - fhz.at >= 15000ul) {
-            fg_hz_sites(fhz.pid, base, 0);
-            fhz.wait = 0; g_hz_why = st == 2u ? "tv" : "late";
-            logmsg("WARN", st == 2u ? "refresh_hz: the TV has no 120 Hz: 60 Hz" : "refresh_hz: our patch came after the game opened its screen: 60 Hz this time");
-        }
-    }
-    if (!fhz.wait && now - fhz.at >= 60000ul) { unlink(XP_FG_HZ_GUARD); fhz.pid = 0; }
-}
-
 static void fg_bb_line(char *l) {
     char *p = strstr(l, " ms ");
     if (p && p - l < 14) { /* "<ms> ms YYYY-MM-DD HH:MM:SS " */
@@ -322,9 +236,6 @@ static void fg_bb_line(char *l) {
         for (int sp = 0; *p && sp < 2; p++) if (*p == ' ') sp++;
         l = p;
     }
-    unsigned rp = 0;
-    if (!strncmp(l, "launch: stopped;", 16)) g_fg_hz_asked = !strstr(l, "120 Hz not asked");
-    else if (sscanf(l, "launch: resumed pid %u", &rp) == 1 && rp) fg_hz_go(rp, elapsed_ms()); /* before the log: every ms counts */
     if (*l) logmsg("FGNG", "%s", l);
     uint32_t lp = fg_left_pid(l);
     if (lp) g_fg_left_pid = lp;

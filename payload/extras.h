@@ -22,10 +22,9 @@ struct lx_note { uint64_t own; uint32_t type, ours; }; /* what the type had, its
 
 static struct {
     uint32_t pid;
-    unsigned long next, start, since; /* since: when the part that is being tried went in */
-    unsigned rest, passed;          /* bits of LX_PARTS */
-    int now_in;                     /* the part that is being tried + 1 */
+    unsigned long next, start;
     int bg;                         /* 0 = out, 1 = in, -1 = not possible in this game */
+    int sp_in;                      /* the sticks have been on sale in this game */
     int word_said, needs_said, wait_said, sky_bad, rain_said;
     uint32_t used, told;
     uint64_t rain_at; float rain_own, rain_ours; /* the rain level in the thunder storm's modifier */
@@ -140,55 +139,6 @@ static void lx_rain_on(uint32_t pid, uint64_t base) {
     lx.rain_said = 1;
 }
 
-/* One new part at a time, 15 s apart. While a part is new there is a file for it: still there at the next game start = the
- * game went down right after it, and that part rests until it is switched off and on (or a new version comes).
- * heavy_thunder has no such guard (user, 2026-12-28): it is in whenever it is on. */
-#ifndef LX_TRY
-#define LX_TRY XP_DATA_DIR "/%s-" XP_VERSION ".trying"
-#endif
-#define LX_NEW_MS 15000ul
-static const char *const LX_PARTS[2] = { "coke_baggie", "manifesticks" };
-static void lx_try_path(int i, char p[128]) { snprintf(p, 128, LX_TRY, LX_PARTS[i]); }
-static void lx_try_look(void) {
-    char p[128];
-    for (int i = 0; i < 2; i++) {
-        lx_try_path(i, p);
-        if (access(p, F_OK)) continue;
-        lx.rest |= 1u << i;
-        logmsg("WARN", "%s: the game went down right after it went in: rests (switch it off, save, and on to try again)", LX_PARTS[i]);
-        notify_raw("VIREE VI | %s rests: the game closed right after it", LX_PARTS[i]);
-    }
-}
-/* May part i be in the game now? done = it is in (or has given up): its time counts from there */
-static int lx_may(int i, int on, int done, unsigned long now) {
-    char p[128];
-    unsigned b = 1u << i;
-    FILE *f;
-    if (!on) {
-        if (lx.rest & b || lx.now_in == i + 1) { lx_try_path(i, p); unlink(p); }
-        if (lx.now_in == i + 1) lx.now_in = 0;
-        lx.rest &= ~b; lx.passed &= ~b;
-        return 0;
-    }
-    if (lx.rest & b) return 0;
-    if (lx.passed & b) return 1;
-    if (lx.now_in == i + 1) {
-        if (!done) lx.since = now;
-        else if (now - lx.since >= LX_NEW_MS) { lx_try_path(i, p); unlink(p); lx.passed |= b; lx.now_in = 0; }
-        return 1;
-    }
-    if (lx.now_in) return 0;
-    lx_try_path(i, p);
-    if ((f = fopen(p, "w"))) fclose(f);
-    lx.now_in = i + 1; lx.since = now;
-    return 1;
-}
-/* This ELF ends while the game runs on: that is no crash */
-static void lx_try_end(void) {
-    char p[128];
-    if (lx.now_in) { lx_try_path(lx.now_in - 1, p); unlink(p); }
-}
-
 /* Everything of the weather back: at the end of this ELF (the code patches stay, they need nobody) */
 static void lx_off(uint32_t pid, uint64_t base) {
     if (lx.pid != pid || !B3) return;
@@ -198,7 +148,7 @@ static void lx_off(uint32_t pid, uint64_t base) {
 
 static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) {
     uint32_t w = 0, s[4];
-    if (lx.pid != pid) { memset(&lx, 0, sizeof lx); lx.pid = pid; lx.start = now; lx_try_look(); }
+    if (lx.pid != pid) { memset(&lx, 0, sizeof lx); lx.pid = pid; lx.start = now; }
     if (!B3 || (long)(now - lx.next) < 0) return;
     lx.next = now + 1000ul;
     if (now - lx.start < (g_fg_on ? 10000ul : 45000ul)) return; /* beside FGNG this ELF comes 45 s late already */
@@ -215,7 +165,7 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
             logmsg("WARN", "coke_baggie, manifesticks: wait: %s", region ? "start the game again with VIREE VI running first" : "needs remove_regional_censorship=1");
             notify_raw("VIREE VI | Coke Baggie and Manifesticks are hidden this time: do not save over a game that has some");
         }
-        if ((!g_baggie || !hidden) && lx_may(0, g_baggie, lx.bg, now) && !lx.bg) {
+        if (g_baggie && !hidden && !lx.bg) {
             uint8_t init[BG_STATE_LEN] = { 0 };
             uint32_t key = LX_KEY;
             memcpy(init, &key, 4);
@@ -223,8 +173,10 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
         } else if (!g_baggie && lx_hooks(pid, base, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0]) == 1 &&
                  !lx_switch(pid, base, BG_HOOKS, sizeof BG_HOOKS / sizeof BG_HOOKS[0], 0)) { lx.bg = 0; logmsg("OK", "coke_baggie: off"); }
         if (!hidden) {
-            if (!g_sticks || lx.passed & 2u || sp_loaded(pid, base))
-                sp_tick(pid, base, lx_may(1, g_sticks, g_sps.price[0] || g_sp.tries >= SP_TRIES || (g_sp.asks > 1 && !g_sps.mem), now));
+            if (!g_sticks || lx.sp_in || sp_loaded(pid, base)) {
+                sp_tick(pid, base, (int)g_sticks);
+                lx.sp_in = g_sticks && g_sps.price[0];
+            }
             else if (!lx.wait_said) { lx.wait_said = 1; logmsg("INFO", "manifesticks: wait for the shops and the radio station (radio_station=1 and songs)"); }
         }
     }

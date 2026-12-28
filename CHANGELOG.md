@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.47
+
+**Nothing turns itself off any more** after a game that ended early: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and the radio station's note are removed. **Our own 120 Hz output is removed** (`refresh_hz`, old lines are taken out of config.txt).
+
 ## v2.0.46
 
 **Remove Regional Censorship** no longer turns itself off. Its guard took a game closed within 40 seconds, or a newer copy of this ELF, for a crash; it is gone.

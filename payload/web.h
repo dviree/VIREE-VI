@@ -217,7 +217,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -235,7 +235,6 @@ static void web_patches(int fd) {
             else if (!strcmp(line, "manifesticks")) stk = atoi(eq) != 0;
             else if (!strcmp(line, "heavy_thunder")) thu = atoi(eq) != 0;
             else if (!strcmp(line, "water_sun_fix")) water = atoi(eq) != 0;
-            else if (!strcmp(line, "refresh_hz")) hz60 = !strncmp(eq, "60", 2) || eq[0] == '0';
             else if ((g = group_index(line)) >= 0) want[g] = atoi(eq) != 0;
         }
         fclose(f);
@@ -267,21 +266,18 @@ static void web_patches(int fd) {
                           stuck && !nob && own ? g_markov ? "weather_markov" : "weather_lock" : "");
     int lxr = run && lx.pid == (uint32_t)g_st_pid, old = nob || (run && g_build != 3);
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"coke_baggie\":[\"%s\",\"%s\",\"\"],\"heavy_thunder\":[\"%s\",\"%s\",\"\"],",
-                          !bag ? "off" : old || (lxr && (lx.bg < 0 || lx.needs_said || lx.rest & 1u)) ? "skip" : lxr && lx.bg > 0 ? "on" : "wait",
-                          !bag ? "" : old ? "build" : lxr && lx.rest & 1u ? "rested" : lxr && lx.bg < 0 ? "code" : lxr && lx.needs_said ? "region" : "",
+                          !bag ? "off" : old || (lxr && (lx.bg < 0 || lx.needs_said)) ? "skip" : lxr && lx.bg > 0 ? "on" : "wait",
+                          !bag ? "" : old ? "build" : lxr && lx.bg < 0 ? "code" : lxr && lx.needs_said ? "region" : "",
                           !thu ? "off" : old ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : "");
-    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said || lx.rest & 2u)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
-                          !stk ? "" : old ? "build" : lxr && lx.rest & 2u ? "rested" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
+                          !stk ? "" : old ? "build" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && fs.stop;
     int searching = same && (fs.said & 2) && (!fs.at[0] || !fs.at[1]);
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
                           foc ? nob || bad ? "skip" : same && !searching && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",
                           foc ? nob ? "build" : bad ? "stats" : searching ? "focus_search" : "" : undo ? bad ? "stats" : fs.did[0] || fs.did[1] ? "undone" : "undo" : "");
-    const char *h = game && build ? g_hz_why : "wait";
-    int hz_on = !strcmp(h, "on"), hz_wait = !strcmp(h, "wait"), was_off = !strcmp(h, "off"), off = hz60;
-    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"refresh_hz\":[\"%s\",\"%s\",\"\"]}}",
-                          off ? (hz_on ? "stays" : "off") : hz_on ? "on" : was_off ? "restart" : hz_wait && !(game && !build) ? "wait" : "skip",
-                          game && !build ? "build" : hz_on || hz_wait || was_off ? "" : h);
+    if (js[k - 1] == ',') k--;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "}}");
     web_reply(fd, 200, "application/json", js, k);
 }
 
