@@ -287,6 +287,7 @@ static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
  * chase; its flags 0x51b7b are the type follow, which gets the car's bit only, as there.
  * ad.race: 1 = the car's bit, 2 = the driver's value */
 static uint64_t ln_obj(struct ent e);
+static void gw_look(struct ent me, struct ent car, unsigned long now); /* give_way.h */
 static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
 static int ad_race(int want) {
     int bad = 0;
@@ -456,6 +457,7 @@ static void ad_tick(unsigned long now) {
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
     ad_bend(me, at, v, now);
+    if (g_way && ad.type) gw_look(me, car, now); /* calm drives like everybody else */
     if (ad.mode == AD_WAY) {
         float left = ad_dist(at, ad.to);
         int there = left < 15.f;
@@ -798,6 +800,8 @@ static void pl_look(unsigned long now) {
     pl_peds(now);
 }
 
+#include "give_way.h"
+
 static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int a;
     if (ad.pid && ad.pid != pid) { memset(&ad, 0, sizeof ad); g_ad_say[0] = 0; }
@@ -820,16 +824,18 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     }
     if (ln.on) ln_look(now);
     if (pl.on) pl_look(now);
-    if (ad.mode != AD_OFF) ad_tick(now);
+    if (ad.mode != AD_OFF) { if (gw.pid == pid && (!g_way || !ad.type)) gw_quiet(now); ad_tick(now); }
     else if (ad.clear && (long)(now - ad.next) >= 0) {
         ad.next = now + 400ul;
         if (!ad_let_go()) { ad.clear = 0; logmsg("OK", "autodrive: the game let the car go"); }
-    }
+    } else if (g_way == 2 && !ln.on && !pl.on) gw_own(pid, base, now);
+    else if (gw.pid == pid && sc.in > 0) gw_quiet(now);
 }
 /* this ELF ends: the wheel and the controller back */
 static void calls_off(uint32_t pid, uint64_t base) {
     if (sc.pid != pid || sc.in <= 0) return;
     if (ad.mode != AD_OFF) ad_end("OK", "off");
+    if (gw.pid == pid) { gw.next = 0; gw_quiet(1); memset(&gw, 0, sizeof gw); }
     lx_switch(pid, base, SC_HOOKS, 1, 0);
     sc.in = 0;
 }
