@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.63
+
+**Auto Drive: faster in races**
+- It was slow: the game's driver got a point only 200 to 600 m ahead and slows down for the end of its way. The point is now 500 to 1200 m ahead, the next one comes long before it, and never one that a shorter way than the course leads to.
+- The log says the speed and the point each time.
+
 ## v2.0.62
 
 **Auto Drive: races**
