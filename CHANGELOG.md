@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.67
+
+- **The car's speed on the TV**: a line at the bottom of the screen, where the subtitles are. Page Bil, **Fart på tv:n**: off, while Auto Drive drives (as it comes), or in every car. The way in is after VISE by letilav0 (MIT). Not confirmed on a console yet.
+
 ## v2.0.66
 
 - **Own driver**: Auto Drive could die right after its start. The own driver has a thread of its own, and the console's memory can only be reached by one at a time: the two mixed up each other's reads and writes. They wait for each other now. Do not use the type "Egen förare" in v2.0.65.

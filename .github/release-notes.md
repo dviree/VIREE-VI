@@ -3,7 +3,8 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 ## New
 - **Auto Drive, new type "Egen förare" (test)**: our own driver steers by itself instead of the game's, to the waypoint and in races. The first time it tests the steering on a straight. Thanks to EraSoftware (AutoDriveUnlocked, MIT). Not confirmed on a console yet.
 - **Own driver**: Auto Drive could die right after its start (v2.0.65), and it could not start beside FGNG (v2.0.64). Do not use this type in v2.0.65.
-- The page Bil shows the car's speed. The speed slider is gone.
+- **The car's speed on the TV**: a line where the subtitles are, while Auto Drive drives or in every car (page Bil, **Fart på tv:n**; after VISE by letilav0, MIT). Not confirmed on a console yet.
+- The page Bil shows the speed too. The speed slider is gone.
 - **Auto Drive in races**: the button **Kör tävlingen** drives along the race's own course, now without slowing down for each point on it. Not confirmed on a console yet.
 - **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Fly från polisen**).
 - **Auto Drive**: goes round a car in the way at once instead of waiting behind it, and does not back into a car behind. Every car makes way, the police and standing ones too; only the story's own are left alone.
