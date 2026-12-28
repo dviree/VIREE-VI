@@ -219,7 +219,7 @@ static int config_save(void) {
                "# police_evasion: 1 = with stars Auto Drive drives away from the police first, then on\npolice_evasion=%u\n"
                "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
-               "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without the sound (the game's own way; an experiment)\nquiet_siren=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash, g_quiet);
+               "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash, g_quiet);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source: at start, after a game, every 10 min\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
