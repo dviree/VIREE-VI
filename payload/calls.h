@@ -151,7 +151,7 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  * Without bit 1 the driver only swerves and never brakes: it hit every car (the user, v2.0.38). With it, Kerosene's
  * aggressive queued at red lights (v2.0.37). So all brake for cars and people, only calm for the lights themselves, and aggressive
  * squeezes past a queue without bit 1, slowly (ad.push), and only then leaves the road or takes the oncoming lane: with
- * those bits all the time it hit everything (v2.0.39). Its speed starts at 90 and goes up on an open road (ad.cap). */
+ * those bits all the time it hit everything (v2.0.39). Its speed starts at 130 and goes up on an open road (ad.cap). */
 #define AD_BRAKE 1u
 #define AD_ROUND (786468u | 2 | 8 | 16) /* 2: people too, always */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[5] = {
@@ -160,14 +160,15 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[5
     { "driver", "like the game's driver", 0, 0.f } }; /* what ln_look read: g_tx_flags, g_tx_kmh, g_tx_aggr */
 #define AD_GPS 0x4000000u
 #define AD_PUSH_KMH 30
-#define AD_CAP 90.f
+#define AD_CAP 130.f
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver, on and off */
 static struct {
     uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
     float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
-    unsigned long next, since, still, moved, until, pushed, seen, open, queue; int squeezed; /* queue: slow since; squeezed: times it backed up for room */
+    float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
+    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int squeezed; /* queue: slow since; squeezed: times it backed up for room */
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 5; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -196,7 +197,36 @@ static void ad_say(const char *lvl, const char *s) {
 static float ad_speed(void) {
     float k = (float)(ad.type == 4 ? g_tx_kmh : g_ad_kmh);
     if (ad.type == 2 && ad.cap < k) k = ad.cap;
-    return (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
+    k = (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
+    return ad.hold > 0.f && ad.hold < k ? ad.hold : k;
+}
+/* The game's driver takes its bends too fast at these speeds (the user, v2.0.40). Nothing tells us of a bend ahead, but
+ * the driver starts to brake for one: from there, and while the car turns, it gets a lower speed until the road is straight */
+static void ad_hold(struct ent me, float to, unsigned long now) {
+    if (to < 8.f) to = 8.f;
+    ad.bend = now;
+    if (ad.push || to >= ad_speed() - .5f) return;
+    ad.hold = to;
+    sc_ent(SC_DSPEED, me, sc_f(to), NULL);
+}
+static void ad_bend(struct ent me, const float at[4], float v, unsigned long now) {
+    float x = at[0] - ad.was[0], y = at[1] - ad.was[1], d = x * x + y * y, side = 0.f, to;
+    if (!ad.type || ad.type == 4) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
+    if (d > 1.f && d < 2500.f) {
+        __asm__("sqrtss %0, %0" : "+x"(d));
+        x /= d; y /= d;
+        if (ad.dir[0] * x + ad.dir[1] * y > 0.f) side = ad.dir[0] * y - ad.dir[1] * x; /* sine of the turn since the last look */
+        ad.dir[0] = x; ad.dir[1] = y;
+    }
+    ad.was[0] = at[0]; ad.was[1] = at[1];
+    side = (side < 0.f ? -side : side) / .4f; /* a look each .4 s */
+    if (side * v > 4.f) { /* no more than 4 m/s2 sideways, by at most 30 % at a time */
+        to = 4.f / side;
+        ad_hold(me, to < v * .7f ? v * .7f : to, now);
+    } else if (ad.hold > 0.f && now - ad.bend >= 1200ul) {
+        ad.hold = 0.f;
+        if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
+    }
 }
 /* A crash is a loss of speed no brakes give. Aggressive drives slower after one, and faster while the road is open */
 static void ad_pace(struct ent me, float v, unsigned long now) {
@@ -206,12 +236,13 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
     if (first || ad.backing || dt <= 0.f || dt > 2.f) return;
     if ((was - v) / dt > 14.f) {
         ad.open = 0;
-        if (ad.type == 2) ad.cap = cap * .6f < 40.f ? 40.f : cap * .6f;
+        if (ad.type == 2) ad.cap = cap * .7f < 60.f ? 60.f : cap * .7f;
         logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
-    } else if (ad.type == 2 && !ad.push && cap < (float)g_ad_kmh && v * 3.6f >= cap * .9f) {
+    } else if (ad.type == 2 && !ad.push && cap < (float)g_ad_kmh && v * 3.6f >= cap * .8f) {
         ad.open += (unsigned long)(dt * 1000.f);
-        if (ad.open >= 3000ul) { ad.open = 0; ad.cap = cap + 15.f; }
+        if (ad.open >= 1200ul) { ad.open = 0; ad.cap = cap + 25.f < (float)g_ad_kmh ? cap + 25.f : (float)g_ad_kmh; }
     } else ad.open = 0;
+    if (ad.type && ad.type != 4 && (was - v) / dt > 3.f && (was - v) / dt <= 14.f) ad_hold(me, v * .85f, now);
     if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
 }
 
@@ -224,6 +255,7 @@ static void ad_end(const char *lvl, const char *why) {
 
 static int ad_task(void) {
     uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : AD[t].flags;
+    ad.hold = 0.f;
     uint64_t v = sc_f(ad_speed());
     int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
     ad.push = 0;
@@ -321,6 +353,7 @@ static void ad_tick(unsigned long now) {
     ad_pace(me, v, now);
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
+    ad_bend(me, at, v, now);
     if (ad.mode == AD_WAY) {
         float left = ad_dist(at, ad.to);
         int there = left < 15.f;
