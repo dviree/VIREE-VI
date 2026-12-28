@@ -116,7 +116,7 @@ static void travel_fn(int i, const uint64_t *a, uint64_t *r){ float f[4]; tw.n++
     case TF_LIGHT: if((uint32_t)a[2]==0xE3A0BAC9u&&a[3]) tw.beam++; break; case TF_BLINK: if(a[3]) tw.blink++; break; } }
 /* helps.h's functions, at HFN+i*0x100, and what its thread asks in every frame */
 #define QF 0x6f07000u /* siren.h: at QF+i*0x100 */
-static struct { volatile int on, mute, law, takes, puts; } qw; /* takes: bit 0 = the switch works, bit 1 = the state does */
+static struct { volatile int on, act, puts; } qw;
 static volatile int g_half; /* another driver with the player's first half, as on the console */
 #define SIN 0x6f06000u /* sprint.h's pace: at SIN+i*0x100 */
 static volatile int sq_in, sq_set, sq_free; static volatile float sq_pace;
@@ -141,7 +141,7 @@ static void *game_thread(void *x){ (void)x;
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
     if(f>=TS&&f<TS+TF_N*0x100){ travel_fn((f-TS)/0x100,a,r); f=1; }
-    if(f>=QF&&f<QF+0x600){ int i=(f-QF)/0x100; if(a[0]!=0xCA) printf("FAIL quiet siren: whose\n"); if(i==QS_LAW) r[0]=qw.law; else if(i==QS_ISON) r[0]=qw.on; else if(i==QS_SOUND) r[0]=qw.on&&!qw.mute; else if(i==QS_MUTE) qw.mute=(int)a[2]; else { qw.puts++; if(!a[2]) qw.on=0; else if(qw.takes&(i==QS_ON?1:2)) { if(!qw.mute) printf("FAIL quiet siren: heard\n"); qw.on=1; } } f=1; }
+    if(f>=QF&&f<QF+0x600){ int i=(f-QF)/0x100; if(a[0]!=0xCA) printf("FAIL quiet siren: whose\n"); if(i==QS_ISON) r[0]=qw.on; else { qw.act=(int)a[2]; qw.puts++; } f=1; }
     if(f>=SIN&&f<SIN+0x400){ int i=(f-SIN)/0x100; if(i!=SI_INSIDE&&a[1]!=0x3F) printf("FAIL sprint: whose pace\n"); if(i==SI_WHERE) r[0]=sq_in?77:0; else if(i==SI_INSIDE) r[0]=(uint32_t)a[0]==77; else if(i==SI_PACE){ sq_pace=bf(a[2]); sq_set++; } else sq_free++; f=1; }
     if(f>=HFN&&f<HFN+HF_N*0x100){ helps_fn((f-HFN)/0x100,a,r); f=1; }
     switch(f){ case 1: break; case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=g_half?0x3E:0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
@@ -1171,6 +1171,8 @@ int main(void){
       U32(TK+0x140)=0x51b7b; AGAIN(0,10); CHECK(cg.straights>=1, "traffic: the police too"); U32(TK+0x140)=0x114083; U64(TK+0x300)=VO; AGAIN(0,10); CHECK(cg.straights>=1, "traffic: one after you too"); U64(TK+0x300)=0;
       AGAIN(-7,-10); CHECK(cg.straights>=1, "traffic: oncoming in its own lane too");
       F32(OB+0x50)=0.8f; F32(OB+0x54)=0.6f; AGAIN(0,10); CHECK(cg.straights>=1, "traffic: one that changes lanes too"); ov=0; F32(OB+0x50)=1; F32(OB+0x54)=0; AGAIN(0,0); CHECK(!cg.straights && gw.cross, "traffic: one across the road is left alone, and counted");
+      F32(OB+0x50)=-1; F32(OB+0x54)=0; cg.temp=0; AGAIN(20,0); CHECK(cg.temp==27 && !cg.straights && gw.on==1, "traffic: one about to cross your way brakes"); for(int i=0;i<20&&!cg.wanders;i++) GO(200); CHECK(cg.wanders==1 && my>oy+2.9f && !gw.on, "traffic: and drives on when you are through");
+      F32(OB+0x50)=1; cg.temp=0; AGAIN(20,0); CHECK(cg.temp!=27 && !gw.on, "traffic: one on its way from yours is left alone");
       F32(OB+0x50)=0; F32(OB+0x54)=1; memset(gw.c,0,sizeof gw.c); AGAIN(0,0); CHECK(cg.straights>=1, "traffic: one that was never seen moving: by its nose"); AGAIN(0,40); CHECK(cg.straights>=1, "traffic: a faster one too"); F32(OB+0x54)=0;
       AGAIN(12,10); CHECK(!cg.straights, "traffic: another road: left alone"); cg.hx=0; cg.hy=1; AGAIN(0,0); CHECK(cg.straights>=1 && cg.sx>2.4f && cg.sv==5.f, "traffic: one that stands still too, slowly to the side"); g_way=0; AGAIN(0,10); CHECK(!cg.straights, "traffic: turned off"); g_way=1; g_ad_type=0; AGAIN(0,10); CHECK(!cg.straights, "traffic: not for calm"); g_ad_type=7;
       AGAIN(0,10); CHECK(gw.on==1,"traffic: asked"); ov=10; cg.speed=0; GO(6000); CHECK(!gw.on && cg.wanders==1, "traffic: not passed in time: back"); cg.speed=25;
@@ -1299,10 +1301,9 @@ int main(void){
       CHECK(!g_quiet && !qw.puts, "quiet siren: off unless turned on"); { struct ent c0={0xCA,1};
         for(int i=0;i<QS_N;i++){ uint32_t q=QF+i*0x100; memset(MEM+q-16,0xcc,0x100); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=QS_ID[i]; }
         #define QT(n) do{ for(int q_=0;q_<(n);q_++){ T+=800; qs_tick(c0,T); } }while(0)
-        g_quiet=1; memset(&qs,0,sizeof qs); qw.takes=1; QT(3); CHECK(qs.in==1 && qw.on && qw.mute && qs.told, "quiet siren: on, without its sound"); qw.on=0; T+=2000; QT(2); CHECK(qw.on, "quiet siren: turned off by the game: on again");
-        T+=3000; g_quiet=0; QT(1); CHECK(!qw.on && !qw.mute && !qs.held, "quiet siren: turned off: both back"); g_quiet=1; memset(&qs,0,sizeof qs); qw.takes=2; QT(4); CHECK(qw.on && qs.way==2, "quiet siren: the other way when the first does nothing");
-        qs_stop(); memset(&qs,0,sizeof qs); qw.takes=0; QT(6); CHECK(qs.off && !qw.mute && !qs.held, "quiet siren: a car that does not take it is left as it was"); { int n=qw.puts; QT(5); CHECK(qw.puts==n, "quiet siren: and not asked again"); }
-        memset(&qs,0,sizeof qs); qw.law=1; { int n=qw.puts; QT(3); CHECK(qs.off && qw.puts==n, "quiet siren: a police car has its own"); } qw.law=0; memset(&qs,0,sizeof qs); qw.on=1; { int n=qw.puts; QT(3); CHECK(qs.off && qw.puts==n && qw.on, "quiet siren: one that is on is yours"); } qw.on=0; memset(&qs,0,sizeof qs);
+        g_quiet=1; memset(&qs,0,sizeof qs); QT(1); CHECK(qs.in==1 && qw.act==1 && qw.puts==1, "quiet siren: this car counts as one"); QT(8); CHECK(qw.puts>=2 && qw.puts<=4, "quiet siren: said again now and then");
+        g_quiet=0; QT(5); CHECK(!qw.act && !qs.held, "quiet siren: turned off: back"); g_quiet=1; QT(5); CHECK(qw.act==1, "quiet siren: on again"); T+=5000; qs_quiet(T); CHECK(!qw.act && !qs.held, "quiet siren: nobody drives any more: back");
+        qw.on=1; { int n=qw.puts; QT(9); CHECK(qw.puts==n, "quiet siren: one whose own siren is on is left alone"); } qw.on=0; memset(&qs,0,sizeof qs);
         config_save(); g_quiet=0; config_load(); CHECK(g_quiet==1, "quiet siren: kept in config.txt"); g_quiet=0; config_save(); }
       config_save(); g_way=0; config_load(); CHECK(g_way==2, "traffic: kept in config.txt"); g_way=kw; g_ad_type=kt; config_save(); GO(1000); cg.speed=20; U64(AI+0x100+8)=0; U64(AI+0x178)=0; }
     #define STOPPING() do{ cg.way=1; cg.speed=20; cg.to[0]=0; cg.pos[0]=1000; g_ad_ask=1; DRV(2000); cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING, "autodrive: brakes"); cg.n=0; }while(0)

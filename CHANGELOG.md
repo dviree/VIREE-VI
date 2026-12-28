@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.86
+
+- **Quiet siren** uses the game's own function for it now, SET_VEHICLE_ACT_AS_IF_HAS_SIREN_ON (name and use as in LPDFR and ViceHook): no sound to turn off, no lights. Still off by default.
+- **Traffic makes way**: cars about to cross your way brake and wait until you are through, 8 s at most, as in Make Way (nilszh, MIT).
+
 ## v2.0.85
 
 - **Quiet siren** (page Bil, off by default, an experiment): while the traffic is to make way your car gets the game's own siren state, without the sound, so that the game's traffic reacts as to a police car. It comes on top of the order each car ahead gets. If a car does not take it, it is left as it was; the log says so.

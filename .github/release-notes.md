@@ -4,7 +4,8 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Driving helps** (page Bil, Körhjälp): seat belt, sturdy vehicle, tyres that never burst, steady launches and cornering, engine power up to x2 (after better-driving, MIT). Our own driver uses the indicators. Not confirmed on a console yet.
 - **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). It works on a console; at The Y Hotel you no longer get stuck behind the room's door. If you do get stuck: a button on the page Bil takes you back to the door.
 - **Skip Trip**: puts your car on the road by the waypoint. A button on the page Bil, or D-pad Left + R3 while Auto Drive drives there (after AutoDriveUnlocked 2.0, MIT). Not confirmed on a console yet.
-- **Quiet siren** (page Bil, off by default, an experiment): your car counts as one with its siren on, without the sound, so the game's own traffic makes way as for a police car. Not confirmed on a console yet.
+- **Traffic makes way**: cars about to cross your way brake until you are through (after Make Way, MIT). Not confirmed on a console yet.
+- **Quiet siren** (page Bil, off by default): your car counts as one with its siren on, without sound or lights, so the game's own traffic reacts as to a police car. Not confirmed on a console yet.
 - **Auto flash**: headlights and indicators flash at the car ahead. Not confirmed on a console yet.
 - **Fair races** (page Bil, Rättvisa lopp, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
 - **Own driver and Racing, the steering is corrected**: the car never did what our driver told it, so the game's driver drove, slowly. Now it drives on a console.

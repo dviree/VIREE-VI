@@ -138,6 +138,7 @@ static float gw_len(float x, float y) { float d = x * x + y * y; __asm__("sqrtss
 
 /* on to the point ahead, on the same line beside its old one */
 static int gw_go(struct gw_car *c, float z) {
+    if (c->onc == 2) return sc_call(SC_TEMP, (uint64_t[10]){ c->drv.a, c->drv.b, c->car.a, c->car.b, 27, 8000 }, NULL); /* 27 = brake and stand, Make Way's */
     float d = c->done + c->lead, q[4] = { c->from[0] + c->dir[0] * d + c->dir[1] * 2.5f * c->side, c->from[1] + c->dir[1] * d - c->dir[0] * 2.5f * c->side, z, 0.f };
     uint64_t w[2];
     memcpy(w, q, 16);
@@ -235,12 +236,16 @@ static void gw_ask(struct gw_car *c, struct ent me, int onc, float side, unsigne
     /* counted before the call: one without an answer may have gone through */
     c->on = 1; c->since = now; gw.on++;
     k = gw_go(c, c->at[2]);
-    if (gw.asked++ < 12) logmsg(k ? "WARN" : "OK", "traffic: %s, %.0f m ahead, %.0f km/h (you %.0f): to the %s%s", onc ? "oncoming" : "a car", (double)ad_dist(c->at, gw.at), (double)c->v * 3.6, (double)gw.v * 3.6,
-                                c->side > 0.f ? "right" : "left", k ? ": no answer" : "");
+    if (gw.asked++ < 12) logmsg(k ? "WARN" : "OK", "traffic: %s, %.0f m ahead, %.0f km/h (you %.0f): %s%s", onc == 2 ? "one that crosses" : onc ? "oncoming" : "a car", (double)ad_dist(c->at, gw.at), (double)c->v * 3.6, (double)gw.v * 3.6,
+                                onc == 2 ? "brakes" : c->side > 0.f ? "to the right" : "to the left", k ? ": no answer" : "");
 }
 /* one that was asked: further along its line, or back. -1 = no answer */
 static int gw_keep(struct gw_car *c, float along, unsigned long now) {
     float x = c->at[0] - c->from[0], y = c->at[1] - c->from[1], f = x * c->dir[0] + y * c->dir[1], s = (x * c->dir[1] - y * c->dir[0]) * c->side;
+    if (c->onc == 2) { /* it stands until you are through */
+        if (!c->moved && now - c->since > 1400ul && c->v < 2.f) { c->moved = 1; gw.room++; }
+        return along < -3.f || now - c->since > 8000ul ? gw_free(c, now) : 0;
+    }
     if (s >= 1.7f && !c->moved) { c->moved = 1; gw.room++; }
     if (along < -8.f || now - c->since > (c->moved || c->onc ? 10000ul : 4500ul)) return gw_free(c, now);
     if (c->onc) return 0;
@@ -335,8 +340,12 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         ahead += in;
         if (in && gw.v >= 8.f && along > 5.f && side < 2.8f && side > -2.8f && same > .3f && c->v < gw.v + 1.f && d < 5.f && d > -5.f) fp_flash(car, now);
         if (c->on) { if (gw_keep(c, along, now)) return; continue; }
-        if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || (c->go[0] == 0.f && c->go[1] == 0.f) || (c->free && (long)(now - c->free) < 0) || !in) continue;
+        if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || (c->go[0] == 0.f && c->go[1] == 0.f) || (c->free && (long)(now - c->free) < 0)) continue;
+        float lat = c->go[0] * gw.dir[1] - c->go[1] * gw.dir[0]; /* one that is about to cross your way: at least 30 degrees towards it, 4 to 40 m beside it */
+        int cross = !(in && (same >= .3f || same <= -.3f)) && (lat >= .5f || lat <= -.5f) && along >= 0.f && along <= range && side * lat < 0.f && side < 40.f && side > -40.f && (side >= 4.f || side <= -4.f);
+        if (!in && !cross) continue;
         if (d > 5.f || d < -5.f) { gw.high++; continue; }
+        if (cross) { asked++; gw_ask(c, me, 2, side, now); if (sc.lost) return; continue; }
         if (!(same >= .3f || (same <= -.3f && along >= 0.f))) { gw.cross++; continue; }
         asked++;
         gw_ask(c, me, same < 0.f, side, now);
