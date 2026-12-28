@@ -466,6 +466,11 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("fair_races", v);
     }
+    if (web_q(q, "quiet", v, sizeof(v)) && (v[0] == '0' || v[0] == '1') && g_quiet != (uint32_t)(v[0] - '0')) {
+        g_quiet = (uint32_t)(v[0] - '0');
+        v[1] = 0;
+        cfg_set("quiet_siren", v);
+    }
     if (web_q(q, "flash", v, sizeof(v)) && v[0] >= '0' && v[0] <= '2' && g_flash != (uint32_t)(v[0] - '0')) {
         g_flash = (uint32_t)(v[0] - '0');
         v[1] = 0;

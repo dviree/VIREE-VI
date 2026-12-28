@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.85
+
+- **Quiet siren** (page Bil, off by default, an experiment): while the traffic is to make way your car gets the game's own siren state, without the sound, so that the game's traffic reacts as to a police car. It comes on top of the order each car ahead gets. If a car does not take it, it is left as it was; the log says so.
+
 ## v2.0.84
 
 - **Skip Trip** left the game loading the world around the place you were put down at: further away there were no cars, nothing to hit on the road, and the graphics memory stayed full (the console's log, v2.0.81). Now the car goes there first, held still in the dark, and the game loads around you as it always does. This differs from AutoDriveUnlocked, which has the game load the far place.
