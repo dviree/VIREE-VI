@@ -103,6 +103,7 @@ static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
 static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
+static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the player's own driving too */
@@ -166,7 +167,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1;
+    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -206,7 +207,8 @@ static int config_save(void) {
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n"
                "# police_evasion: 1 = with stars Auto Drive drives away from the police first, then on\npolice_evasion=%u\n"
-               "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair);
+               "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
+               "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source: at start, after a game, every 10 min\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -223,7 +225,8 @@ static int config_save(void) {
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
-    fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n\n", g_sprint);
+    fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n"
+               "# hotel_travel: 1 = fast travel into and out of three hotels, with the D-pad at their doors (newer game update)\nhotel_travel=%u\n\n", g_sprint, g_hotel);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -234,7 +237,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 32, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 34, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -279,6 +282,8 @@ static int config_load(void) {
         else if (!strcmp(p, "refresh_hz") || !strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
+        else if (!strcmp(p, "hotel_travel")) { g_hotel = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "auto_flash")) { g_flash = v <= 2 ? v : 2; missing--; }
         else if (!strcmp(p, "sprint_indoors")) { g_sprint = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "max_focus_save")) { g_focus = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "leonida_weather_fix")) { g_stuck = v ? 1 : 0; seen_wf = 1; missing--; }
@@ -945,6 +950,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
             else if (!strncmp(line, "manifesticks=", 13)) g_sticks = strtoul(line + 13, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "heavy_thunder=", 14)) g_thunder = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "leonida_weather_fix=", 20)) g_stuck = strtoul(line + 20, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "hotel_travel=", 13)) g_hotel = strtoul(line + 13, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "sprint_indoors=", 15)) g_sprint = strtoul(line + 15, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "max_focus_save=", 15)) g_focus = strtoul(line + 15, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;

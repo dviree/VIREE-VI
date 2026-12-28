@@ -1,16 +1,16 @@
 /* Run indoors (newer game update). After Sprint Indoors & Hotel Fast Travel by Derksniff (MIT): the player's flag "can
  * sprint in an interior" stays on and "shop speed restrictions" stays off. The game's scripts set them again (a safe house,
- * a mission), so they are looked at twice a second. Asked for through calls.h; the flags' numbers are from the
+ * a mission), so they are looked at four times a second. Asked for through calls.h; the flags' numbers are from the
  * newer update's own list of names (tools/find_natives.py's way, on its eboot). */
 #define SI_GET 0x06b5a8a0u /* GET_ and SET_PED_CONFIG_FLAG, each with its own id in its code */
 #define SI_SET 0x06b5be00u
 static const uint32_t SI_FLAG[2] = { 535, 507 }; /* PCF_CanSprintInInterior, PCF_EnableShopSpeedRestrictions: the eboot's list at 09d16ad4, 09d16984 */
 static struct {
     uint32_t pid;
-    int in, had, said; /* in: 1 = ready, -1 = not in this game */
+    int in, had, said, took, asked; /* in: 1 = ready, -1 = not in this game; took: how often a script had set them back */
     uint8_t own[2];
     struct ent me;
-    unsigned long next;
+    unsigned long next, tell;
 } si;
 
 static int si_open(uint32_t pid, uint64_t base) {
@@ -43,7 +43,7 @@ static void sprint_tick(uint32_t pid, uint64_t base, unsigned long now) {
         si.pid = pid; si.next = now + 30000ul;
     }
     if (!B3 || si.in < 0 || (!g_sprint && !si.had) || (long)(now - si.next) < 0) return;
-    si.next = now + 500ul;
+    si.next = now + 250ul;
     if (sc.pid && sc.pid != pid) memset(&sc, 0, sizeof sc);
     if (si_open(pid, base) < 0) return;
     if (!g_sprint) { if (si_back()) si.next = now + 3000ul; return; }
@@ -61,6 +61,15 @@ static void sprint_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int a = si_put(0, 1), b = a < 0 ? -1 : si_put(1, 0);
     if (b < 0) { si.next = now + 3000ul; return; }
     if ((a || b) && si.said++ < 6) logmsg("OK", "sprint: running indoors is allowed%s", b ? ", in shops too" : "");
+    si.took += a || b; si.asked++;
+    if (!si.tell) si.tell = now + 60000ul;
+    if ((long)(now - si.tell) >= 0) { /* does it hold? */
+        uint64_t q[2] = { 0, 0 };
+        si.tell = now + 120000ul;
+        if (!sc_ent(SI_GET, si.me, SI_FLAG[0], r) && !sc_ent(SI_GET, si.me, SI_FLAG[1], q))
+            logmsg("INFO", "sprint: %d looks, set back by the game %d times; now %u (1 = may run indoors) and %u (0 = may run in shops)", si.asked, si.took, (unsigned)(r[0] & 0xff), (unsigned)(q[0] & 0xff));
+        si.asked = si.took = 0;
+    }
 }
 /* this ELF ends */
 static void sprint_off(uint32_t pid) { if (si.pid == pid && si.in > 0) si_back(); }

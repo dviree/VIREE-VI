@@ -1,6 +1,6 @@
 # The ELF's way to ask one of the game's own script functions something (payload/calls.h). The game's script thread runs
 # it, at the end of GET_ENTITY_COORDS (which scripts call many times a frame): that function's last jump comes here.
-#   CTL   +0 u16 state: 1 asked (the ELF), 2 running, 3 done (the game)   +2 u16 a stick or trigger was pressed
+#   CTL   +0 u16 state: 1 asked (the ELF), 2 running, 3 done (the game)   +2 u16 1: a stick or trigger was pressed; the D-pad's and triangle's own bits
 #         +4 u32 the function's RVA, 0 = the vehicle's part list (0 when it has none)   +8 u64 PADR's own way on
 #   ARGS  48 bytes: arguments +00 .. +30, the first 16 are the answer afterwards
 #   TAIL  4 x u32: arguments +30, +38, +40, +48   (+50 is always 7.5 and +58 -1.0)
@@ -66,7 +66,7 @@ _start: cmp  word ptr [rip + CTL], 1
 9:      leave
         ret
 
-# scePadReadState while Auto Drive drives: notes a stick or trigger that is really pressed, changes nothing
+# scePadReadState while Auto Drive drives: notes a stick or trigger that is really pressed (bit 0) and the buttons, changes nothing
         .globl padr
         .org 0x110, 0xcc
 padr:   push rbx
@@ -74,14 +74,15 @@ padr:   push rbx
         call qword ptr [rip + PADNEXT]
         test eax, eax
         jnz  2f
+        mov  ecx, dword ptr [rbx]       # the buttons: D-pad 0x10 .. 0x80, triangle 0x1000
+        and  ecx, 0x10f0
+        or   word ptr [rip + PADHIT], cx
         mov  ecx, dword ptr [rbx + 4]   # the left stick: 64 .. 191 is at rest
-        sub  cl, 0x40
-        sub  ch, 0x40
-        test ecx, 0x8080
+        sub  cx, 0x4040
+        test cx, 0x8080
         jnz  1f
-        mov  ecx, dword ptr [rbx + 8]
-        test ecx, 0xc0c0                # L2, R2 from 64 on
+        test word ptr [rbx + 8], 0xc0c0 # L2, R2 from 64 on
         jz   2f
-1:      mov  word ptr [rip + PADHIT], 1
+1:      or   byte ptr [rip + PADHIT], 1
 2:      pop  rbx
         ret

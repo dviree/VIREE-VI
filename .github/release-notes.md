@@ -1,6 +1,9 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). Not confirmed on a console yet.
+- **Skip Trip**: puts your car on the road by the waypoint. A button on the page Bil, or D-pad Down twice while Auto Drive drives there (after AutoDriveUnlocked 2.0, MIT). Not confirmed on a console yet.
+- **Auto flash**: headlights and indicators flash at the car ahead. Not confirmed on a console yet.
 - **Fair races** (page Bil, Rättvisa lopp, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
 - **Own driver and Racing, the steering is corrected**: the car never did what our driver told it, so the game's driver drove, slowly. Now it drives on a console.
 - **Racing**: in a race no waypoint is needed any more.

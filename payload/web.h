@@ -199,11 +199,12 @@ static void web_status(int fd) {
     if (run) rd_status(rs, sizeof(rs));
     else rs[0] = 0;
     json_str(t, sizeof(t), rs);
+    int hn = g_st_pid ? ht.on : 0;
     k = (size_t)snprintf(js, sizeof(js),
                          "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
-                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"drive\":\"%s\",\"driving\":%d,\"learning\":%d,\"police\":%d,\"learned\":%u,\"cops\":%u,\"way_asked\":%d,\"way_room\":%d}",
+                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"drive\":\"%s\",\"driving\":%d,\"learning\":%d,\"police\":%d,\"learned\":%u,\"cops\":%u,\"way_asked\":%d,\"way_room\":%d,\"travel\":\"%s\",\"hotel\":\"%s\",\"to\":[\"%s\",\"%s\",\"%s\",\"%s\"]}",
                          XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
-                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF, g_st_pid && ln.on, pl.on, g_tx_flags ? g_tx_kmh : 0, g_pl_flags ? g_pl_kmh : 0, gw.asked, gw.room);
+                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF, g_st_pid && ln.on, pl.on, g_tx_flags ? g_tx_kmh : 0, g_pl_flags ? g_pl_kmh : 0, gw.asked, gw.room, g_st_pid ? g_tv_say : "", hn ? HT[hn - 1].name : "", hn && ht.what[0] ? ht.what[0] : "", hn && ht.what[1] ? ht.what[1] : "", hn && ht.what[2] ? ht.what[2] : "", hn && ht.what[3] ? ht.what[3] : "");
     web_reply(fd, 200, "application/json", js, k);
 }
 
@@ -217,7 +218,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, spr = (int)g_sprint, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, spr = (int)g_sprint, hot = (int)g_hotel, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -230,6 +231,7 @@ static void web_patches(int fd) {
             if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
             else if (!strcmp(line, "leonida_weather_fix")) stuck = atoi(eq) != 0;
             else if (!strcmp(line, "sprint_indoors")) spr = atoi(eq) != 0;
+            else if (!strcmp(line, "hotel_travel")) hot = atoi(eq) != 0;
             else if (!strcmp(line, "max_focus_save")) foc = atoi(eq) != 0;
             else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
             else if (!strcmp(line, "coke_baggie")) bag = atoi(eq) != 0;
@@ -275,6 +277,8 @@ static void web_patches(int fd) {
     int sir = run && si.pid == (uint32_t)g_st_pid;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"sprint_indoors\":[\"%s\",\"%s\",\"\"],", !spr ? "off" : old || (sir && si.in < 0) ? "skip" : sir && si.said ? "on" : "wait",
                           !spr ? "" : old ? "build" : sir && si.in < 0 ? "code" : "");
+    int tfr = run && tf.pid == (uint32_t)g_st_pid && tf.in < 0;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"hotel_travel\":[\"%s\",\"%s\",\"\"],", !hot ? "off" : old || tfr ? "skip" : run ? "on" : "wait", !hot ? "" : old ? "build" : tfr ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && fs.stop;
     int searching = same && (fs.said & 2) && (!fs.at[0] || !fs.at[1]);
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
@@ -462,6 +466,11 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("fair_races", v);
     }
+    if (web_q(q, "flash", v, sizeof(v)) && v[0] >= '0' && v[0] <= '2' && g_flash != (uint32_t)(v[0] - '0')) {
+        g_flash = (uint32_t)(v[0] - '0');
+        v[1] = 0;
+        cfg_set("auto_flash", v);
+    }
     if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "Spelet är inte igång"); return; }
     if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Finns inte för den här spelversionen"); return; }
     if (!strcmp(c, "armour")) g_va_ask = 1;
@@ -473,6 +482,8 @@ static void web_car(int fd, const char *q) {
     else if (!strcmp(c, "police")) g_ad_ask = 6;
     else if (!strcmp(c, "flee")) g_ad_ask = 7;
     else if (!strcmp(c, "race")) g_ad_ask = 8;
+    else if (!strcmp(c, "skip")) g_tv_ask = 1;
+    else if (!strncmp(c, "hotel", 5) && c[5] >= '0' && c[5] <= '3') g_tv_ask = 2 + c[5] - '0';
     else if (!strcmp(c, "set")) { if (ad.mode != AD_OFF) g_ad_ask = 4; }
     else { web_text(fd, 400, "bad command"); return; }
     web_text(fd, 200, "ok");

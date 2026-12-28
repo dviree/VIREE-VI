@@ -28,7 +28,7 @@ static struct {
     float at[3], dir[2], v;
     struct gw_car c[GW_N];
     struct { uint64_t obj; struct ent e; } list[32]; /* what the game's own list of the cars around said last */
-    int listed, shy, empty, mute, cross, high;       /* shy: without an Entity, empty: without a driver, mute: a call without an answer, cross: another direction, high: another level */
+    int listed, shy, empty, mute, cross, high, blind, mine2;       /* shy: without an Entity, empty: without a driver, mute: a call without an answer, cross: another direction, high: another level, blind: nothing says which way it points, mine2: you are its driver */
 } gw;
 
 /* a script function by the id its own code holds: back from there to where it begins */
@@ -217,7 +217,7 @@ static void gw_ask(struct gw_car *c, struct ent me, int onc, float side, unsigne
         if (!k) why = "a car of the story";
         else {
             if (sc_ent(SC_SEAT, c->car, 0xffffffffu, r)) { gw.mute++; return; }
-            if (r[0] == me.a) return;
+            if (r[0] == me.a) { gw.mine2++; return; }
             if (!r[0]) { gw.empty++; return; }
             c->drv.a = r[0]; c->drv.b = r[1];
             if ((k = gw_street(c->drv, &kind)) < 0) { gw.mute++; return; }
@@ -319,10 +319,18 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         c->seen = now;
         float along = x * gw.dir[0] + y * gw.dir[1];
         if (!c->twice && !c->on) continue;
-        if (!c->on) gw_nose(c->obj, c->go); /* else as it was seen to move */
+        if (!c->on && gw_nose(c->obj, c->go) && c->go[0] == 0.f && c->go[1] == 0.f && x * x + y * y < 90.f * 90.f) { /* else as it was seen to move */
+            struct ent e;
+            uint32_t fn = gw_ahead();
+            float f[2];
+            if (fn && !gw_known(c->obj, &e) && !sc_ent(fn, e, 0, b)) { memcpy(f, b, 8); if ((d = gw_len(f[0], f[1])) > .3f && d < 1.1f) { c->go[0] = f[0] / d; c->go[1] = f[1] / d; } }
+            if (c->go[0] == 0.f && c->go[1] == 0.f) { gw.blind++; memcpy(c->go, gw.dir, 8); } /* taken as going your way */
+            d = at[2] - gw.at[2];
+        }
         float side = x * gw.dir[1] - y * gw.dir[0], same = c->go[0] * gw.dir[0] + c->go[1] * gw.dir[1];
         int in = along >= -6.f && along <= range && side < 9.f && side > -9.f; /* the limits are Make Way's */
         ahead += in;
+        if (in && gw.v >= 8.f && along > 5.f && side < 2.8f && side > -2.8f && same > .3f && c->v < gw.v + 1.f && d < 5.f && d > -5.f) fp_flash(car, now);
         if (c->on) { if (gw_keep(c, along, now)) return; continue; }
         if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || (c->go[0] == 0.f && c->go[1] == 0.f) || (c->free && (long)(now - c->free) < 0) || !in) continue;
         if (d > 5.f || d < -5.f) { gw.high++; continue; }
@@ -331,7 +339,7 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         gw_ask(c, me, same < 0.f, side, now);
         if (sc.lost) return;
     }
-    if (gw.v >= 4.f && gw.said < 900 && ++gw.said % 15 == 0) logmsg("INFO", "traffic: %d cars around you (%d in the game's own list), %d ahead; so far %d asked, %d made room, %d without an id, %d without a driver, %d left alone, %d calls without an answer, %d looks at one going another way, %d on another level", cars, gw.listed, ahead, gw.asked, gw.room, gw.shy, gw.empty, gw.no, gw.mute, gw.cross, gw.high);
+    if (gw.v >= 4.f && gw.said < 900 && ++gw.said % 15 == 0) logmsg("INFO", "traffic: %d cars around you (%d in the game's own list), %d ahead; so far %d asked, %d made room, %d without an id, %d without a driver, %d left alone, %d calls without an answer, %d looks at one going another way, %d on another level, %d without a direction, %d with you in it", cars, gw.listed, ahead, gw.asked, gw.room, gw.shy, gw.empty, gw.no, gw.mute, gw.cross, gw.high, gw.blind, gw.mine2);
     for (int i = 0; i < GW_N; i++) if (gw.c[i].on && gw.c[i].seen != now && gw_free(&gw.c[i], now)) return; /* gone, or far behind */
 }
 /* give_way=2: the player drives */

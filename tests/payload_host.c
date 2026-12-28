@@ -105,6 +105,15 @@ static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, 
 /* k 99ths of a circle, without the math library */
 static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ double n=x*0.997986676472+y*0.063423919657; y=y*0.997986676472-x*0.063423919657; x=n; } *s=(float)x; *c=(float)y; }
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
+/* trip.h's functions: each at TS+i*0x100, by its own id */
+#define TS 0x6f00000u
+static struct { volatile int dark, still, road, loaded, beam, blink, scenes, focus, clock; float at[4], head, ground; volatile int car, n; } tw;
+static void travel_fn(int i, const uint64_t *a, uint64_t *r){ float f[4]; tw.n++;
+  switch(i){ case TF_FADE: tw.dark=1; break; case TF_REVOKE: tw.dark=0; break; case TF_FADED: r[0]=tw.dark; break; case TF_FREEZE: tw.still=(int)a[2]; break;
+    case TF_COORDS: case TF_PLACE: memcpy(tw.at,a+2,16); tw.car=i==TF_PLACE; memcpy(cg.pos,tw.at,16); break; case TF_HEAD: tw.head=bf(a[2]); break; case TF_HEADING: memcpy(r,&tw.head,4); break;
+    case TF_FOCUS: tw.focus=1; break; case TF_CLEAR: tw.focus=0; break; case TF_SCENE: tw.scenes=1; break; case TF_STOP: tw.scenes=0; break; case TF_LOADED: r[0]=tw.loaded; break;
+    case TF_GROUND: r[0]=tw.loaded; memcpy(f,a,16); memcpy(MEM+SC_ARGS+16,&tw.ground,4); break; case TF_CLOCK: tw.clock=(int)(a[0]*3600+a[1]*60+a[2]); break;
+    case TF_LIGHT: if((uint32_t)a[2]==0xE3A0BAC9u&&a[3]) tw.beam++; break; case TF_BLINK: if(a[3]) tw.blink++; break; } }
 static volatile int ow_released; static volatile uint64_t ow_held;
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
@@ -115,7 +124,8 @@ static void *game_thread(void *x){ (void)x;
     uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
-    switch(f){ case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
+    if(f>=TS&&f<TS+TF_N*0x100){ travel_fn((f-TS)/0x100,a,r); f=1; }
+    switch(f){ case 1: break; case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
       case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
       case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
       case SC_REMOVE: if(s>=0) cg.slot[s]=0; break; case SC_TANK: cg.tank=(int)a[2]; break; case SC_FIRES: cg.fires=(int)a[2]; break;
@@ -1092,6 +1102,28 @@ int main(void){
       SPR(5000); CHECK(cg.sets==2, "sprint: as it should be: only looks"); cg.pf[0]=0; SPR(1000); CHECK(cg.pf[0]==1, "sprint: a script took it: given back");
       cg.who=0x4E; cg.pf[0]=0; cg.pf[1]=0; SPR(1000); CHECK(cg.pf[0]==1 && !si.own[0] && !si.own[1] && si.me.a==0x4E, "sprint: the other of the two"); g_sprint=0; SPR(1000); CHECK(!cg.pf[0] && !cg.pf[1] && !si.had, "sprint: off: their own flags back"); { int n=cg.sets; SPR(3000); CHECK(cg.sets==n, "sprint: off"); }
       g_sprint=0; config_save(); g_sprint=1; config_load(); CHECK(!g_sprint, "sprint: kept in config.txt"); config_defaults(); CHECK(g_sprint==1, "sprint: on unless turned off"); g_sprint=ks; config_save(); config_load(); cg.who=0; memset(&si,0,sizeof si); }
+    { /* trip.h: hotels and Skip Trip */
+      for(int i=0;i<TF_N;i++){ uint32_t q=TS+i*0x100; memset(MEM+q-16,0xcc,0x100); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=TF[i].id; }
+      #define TRP(ms) do{ for(unsigned long e=T+(ms);T<e;) calls_tick(77,0,T+=200); }while(0)
+      uint64_t kc=cg.car; int kw=cg.way; float kp[4], kt[4]; memcpy(kp,cg.pos,16); memcpy(kt,cg.to,16); int kh=g_hotel, kg=g_way; g_hotel=1; g_way=0; g_ad_ask=3; TRP(1000); memset(&ht,0,sizeof ht); memset(&tf,0,sizeof tf);
+      #define AT(x,y,z,h) do{ cg.pos[0]=(x); cg.pos[1]=(y); cg.pos[2]=(z); tw.head=(h); }while(0)
+      #define PRESS(b) do{ *(uint16_t*)(MEM+SC_CTL+2)|=(b); }while(0)
+      cg.car=0; tw.loaded=1; AT(-467,1250,3.85f,1.5f); TRP(40000); CHECK(tf.in==1 && !ht.on && tf.fn[TF_BLINK]==TS+TF_BLINK*0x100, "travel: the game's functions found by their ids");
+      AT(-467.5f,1232,3.85f,4.6f); TRP(2000); CHECK(!ht.on, "hotel: back turned to the door: nothing");
+      AT(-467.5f,1232,3.85f,1.4f); TRP(1000); CHECK(ht.on==1 && !strcmp(ht.what[0],"Room") && !ht.what[1] && !ht.what[2] && ad.pad, "hotel: turned to it: the choice, and the controller is read");
+      PRESS(1); TRP(1000); CHECK(ht.on && !tv.step, "hotel: the stick is no choice"); PRESS(0x10); TRP(600); CHECK(ht.on && !tv.step, "hotel: a direction that is no choice"); tw.ground=7.f; PRESS(0x40); TRP(1200);
+      CHECK(tw.dark && tw.still && !tw.car && tw.at[0]==-476.02f && tw.at[2]==8.05f && tw.head>5.44f && tw.head<5.45f && !ht.on && !ad.pad, "hotel: D-pad Down: dark, held still, in the room with the back to its door"); CHECK(sc.lost==0, "hotel: every call answered");
+      TRP(1200); CHECK(!tw.still && tw.dark, "hotel: let go while it is still dark"); TRP(2400); CHECK(!tw.dark && tv.step==0 && !strcmp(g_tv_say,"there"), "hotel: and light again"); TRP(3000); CHECK(!ht.on, "hotel: on arrival nothing is offered");
+      AT(-476,1240,8.05f,2.3f); TRP(1000); AT(-476,1231,8.05f,2.3f); TRP(1000); CHECK(ht.on && !strcmp(ht.what[0],"Parking lot") && !strcmp(ht.what[2],"Lobby"), "hotel: at the room's door: two ways"); PRESS(0x1000); TRP(400); CHECK(!ht.on, "hotel: triangle is the game's own elevator"); AT(-476,1240,8.05f,2.3f); TRP(1000); AT(-476,1231,8.05f,2.3f); TRP(1000); CHECK(!ht.on, "hotel: quiet for a while after it"); TRP(20000); AT(-476,1240,8.05f,2.3f); TRP(1000); AT(-476,1231,8.05f,2.3f); TRP(1000);
+      tw.ground=3.f; g_tv_ask=2+2; TRP(6000); CHECK(tw.at[0]==-465.72f && tw.head==4.680f && !tw.dark, "hotel: a choice from the web page"); AT(-5.07f,-952.36f,164.36f,1.5f); TRP(3000); CHECK(ht.on==3 && ht.what[0] && ht.what[1] && ht.what[2] && !strcmp(ht.what[3],"Lobby"), "hotel: the sky garage: three floors and the lobby"); tw.loaded=0; PRESS(0x20); TRP(3000); CHECK(tw.at[2]==189.16f && tw.still && tw.dark, "hotel: the floor is not there yet: held"); tw.loaded=1; tw.ground=188.2f; TRP(3000); CHECK(!tw.still && !tw.dark, "hotel: then let go");
+      AT(-5.07f,-952.36f,164.36f,1.5f); TRP(3000); AT(-5.07f,-940,164.36f,1.5f); TRP(1000); AT(-5.07f,-952.36f,164.36f,1.5f); TRP(1000); CHECK(ht.on, "hotel: again"); PRESS(0x40); TRP(400); cg.paused=1; TRP(60000); CHECK(tv.step==TV_END && tw.dark, "hotel: paused on the way: it is not left like that"); cg.paused=0; TRP(3000); CHECK(!tv.step && !tw.dark && !tw.still, "hotel: after the pause light again, and not held"); g_hotel=0; AT(-476,1231,8.05f,2.3f); TRP(3000); CHECK(!ht.on, "hotel: turned off");
+      fl.pid=sc.pid; fl.in=1; fl.stars=0; cg.car=0xCA; cg.seat=0x3E; cg.way=0; AT(1000,0,9,1); g_tv_ask=1; TRP(400); CHECK(!tv.step && strstr(g_tv_say,"put a waypoint"), "skip: no waypoint"); cg.way=1; cg.to[0]=950; cg.to[1]=0; g_tv_ask=1; TRP(400); CHECK(!tv.step && strstr(g_tv_say,"already there"), "skip: too near");
+      cg.to[0]=-2000; cg.to[1]=500; tw.loaded=0; g_tv_ask=1; TRP(3000); CHECK(tw.dark && tw.still && tw.focus && tw.scenes && cg.pos[0]==1000.f, "skip: dark, held, the game loads the place"); tw.loaded=1; tw.ground=7.2f; TRP(400); CHECK(tw.car && tw.at[0]==-1995.f && tw.at[1]==500.f && tw.at[2]>7.9f && tw.at[2]<8.1f && !tw.still, "skip: on the road by the waypoint"); TRP(2000); CHECK(!tw.dark && !tw.focus && !tw.scenes && !tv.step && tw.clock>4000 && tw.clock<5200, "skip: light again, the clock as after the trip");
+      AT(1000,0,9,1); tw.loaded=0; g_tv_ask=1; TRP(20000); CHECK(!tv.step && !tw.dark && !tw.still && !tw.focus && cg.pos[0]==1000.f && strstr(g_tv_say,"no road"), "skip: nothing there: still where you were"); tw.loaded=1;
+      { int ka=g_ad_type; g_ad_type=2; cg.speed=20; g_ad_ask=1; TRP(3000); CHECK(ad.mode==AD_WAY, "skip: on the way"); PRESS(0x40); TRP(1000); CHECK(ad.mode==AD_WAY && !tv.step, "skip: the first press only says so"); PRESS(0x40); TRP(600); CHECK(tv.step && ad.mode==AD_OFF, "skip: the second skips"); TRP(6000); CHECK(!tv.step && !tw.dark && tw.at[0]==-1995.f, "skip: there"); g_ad_type=ka; }
+      { int f=g_flash; struct ent e={0xCA,1}; tw.beam=tw.blink=0; memset(&fp,0,sizeof fp); g_flash=2; fp_flash(e,T); TRP(2000); CHECK(tw.beam==3 && tw.blink==6 && !fp.n, "flash: three times, the indicators too"); fp_flash(e,T); TRP(400); CHECK(tw.beam==3, "flash: not again at once"); T+=5000; g_flash=1; fp_flash(e,T); TRP(2000); CHECK(tw.beam==6 && tw.blink==6, "flash: only the headlights"); T+=5000; g_flash=0; fp_flash(e,T); TRP(1000); CHECK(tw.beam==6, "flash: off"); g_flash=f; }
+      g_hotel=0; g_flash=1; config_save(); g_hotel=1; g_flash=2; config_load(); CHECK(!g_hotel && g_flash==1, "travel: kept in config.txt"); config_defaults(); CHECK(g_hotel==1 && g_flash==2, "travel: on unless turned off");
+      cg.car=kc; cg.way=kw; memcpy(cg.pos,kp,16); memcpy(cg.to,kt,16); g_way=kg; g_hotel=0; g_flash=2; config_save(); config_load(); (void)kh; }
     { /* give_way.h: my car, one ahead of it; places move as the cars drive */
       const uint32_t IX=0xd210200, ST=0xd210400, AI=0xd211000, VO=0xd210000, OB=0xd216000, MG=0xd216400, TK=0xd216800, TB=0xd200000, LS=0xd217800; int kt=g_ad_type, kw=g_way; float my=0, oy=60, ox=0, ov=10;
       static const uint32_t fa[3]={0x6a81230,0x6a80100,0x6c50ad0}, fi[3]={0x90,0x62,0x72}; static const uint64_t id[3]={GW_ID_NEAR,GW_ID_POP,GW_ID_STRAIGHT};
@@ -1102,7 +1134,7 @@ int main(void){
       { uint32_t id; float p[3]; SQ(VO,-1234.5f,4321.25f); CHECK(!gw_place(sc.base+VO,&id,p) && p[0]==-1234.5f && p[1]==4321.25f && F32(VO+0x70)>=-16.f && F32(VO+0x70)<16.f, "traffic: a place is a square of 32 m and the metres in it"); }
       #define GO(ms) do{ for(int q_=0;q_<(ms);q_+=200){ my+=cg.speed*.2f; oy+=ov*.2f; SQ(VO,0,my); SQ(OB,ox,oy); DRV(200); } }while(0)
       cg.car=0xCA; cg.seat=0x3E; cg.speed=25; cg.pop=6; memset(&gw,0,sizeof gw); g_way=1; g_ad_type=7; g_ad_ask=2; GO(2200);
-      CHECK(gw.in==1 && gw.near==0x6a81230 && gw.pop==0x6a80100, "traffic: the game's functions found by their ids"); CHECK(cg.straights>=1 && cg.sdrv==0xDD && cg.sv>9.5f && cg.sv<10.5f && cg.sx>2.4f && cg.sx<2.6f && cg.sy>oy+5 && gw.on==1, "traffic: the one ahead: 2.5 m to the right, at its own speed");
+      CHECK(gw.in==1 && gw.near==0x6a81230 && gw.pop==0x6a80100, "traffic: the game's functions found by their ids"); CHECK(cg.straights>=1 && cg.sdrv==0xDD && cg.sv>9.5f && cg.sv<10.5f && cg.sx>2.4f && cg.sx<2.6f && cg.sy>oy+5 && gw.on==1, "traffic: the one ahead: 2.5 m to the right, at its own speed"); CHECK(tw.beam>6, "traffic: and is flashed at");
       ox=2; GO(1200); CHECK(cg.straights>1 && gw.room==1 && !cg.wanders && cg.sx>2.4f && cg.sx<2.6f, "traffic: it goes on, on the same line beside its old one"); for(int i=0;i<30&&!cg.wanders;i++) GO(200); CHECK(cg.wanders==1 && cg.wfl==0x104083 && my>oy+7.9f && !gw.on, "traffic: passed: back into the traffic");
       #define AGAIN(dx,v0) do{ g_ad_ask=3; GO(1000); my=0; oy=60; ox=(dx); ov=(v0); cg.straights=cg.wanders=0; T+=20000; g_ad_ask=2; GO(2200); }while(0)
       AGAIN(-3,10); CHECK(cg.straights>=1 && cg.sx<-5.4f && cg.sx>-5.6f, "traffic: one to the left goes left"); g_ad_ask=3; GO(1000); CHECK(cg.wanders==1 && !gw.on && ad.mode==AD_OFF, "traffic: Auto Drive off: sent back at once");
