@@ -63,7 +63,8 @@ def pick(where):
 def main():
     path = pick(sys.argv[1] if len(sys.argv) > 1 else '/volume1/games')
     print('file:', path)
-    m = mmap.mmap(open(path, 'rb').fileno(), 0, access=mmap.ACCESS_READ)
+    f = open(path, 'rb')
+    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
     ps = parts(m) or sys.exit('not a readable ELF')
     print('parts:', ' '.join(f'{va:x}+{sz:x}{"x" if x else ""}' for va, _, sz, x in ps))
     # one pass for every id, whole file
