@@ -1031,6 +1031,14 @@ int main(void){
       cg.speed=0; g_ad_ask=1; cg.vclear=0; cg.wflags=0; DRV(8000); CHECK(ad.ap==-1 && cg.vclear==1 && cg.wflags==(0xc0027u|0x4000000u), "driver: it does not move the car: the cruise task"); cg.speed=20; g_ad_ask=3; DRV(200);
       g_ad_ask=2; cg.autos=0; DRV(400); CHECK(!cg.autos && cg.wflags==0xc0027u, "driver: around: the cruise task"); g_ad_ask=3; DRV(200); cg.to[1]=0; U64(AI+0x78)=0;
       g_ad_ask=5; DRV(200); g_ad_ask=5; DRV(200); CHECK(!ln.on && !strcmp(g_ad_say,"nothing learned") && g_tx_kmh==126, "driver: pressed twice: off, what it knew stays"); g_ad_type=kt; }
+    { /* how the police drive: another car, its task, and a pursuer */
+      const uint32_t IX=0xd210200, ST=0xd210400, AI=0xd211000, OB=0xd216000, MG=0xd216400, TK=0xd216800, RC=0xd217000; int kf=cg.n;
+      *(uint16_t*)(MEM+IX+2*(3+0x11))=1; U64(ST+0x110)=RC; U64(ST+0x118)=0x20; U32(RC+0x20+0x10)=0x20000; U32(OB+0x9c)=0x40003;
+      U64(AI+0x100+8)=OB; U64(AI+0x100+0x78)=MG; U32(MG+0x10)=0; U64(MG+0x20)=TK; U64(TK+0x10)=OB; U32(TK+0xd0)=0xc0123; U32(TK+0x140)=0x40114083; F32(TK+0x1d4)=15.f;
+      cg.n=0; g_ad_ask=6; DRV(3000); (void)kf; CHECK(pl.on && pl.n==1 && pl.t[0].type==0x123 && pl.t[0].style==0x114083 && pl.t[0].race==1 && pl.t[0].seen>1 && !pl.t[0].you && !ASKED(SC_DSTYLE) && !ASKED(SC_CLEAR), "police: a car in the traffic: read, not after anybody");
+      U32(TK+0x140)=0x51b7b; F32(TK+0x1d4)=60.f; U64(TK+0x300)=0xd210000; DRV(3000); CHECK(pl.n==2 && pl.t[1].you>1 && pl.t[1].hi==60.f && pl.dumps==1, "police: one with the player's car in its task: after you");
+      U64(TK+0x10)=1; { uint32_t n=pl.t[1].seen; DRV(3000); CHECK(pl.t[1].seen==n && pl.n==2, "police: a block that is not in use any more: left out"); }
+      g_ad_ask=6; DRV(200); CHECK(!pl.on && !strcmp(g_ad_say,"police read"), "police: done"); U64(AI+0x178)=0; }
     #define STOPPING() do{ cg.way=1; cg.speed=20; cg.to[0]=0; cg.pos[0]=1000; g_ad_ask=1; DRV(2000); cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING, "autodrive: brakes"); cg.n=0; }while(0)
     STOPPING(); *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && strstr(g_ad_say,"you are driving"), "autodrive: a stick or trigger takes over while it brakes");
     STOPPING(); g_ad_ask=3; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && !strcmp(g_ad_say,"off"), "autodrive: the stop button works while it brakes");
