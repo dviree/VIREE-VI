@@ -54,7 +54,7 @@ jobs:
           gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o /tmp/xp_ptw -lpthread && /tmp/xp_ptw
           gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host
           g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/own_host.cpp payload/own/driver.cpp -o /tmp/xp_own
-          for k in 0 1 2 3 4 5 6 7 8; do /tmp/xp_own $k & p="$p $!"; done; for i in $p; do wait $i; done
+          for k in 0 1 2 3 4 5 6 7 8 9; do /tmp/xp_own $k & p="$p $!"; done; for i in $p; do wait $i; done
 
       - name: Build payload ELF
         run: |

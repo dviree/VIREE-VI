@@ -22,6 +22,7 @@ static struct World {
     std::vector<Other> cars;
     double hill = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
+    int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
     bool race = false, back = false, held = false, twice = false;
     double t = 0, x = 0, y = 0, nose = 0, course = 0, v = 0, turns = 0, steer = 0, gas = 0, brake = 0, hand = 0, grid = 0;
     double pauseAt = 1e9, stopAt = 1e9;
@@ -80,6 +81,9 @@ static void runHold(const std::vector<own_op>& l) {
 static void step(double dt) {
     w.t += dt;
     w.states[int(g_own_state)]++;
+    if (g_own_state == OWN_DRIVES && w.s > 200 && w.s < 330) w.straight += g_own_turn != 0;
+    if (g_own_state == OWN_DRIVES && w.s > 480 && w.s < 505) w.right += g_own_turn == -1, w.wrong += g_own_turn == 1;
+    if (g_own_state == OWN_DRIVES && w.s > 805 && w.s < 830) w.lefts += g_own_turn == 1, w.wrong += g_own_turn == -1;
     const bool mine = g_own_state == OWN_TESTS || g_own_state == OWN_DRIVES || w.left > 0;
     w.steer = w.gas = w.brake = w.hand = 0;
     if (w.left) runHold(w.hold);
@@ -295,6 +299,11 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     go("close behind a queue, and the other lane creeps on", 45);
     CHECK(w.far > 700 && !w.hits && !w.walls && !w.bad, "gets out of a queue and past it");
     CHECK(g_thinks < 500, "it does not wait for what the other roads are like");
+    }
+    PART {
+    g_file.clear(), g_file["hands"] = "1", road({{500, 0}, {24, -1.57}, {300, 0}, {24, 1.57}, {300, 0}}), go("street corners", 120);
+    printf("     indicators: %d on the straight, %d right, %d left, %d wrong\n", w.straight, w.right, w.lefts, w.wrong);
+    CHECK(!w.straight && w.right > 10 && w.lefts > 10 && !w.wrong && !g_own_turn, "it signals the turns, the right way, and only them");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

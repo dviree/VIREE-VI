@@ -17,7 +17,7 @@
 #include "pilot.h"
 #include "side_road.h"
 
-volatile int g_own_stop, g_own_state;
+volatile int g_own_stop, g_own_state, g_own_turn;
 volatile uint32_t g_own_line;
 
 namespace {
@@ -1337,6 +1337,28 @@ private:
         return n ? sum / n : 0;
     }
 
+    // What the indicators should say, 1 left, -1 right: a turn within the next 3 s, or another lane. Ours; after better-driving (sephirods, MIT).
+public:
+    int signals(double v) {
+        int to = 0;
+        if (on && plan.ok && line.length() > 30) {
+            const double from = plan.s[0], end = std::min(from + std::clamp(v * 3, 15., 60.), line.length() - 24);
+            for (double s = from; s < end && !to; s += 6) {
+                double turned = 0;
+                for (int k = 0; k < 8; k++) turned += line.bend(s + k * 3) * 3;  // as sharp as a street corner, not a bend of the road
+                if (std::fabs(turned) > 0.55) to = turned > 0 ? 1 : -1;
+            }
+            const double moves = plan.d[pilot::Plan::kTicks] - plan.d[0];
+            if (!to && v > 4 && std::fabs(moves) > 1.8) to = moves > 0 ? 1 : -1;
+        }
+        if (to) signalled = to, signalledAt = g_clock;
+        else if (g_clock - signalledAt > 1) signalled = 0;
+        return signalled;
+    }
+private:
+    int signalled = 0;
+    double signalledAt = -9;
+
     // m to the left of the line where the car means to be, so far on.
     double wayAt(double s) const {
         for (int k = 0; k < pilot::Plan::kTicks; k++) if (plan.s[k + 1] >= s) return plan.d[k];
@@ -1886,6 +1908,7 @@ void own_drive(const own_trip* t) {
             thinks++, waits += g_frames - framesWere, thought += took, most = std::fmax(most, took);
             const int state = g_own.on ? OWN_DRIVES : g_own.state() == 1 ? OWN_TESTS : g_own.tests() ? OWN_NEEDS : OWN_IDLE;
             if (state != g_own_state) g_own_state = state;
+            g_own_turn = t->race ? 0 : g_own.signals(speed);
             if (g_clock >= nextState && thinks > 1) {
                 nextState = g_clock + (said ? 10 : 3), said = true;
                 log("own driver: %.0f km/h (top %.0f), %.0f m so far, %.0f left; %d vehicles near, %.0f m of road known; thinks for %.0f ms, %.0f at most, waits for %.1f frames of it and reads the others in %.0f ms; %.2f ms a frame of the game, %d questions", speed * 3.6, top * 3.6,
@@ -1897,6 +1920,7 @@ void own_drive(const own_trip* t) {
         g_controls.boosts = g_hasNitrous && g_own.boosts();
         if (g_missed > 1500) { over(OWN_GAVE_UP, "the game does not answer"); break; }
     }
+    g_own_turn = 0;
     if (g_own_stop) g_own_state = OWN_IDLE;
     end(g_own_stop ? "it is not wanted any more" : g_why);
 }
