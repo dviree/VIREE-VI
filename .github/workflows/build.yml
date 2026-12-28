@@ -103,4 +103,11 @@ jobs:
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add repo.json
           git commit -m "repo.json: VIREE VI $TAG"
-          git push origin HEAD:main
+          # somebody else may have pushed to main meanwhile (v2.0.59)
+          for i in 1 2 3 4 5; do
+            git push origin HEAD:main && exit 0
+            sleep 3
+            git fetch origin main
+            git rebase FETCH_HEAD || exit 1
+          done
+          exit 1
