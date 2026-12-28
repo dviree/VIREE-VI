@@ -161,7 +161,7 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  /* RydeMe's "hurry up" is 0x110003 (distrlct1/kerosene-convoy, a trace of the game's calls): without 128 and 16384. */
 #define AD_JOIN 0x40000000u
 #define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
-static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[10] = {
+static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[11] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
     { "aggressive", "aggressive", AD_ROUND | AD_BRAKE, .5f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
     { "driver", "hurry up", 0, 0.f }, /* what ln_look read: g_tx_flags, g_tx_kmh */
@@ -170,7 +170,8 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     { "follow", "follow", 0x51b7bu, 0.f },
     { "police", "police", 0, 0.f }, { "partner", "partner, hurry up", 0x44180014u, 0.f },
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
-    { "own", "own driver", 0x44180014u, 0.f } }; /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
+    { "own", "own driver", 0x44180014u, 0.f },
+    { "racing", "racing", 0, 0.f } }; /* AD_RACING */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
 #define AD_GPS 0x4000000u
 /* Jason or Lucia at the wheel with the player in the back seat, read from the game by kazby (PartnerDrive, notes only, no
  * code): the same call as RydeMe's; as usual pace 2, 35 m/s; hurried pace 3, 80 m/s, sent right after the usual one */
@@ -180,6 +181,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
+#define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver, and aggressive with the game's racing setup until it has the car. ad.type is 2 then */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_TEST_KMH 60 /* AutoDriveUnlocked's kTestSpeed: until the steering test is done, once per console; not in a race */
 #define AD_PUSH_KMH 30
@@ -196,13 +198,13 @@ static struct {
     unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
     int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_push or ad_round */
     const char *why; /* what to say when it has stopped; NULL = you are there */
-    int wants, own, test, gave; /* wants: type own; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
+    int wants, own, test, gave; /* wants: AD_OWN or AD_RACING, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
     int near; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
 } ad;
 
-static int ad_type(const char *s) { for (int i = 0; i < 10; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
-static const char *ad_key(uint32_t t) { return AD[t < 10 ? t : 0].key; }
-static void ad_set(uint32_t t) { ad.wants = t == AD_OWN; ad.type = t == AD_OWN ? AD_PARTNER : t; }
+static int ad_type(const char *s) { for (int i = 0; i < 11; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
+static const char *ad_key(uint32_t t) { return AD[t < 11 ? t : 0].key; }
+static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int)t : 0; ad.type = t == AD_OWN ? AD_PARTNER : t == AD_RACING ? 2 : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 
 /* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */
@@ -243,7 +245,7 @@ static void ad_hold(struct ent me, float to, unsigned long now) {
 }
 static void ad_bend(struct ent me, const float at[4], float v, unsigned long now) {
     float x = at[0] - ad.was[0], y = at[1] - ad.was[1], d = x * x + y * y, side = 0.f, to;
-    if (!ad.type || AD_AP(ad.type)) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
+    if (!ad.type || AD_AP(ad.type) || ad.own == 2) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
     if (d > 1.f && d < 2500.f) {
         __asm__("sqrtss %0, %0" : "+x"(d));
         x /= d; y /= d;
@@ -277,6 +279,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
         ad.open += (unsigned long)(dt * 1000.f);
         if (ad.open >= 1200ul) { ad.open = 0; ad.cap = cap + 25.f < (float)AD_MAX_KMH ? cap + 25.f : (float)AD_MAX_KMH; }
     } else ad.open = 0;
+    if (ad.own == 2) return; /* the game's driver has nothing to be told */
     if (ad.type && !AD_AP(ad.type) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
     if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
 }
@@ -923,8 +926,8 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else if (a == 3) ad_end("OK", "off");
         else if (ad.mode == AD_STOPPING) ;
         else if (ad.mode == AD_FLEE) fl.type = (int)g_ad_type; /* for afterwards */
-        else if (g_ad_type == AD_OWN && ad.wants && !ad.gave) ; /* that it does */
-        else if (ad.mode == AD_RACE) { ow_off(); ad.gave = 0; ad_set(g_ad_type == AD_MAX || g_ad_type == AD_OWN ? g_ad_type : AD_PARTNER); ad_task(); }
+        else if (ad.wants && g_ad_type == (uint32_t)ad.wants && !ad.gave) ; /* that it does */
+        else if (ad.mode == AD_RACE) { ow_off(); ad.gave = 0; ad_set(g_ad_type == AD_MAX || g_ad_type == AD_OWN || g_ad_type == AD_RACING ? g_ad_type : AD_PARTNER); if (ad.type == 2) ad.type = AD_PARTNER; ad_task(); }
         else if (g_ad_type == 6 && !g_pl_flags) ad_say("WARN", "read the police first");
         else if (g_ad_type == 4 && !g_tx_flags) ad_say("WARN", "learn from a driver first");
         else { ow_off(); ad.gave = 0; ad_set(g_ad_type); ad.cap = AD_CAP; ad.open = 0; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }

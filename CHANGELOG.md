@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.72
+
+- **Auto Drive, new type Racing** (`racing`): Speed 4 of AutoDriveUnlocked 2.0: our own driver without a speed limit, to the waypoint and in races. Until its steering test is done the game's driver drives the aggressive way, with the game's racing setup.
+- Not confirmed on a console yet.
+
 ## v2.0.71
 
 - **Own driver**: until the steering test is done the car does 60 km/h at most, as in AutoDriveUnlocked. Without that it was too fast for the test all the time, and the game's driver drove, in races too. It is needed once; after it there is no limit. Races are not slowed down for it.

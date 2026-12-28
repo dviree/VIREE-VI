@@ -119,7 +119,7 @@ static int fl_ask(void) {
     return fl.stars;
 }
 static int fl_go(int then, const float at[4], unsigned long now) {
-    fl.then = then; fl.type = ad.wants ? AD_OWN : (int)ad.type;
+    fl.then = then; fl.type = ad.wants ? ad.wants : (int)ad.type;
     ow_off();
     fl.none = fl.picks = fl.cops = fl.known = 0; fl.evade = -1;
     fl.dir[0] = fl.dir[1] = 0.f; fl.was[0] = at[0]; fl.was[1] = at[1];
