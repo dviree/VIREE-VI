@@ -1,7 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Remove Regional Censorship** no longer turns itself off after a game that was closed early.
+- **Nothing turns itself off any more**: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and Remove Regional Censorship are gone.
+- **Our own 120 Hz output is removed** (`refresh_hz`).
 - **Auto Drive, "Speed it up (RydeMe)"**: now RydeMe's own driving, in a hurry, straight from the game. Thanks to distrlct1 (kerosene-convoy) and letilav0 (VISE).
 - **Aggressive** no longer slows down after merely braking hard, goes round a queue at once and slows down in bends. Not confirmed on a console yet.
 - The web UI is on port **4206**: `http://<PS5 IP>:4206/`.
@@ -40,7 +41,6 @@ Use **one** of them, not both:
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | Water Sun Fix (ELF only, off by default) | | Diner0l ([GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix), GPL-3.0-or-later) |
 | Radio station in the car (ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)), built on ZiZc3's [VI-Patch](https://github.com/ZiZc3/VI-Patch) |
-| 120 Hz output (ELF only) | | HSgod ([ViceTuner](https://github.com/HSgod/ViceTuner)) |
 | Max Focus (ELF only, off by default) | | this project; level in the save found by [GronedWaffel](https://github.com/GronedWaffel/Caminos-GTA-6-Mod-Menu) |
 
 ## Don't combine

@@ -12,9 +12,6 @@
  * If the station cannot be set up the player is started the usual way (its own sound output). Included by radio.h. */
 #include "station_code.h"
 
-#ifndef XP_ST_GUARD_PATH
-#define XP_ST_GUARD_PATH XP_DATA_DIR "/station.guard"
-#endif
 #define ST_SEL(o, n) (B3 ? (n) : (o))
 #define ST_RS     ST_SEL(0x0e7c6e00u, 0x0e6e2e00u) /* struct RS in asm/station.c */
 #define ST_RADIO  ST_SEL(0x0dcec6c0u, 0x0dc08a10u) /* ptr: the game's radio */
@@ -49,8 +46,8 @@ static struct {
     uint32_t fl, ord, fx;                 /* the station's own values */
     uint64_t icon_at, icon;
     uint16_t sid;
-    int have, heard, guard, nomusic;
-    unsigned long t1, tguard, tlog;
+    int have, heard, nomusic;
+    unsigned long t1, tlog;
 } st;
 
 static int st_rd(uint64_t a, void *o, uint32_t n) { return proc_read(st.pid, a, (uint8_t *)o, n); }
@@ -149,7 +146,6 @@ static void st_undo(uint64_t base) {
         if (st.obj) st_wr(st.obj + 0x978, &one, 1);
     }
     st.have = 0; st.station = 0; st.icon_at = 0;
-    if (st.guard) { remove(XP_ST_GUARD_PATH); st.guard = 0; }
 }
 
 /* Finds the hidden station in the game's list. 0 = found, -1 = not (yet). */
@@ -250,12 +246,6 @@ static int st_install(uint64_t base) {
     return 0;
 }
 
-static void st_guard_arm(unsigned long now, const char *what) {
-    FILE *f = fopen(XP_ST_GUARD_PATH, "w");
-    if (f) { fputs(what, f); fclose(f); st.guard = 1; }
-    st.tguard = now;
-}
-
 /* Every loop turn. 1 = the player must be started again, the other way (station on or off, or given up). */
 static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
     uint32_t cnt = 0, wheel = 0, v = 0;
@@ -265,11 +255,6 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
         memset(&st, 0, sizeof(st));
         st.pid = pid;
         st.sid = 0xffff;
-        if (!access(XP_ST_GUARD_PATH, F_OK)) {
-            remove(XP_ST_GUARD_PATH);
-            /* only noted: the station stays on (asked for by the user; closing the game by hand looked the same) */
-            if (g_station) logmsg("WARN", "radio station: the game ended within 60 s of its start or first song last time; it stays on (radio_station=0 turns it off)");
-        }
     }
     if (!g_build) return 0;
     if (!g_station || !g_radio) {
@@ -296,7 +281,6 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
         logmsg("INFO", "radio station: waiting for the game's station list");
         if (again) return 1;
     }
-    if (st.guard && now - st.tguard >= 60000ul) { remove(XP_ST_GUARD_PATH); st.guard = 0; logmsg("OK", "radio station: 60 s without trouble"); }
     if (st.state == ST_ON) {
         uint16_t id = 0xffff;
         float play = 1.0f, one = 1.0f;
@@ -316,7 +300,6 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
             if (c[6] && !st.heard) {
                 st.heard = 1;
                 logmsg("OK", "radio station: the game plays your music");
-                st_guard_arm(now, "first song\n");
             }
             if (now - st.tlog >= 300000ul) {
                 uint32_t s2[2] = { 0, 0 };
@@ -365,8 +348,7 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
         if (++st.tries >= ST_TRIES) { st_fail("the hidden station was not found"); return 1; }
         return 0;
     }
-    st_guard_arm(now, "start\n");
-    if (!st.in && st_install(base)) { if (st.guard) { remove(XP_ST_GUARD_PATH); st.guard = 0; } return 1; }
+    if (!st.in && st_install(base)) return 1;
     st_wr(base + ST_RS + 0x78, &st.station, 8);
     if (st_unlock(v)) { st_undo(base); st_fail("the station could not be unlocked"); return 1; }
     st.state = ST_ON; st.tlog = now;

@@ -9,16 +9,8 @@
  *   cycle (Sunny, Rain, Fog, Storm) by a Markov chain. It respects mission and
  *   script weather, and re-asserts the cycle (3 tries, 15 s apart) if the game
  *   overrides it.
- * - 120 Hz output taken from ViceTuner v1.32 (HSgod): refresh_hz=auto, 120 Hz when the TV supports it.
- *   Byte patches with a stock-byte check; no ViceTuner program runs. For 120 Hz
- *   the game is frozen for a moment at launch while ViceTuner's 111-byte
- *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
- *   flip-rate dividers are patched. Start the ELF before the game.
  * - Real Snow (weather_snow=1, snow_intensity 1..3): snowfall, snow on the ground
  *   and snow weather FX, ported from GTAVI CustomPatch v1.6.0-test (snow.h).
- * - Crash Guard: a guard file is written when the patches go in and removed after
- *   60 s of game uptime. If the game died before that, the next start turns
- *   weather_snow off in the config (as in GTAVI CustomPatch).
  * - Auto update (auto_update=1) through itsPLK's PS5 Payload Manager Payload API (update.h).
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
@@ -50,10 +42,6 @@
 #define XP_CONFIG_PATH XP_DATA_DIR "/config.txt"
 #endif
 #define XP_LOCK_PORT   47981
-#ifndef XP_GUARD_PATH
-#define XP_GUARD_PATH  XP_DATA_DIR "/applying.guard"
-#endif
-#define XP_GUARD_MS    60000ul
 #ifndef XP_FG_WAIT_MS
 #define XP_FG_WAIT_MS  45000ul
 #endif
@@ -102,9 +90,6 @@ static uint32_t wx_lock_parse(const char *q) {
     uint32_t v = (uint32_t)strtoul(w, NULL, 10);
     return v <= WXP_N ? v : 0;
 }
-/* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
-#define HZ_AUTO 0u
-static uint32_t g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 3 (heavy) */
 static uint32_t g_snow = 1, g_snow_lv = 3;
 /* rain_fix (rain.h) on, water_sun_fix (water_sun.h) off */
@@ -167,7 +152,6 @@ static void config_defaults(void) {
         if (g >= 0) g_on[g] = 1;
     }
     g_markov = 0; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
-    g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
@@ -221,14 +205,9 @@ static int config_save(void) {
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:4206/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_web);
     fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, our patches go in through it at the\n"
-               "# game's start and refresh_hz below is left to it ---\n"
+               "# game's start ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
                "pro_auto=%u\n\n", g_pro_auto);
-    fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
-               "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
-               "# 120 = the same; 60 = off. Beside FGNG too (newer game update, FGNG at 30 to 60)\n"
-               "refresh_hz=%s\n\n",
-            g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
@@ -241,7 +220,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 26, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 25, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -277,17 +256,11 @@ static int config_load(void) {
         else if (!strcmp(p, "autodrive_speed")) { g_ad_kmh = v < 30 ? 30 : v > 200 ? 200 : v; missing--; }
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
         else if (!strcmp(p, "driver_speed")) { g_tx_kmh = v < 11 ? 180 : v > 540 ? 540 : v; missing--; }
-        else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
+        else if (!strcmp(p, "refresh_hz") || !strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
         else if (!strcmp(p, "max_focus_save")) { g_focus = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "leonida_weather_fix")) { g_stuck = v ? 1 : 0; seen_wf = 1; missing--; }
-        else if (!strcmp(p, "refresh_hz")) {
-            const char *q = eq + 1;
-            while (*q == ' ' || *q == '\t') q++;
-            g_refresh_hz = !strncmp(q, "auto", 4) ? HZ_AUTO : v == 120 ? 120 : 60; /* 0 / 60 = off */
-            missing--;
-        }
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
@@ -600,109 +573,6 @@ static int apply_late(uint32_t pid, uint64_t base) {
     return n;
 }
 
-/* ------------------------------------------------- 120 Hz sites (ViceTuner) */
-
-/* From ViceTuner v1.32 (HSgod/ViceTuner, tag v1.32): RVAs, stock bytes and
- * replacements of its sceVideoOutSetFlipRate sites. */
-struct vt_site { const char *name; uint32_t rva, len; uint8_t stock[18], patch[18]; };
-
-
-/* 60 Hz constants of the sceVideoOutSetFlipRate divider: mov eax, 60 -> 120 and
- * cmp esi, 61 -> 121 (3 places). Only applied once HDMI 120 Hz is active. */
-static struct vt_site VT_HZ[] = {
-    { "hz1_div", 0x044a326du, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
-    { "hz1_cmp", 0x044a3286u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
-    { "hz2_div", 0x0851c81du, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
-    { "hz2_cmp", 0x0851c836u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
-    { "hz3_div", 0x0852228bu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
-    { "hz3_cmp", 0x085222a5u, 4, { 0x83,0xfe,0x3d,0x44 }, { 0x83,0xfe,0x79,0x44 } },
-};
-/* The same sites on the newer build (HSgod/ViceTuner v2.4.1 build profile, Leonida Enhanced Edition). Each is
- * written only where the game holds the stock bytes. */
-static struct vt_site VT_HZ3[] = {
-    { "hz1_div", 0x043581adu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
-    { "hz1_cmp", 0x043581c6u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
-    { "hz2_div", 0x084915cdu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
-    { "hz2_cmp", 0x084915e6u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
-    { "hz3_div", 0x0849703bu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
-    { "hz3_cmp", 0x08497055u, 4, { 0x83,0xfe,0x3d,0x44 }, { 0x83,0xfe,0x79,0x44 } },
-};
-#define VT_N(a) (sizeof(a) / sizeof((a)[0]))
-#define VT_SEL(a) (B3 ? a##3 : a)
-#define VT_SELN(a) (B3 ? VT_N(a##3) : VT_N(a))
-
-#define VT_G_TARGET_FRAMETIME_US (B3 ? 0x0e2da8a0u : 0x0e3be220u) /* uint32: 1000000 / fps */
-#define VT_G_REQUESTED_FRAMELOCK (B3 ? 0x0e6d8228u : 0x0e7bbb08u) /* uint8: 0xff = auto */
-
-/* 1 applied, 2 already, 0 skipped. All sites must hold stock or patched bytes. */
-static int vt_apply(uint32_t pid, uint64_t base, const char *key, struct vt_site *s, unsigned n) {
-    uint8_t cur[18];
-    int already = 1;
-    for (unsigned i = 0; i < n; i++) {
-        if (proc_read(pid, base + s[i].rva, cur, s[i].len)) {
-            logmsg("WARN", "patch=%s %s read failed: SKIPPED", key, s[i].name);
-            return 0;
-        }
-        if (!memcmp(cur, s[i].patch, s[i].len)) continue;
-        already = 0;
-        if (memcmp(cur, s[i].stock, s[i].len)) {
-            logmsg("WARN", "patch=%s %s (0x%08x) not stock (ViceTuner running?): SKIPPED", key, s[i].name, s[i].rva);
-            return 0;
-        }
-    }
-    if (already) return 2;
-    for (unsigned i = 0; i < n; i++)
-        if (proc_write(pid, base + s[i].rva, s[i].patch, s[i].len) ||
-            proc_read(pid, base + s[i].rva, cur, s[i].len) || memcmp(cur, s[i].patch, s[i].len)) {
-            logmsg("WARN", "patch=%s %s write failed", key, s[i].name);
-            return 0;
-        }
-    return 1;
-}
-
-static int vt_log(const char *key, int r) {
-    logmsg(r ? "OK" : "WARN", "patch=%s %s", key, r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
-    return r ? 1 : 0;
-}
-
-/* ----------------------------------------------------- 120 Hz (ViceTuner) */
-
-/* second value: the newer build (HSgod/ViceTuner v2.4.1 build profile) */
-#define HZ_CAVE_RVA    (B3 ? 0x08ec9500u : 0x08f69500u) /* .text tail padding (reserved in tools/build.py) */
-#define HZ_CAVE_START  (B3 ? 0x08ec9300u : 0x08f68000u)
-#define HZ_CAVE_END    (B3 ? 0x08eca000u : 0x08f6a000u)
-#define HZ_SYM_RVA     (B3 ? 0x0a349ba0u : 0x0a3eda00u) /* 24 B in RELRO padding: open / is_supported / configure */
-#define HZ_STATUS_RVA  (B3 ? 0x0dba2c80u : 0x0dc86600u) /* .bss: 0 pending, 1 = 120 Hz active, 2 = 60 Hz fallback */
-#define HZ_GOT_RVA     (B3 ? 0x0a346af8u : 0x0a3eaa00u) /* sceVideoOutOpen GOT slot */
-#define HZ_GOT_START   (B3 ? 0x0a346000u : 0x09ecc000u)
-#define HZ_GOT_END     (B3 ? 0x0a348000u : 0x0a3ed000u)
-
-/* ViceTuner's wrapper:
- *   h = sceVideoOutOpen(...);
- *   if (h >= 0) {
- *       if (sceVideoOutIsOutputSupported(h, 15, 0, 0, 0) > 0 &&
- *           sceVideoOutConfigureOutput(h, 15, 0, 0, 0) >= 0) status = 1;
- *       else if (status == 0) status = 2;
- *   }
- *   return h; */
-static const uint8_t HZ_CAVE[111] = {
-    0x53,0x41,0x54,0x48,0x83,0xec,0x08, 0x4c,0x8d,0x25,0xf2,0x44,0x48,0x01, 0x41,0xff,0x14,0x24,
-    0x89,0xc3, 0x85,0xdb, 0x78,0x4d, 0x89,0xdf, 0xbe,0x0f,0x00,0x00,0x00,
-    0x31,0xd2,0x31,0xc9,0x45,0x31,0xc0, 0x41,0xff,0x54,0x24,0x08, 0x85,0xc0, 0x7e,0x23,
-    0x89,0xdf, 0xbe,0x0f,0x00,0x00,0x00, 0x31,0xd2,0x31,0xc9,0x45,0x31,0xc0, 0x41,0xff,0x54,0x24,0x10,
-    0x85,0xc0, 0x78,0x0c, 0xc7,0x05,0xb0,0xd0,0xd1,0x04,0x01,0x00,0x00,0x00, 0xeb,0x13,
-    0x83,0x3d,0xa7,0xd0,0xd1,0x04,0x00, 0x75,0x0a, 0xc7,0x05,0x9b,0xd0,0xd1,0x04,0x02,0x00,0x00,0x00,
-    0x89,0xd8, 0x48,0x83,0xc4,0x08, 0x41,0x5c,0x5b,0xc3
-};
-
-static void hz_build_cave(uint8_t out[sizeof(HZ_CAVE)], uint32_t rva) {
-    memcpy(out, HZ_CAVE, sizeof(HZ_CAVE));
-    put32(out + 10,   (uint32_t)((int32_t)HZ_SYM_RVA    - (int32_t)(rva + 14u)));
-    put32(out + 0x48, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x50u)));
-    put32(out + 0x54, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x59u)));
-    put32(out + 0x5d, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x65u)));
-}
-
 #ifdef HOST_TEST
 static int xp_test_gone;
 #endif
@@ -716,14 +586,6 @@ static int xp_kill(uint32_t pid, int sig) {
 }
 
 #ifndef HOST_TEST
-static int vo_syms(uint32_t pid, uint64_t s[3]) {
-    uint32_t h = 0;
-    if (kernel_dynlib_handle((pid_t)pid, "libSceVideoOut.sprx", &h) || !h) return -1;
-    s[0] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutOpen");
-    s[1] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutIsOutputSupported");
-    s[2] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutConfigureOutput");
-    return (s[0] && s[1] && s[2]) ? 0 : -1;
-}
 /* the game's malloc */
 static int xp_malloc_of(uint32_t pid, uint64_t *fn) {
     static const char *const libs[] = { "libSceLibcInternal.sprx", "libc.prx", "libSceLibcInternal.prx" };
@@ -738,181 +600,7 @@ static int xp_malloc_of(uint32_t pid, uint64_t *fn) {
 }
 #else
 int xp_malloc_of(uint32_t pid, uint64_t *fn);
-int vo_syms(uint32_t pid, uint64_t s[3]);
 #endif
-
-/* 1 = matches want, 0 = clean (all 00 or all CC), -1 = foreign bytes */
-static int clean_or_match(const uint8_t *cur, const uint8_t *want, uint32_t n) {
-    if (!memcmp(cur, want, n)) return 1;
-    return (all_byte(cur, n, 0) || all_byte(cur, n, 0xcc)) ? 0 : -1;
-}
-
-static int g_hz_beside; /* 1 = FGNG is in this game: only the place it never plans for */
-#define HZ_CAVE3_FG 0x08ecb200u
-#ifdef HOST_TEST
-static const int g_hz_need_base = 0;
-#else
-static const int g_hz_need_base = 1;
-#endif
-
-/* Does [rva, rva+n) overlap a line of an XML patch? */
-static int hz_hits_xml(uint32_t rva, uint32_t n) {
-    if (B3) {
-        for (uint32_t g = 0; g < XP3_GROUP_COUNT; g++)
-            for (uint32_t i = 0; i < XP3_GROUPS[g].count; i++) {
-                const struct xp3_line *l = &XP3_GROUPS[g].lines[i];
-                if (rva < l->rva + l->len && l->rva < rva + n) return 1;
-            }
-        return 0;
-    }
-    for (uint32_t g = 0; g < XP_GROUP_COUNT; g++)
-        for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) {
-            const struct xp_line *l = &XP_GROUPS[g].lines[i];
-            if (rva < l->rva + l->len && l->rva < rva + n) return 1;
-        }
-    return 0;
-}
-
-/* ViceTuner's cave first, else a clean spot in the .text tail that no XML patch uses. */
-static int hz_find_cave(uint32_t pid, uint64_t base, uint32_t *rva, uint8_t want[sizeof(HZ_CAVE)], int *st) {
-    uint8_t cur[sizeof(HZ_CAVE)];
-    uint32_t r = HZ_CAVE_RVA;
-    if (g_hz_beside) {
-        if (!B3 || proc_read(pid, base + HZ_CAVE3_FG, cur, sizeof(cur))) return -1;
-        hz_build_cave(want, HZ_CAVE3_FG);
-        *rva = HZ_CAVE3_FG;
-        return (*st = clean_or_match(cur, want, sizeof(cur))) >= 0 ? 0 : -1;
-    }
-    for (int first = 1; r + sizeof(cur) <= HZ_CAVE_END; r = first ? HZ_CAVE_START : r + 16u, first = 0) {
-        if (!first && (r == HZ_CAVE_RVA || hz_hits_xml(r, sizeof(cur)))) continue;
-        if (proc_read(pid, base + r, cur, sizeof(cur))) continue;
-        hz_build_cave(want, r);
-        if ((*st = clean_or_match(cur, want, sizeof(cur))) >= 0) { *rva = r; return 0; }
-    }
-    return -1;
-}
-
-static int hz_patch_got(uint32_t pid, uint64_t base, uint64_t fn_open, uint64_t cave_va) {
-    uint64_t v = 0, rb = 0, page[512];
-    int n = 0;
-    if (!proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&v, 8)) {
-        if (v == cave_va) return 1;
-        if (v == fn_open)
-            return (!proc_write(pid, base + HZ_GOT_RVA, (const uint8_t *)&cave_va, 8) &&
-                    !proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&rb, 8) && rb == cave_va) ? 1 : -1;
-    }
-    for (uint32_t off = HZ_GOT_START; off < HZ_GOT_END; off += sizeof(page)) {
-        if (proc_read(pid, base + off, (uint8_t *)page, sizeof(page))) continue;
-        for (unsigned i = 0; i < 512; i++) {
-            uint64_t a = base + off + i * 8u;
-            if (page[i] == cave_va) n++;
-            else if (page[i] == fn_open && !proc_write(pid, a, (const uint8_t *)&cave_va, 8) &&
-                     !proc_read(pid, a, (uint8_t *)&rb, 8) && rb == cave_va) n++;
-        }
-    }
-    return n;
-}
-
-/* Put the wrapper on sceVideoOutOpen. Runs while the game is frozen at launch;
- * thaws it while ld-elf loads libSceVideoOut and fills the GOT. */
-static int hz_install(uint32_t pid, uint64_t base, int *frozen) {
-    uint64_t syms[3] = { 0, 0, 0 }, slot = 0;
-    uint8_t cur_syms[24], want[sizeof(HZ_CAVE)], cur[sizeof(HZ_CAVE)], zero4[4] = { 0, 0, 0, 0 };
-    unsigned tries, ready = 0;
-    int thawed = 0, have = 0, sym_st = -1, cave_st = -1;
-    uint32_t cave_rva = HZ_CAVE_RVA;
-
-    for (tries = 0; tries < 800u; tries++) {           /* 800 x 5 ms */
-        if (vo_syms(pid, syms) == 0) {
-            have = 1;
-            if (!ready) ready = tries + 1u;
-            if ((!proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&slot, 8) && slot) || tries + 1u - ready >= 60u)
-                break;
-        }
-        if (*frozen) { xp_kill(pid, SIGCONT); *frozen = 0; thawed = 1; }
-        if (xp_kill(pid, 0)) return 0;
-        usleep(5000);
-    }
-    if (thawed && !xp_kill(pid, SIGSTOP)) *frozen = 1;
-    if (!have) { logmsg("WARN", "refresh_hz: libSceVideoOut not ready after 4 s: 60 Hz"); return 0; }
-
-    if (proc_read(pid, base + HZ_SYM_RVA, cur_syms, 24) ||
-        (sym_st = clean_or_match(cur_syms, (const uint8_t *)syms, 24)) < 0) {
-        logmsg("WARN", "refresh_hz: RELRO padding 0x%08x not free: 60 Hz", HZ_SYM_RVA);
-        return 0;
-    }
-    if (hz_find_cave(pid, base, &cave_rva, want, &cave_st)) {
-        logmsg("WARN", "refresh_hz: no free cave for the wrapper: 60 Hz");
-        return 0;
-    }
-    if (!sym_st && (proc_write(pid, base + HZ_SYM_RVA, (const uint8_t *)syms, 24) ||
-                    proc_read(pid, base + HZ_SYM_RVA, cur_syms, 24) || memcmp(cur_syms, syms, 24))) {
-        logmsg("WARN", "refresh_hz: symbol table write failed: 60 Hz");
-        return 0;
-    }
-    if (!cave_st && (proc_write(pid, base + cave_rva, want, sizeof(want)) ||
-                     proc_read(pid, base + cave_rva, cur, sizeof(cur)) || memcmp(cur, want, sizeof(want)))) {
-        logmsg("WARN", "refresh_hz: cave write failed at 0x%08x: 60 Hz", cave_rva);
-        return 0;
-    }
-    if (!sym_st || !cave_st) proc_write(pid, base + HZ_STATUS_RVA, zero4, 4);
-    if (hz_patch_got(pid, base, syms[0], base + cave_rva) <= 0) {
-        logmsg("WARN", "refresh_hz: sceVideoOutOpen GOT slot not found: 60 Hz");
-        return 0;
-    }
-    logmsg("OK", "refresh_hz: sceVideoOutOpen wrapper at 0x%08x", cave_rva);
-    return 1;
-}
-
-static struct { int pending; unsigned long deadline; } hz;
-static const char *volatile g_hz_why = "wait"; /* web UI: wait on tv late fail fg off */
-
-static int hz_apply(uint32_t pid, uint64_t base) {
-    uint8_t lock = 0xffu;
-    int r = vt_apply(pid, base, "refresh_hz", VT_SEL(VT_HZ), VT_SELN(VT_HZ));
-    if (r) proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1); /* SetFlipRate recalculates */
-    g_hz_why = r ? "on" : "fail";
-    return vt_log("refresh_hz", r);
-}
-
-/* At launch, game frozen. */
-static void hz_boot(uint32_t pid, uint64_t base, int *frozen) {
-    uint32_t st = 0, cur_us = 0;
-    hz.pending = 0;
-    g_hz_why = g_refresh_hz == 60 ? "off" : "wait";
-    if (g_refresh_hz == 60) return;
-    proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
-    proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4);
-    if (st == 1u) { hz_apply(pid, base); return; }
-    if (st == 2u) { g_hz_why = "tv"; logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz"); return; }
-    if (cur_us != 0) {
-        g_hz_why = "late";
-        logmsg("WARN", "refresh_hz: game was already running; start this ELF before the game for 120 Hz");
-        return;
-    }
-    if (hz_install(pid, base, frozen) > 0) { hz.pending = 1; hz.deadline = elapsed_ms() + 15000ul; }
-    else g_hz_why = "fail";
-}
-
-/* After launch: wait for sceVideoOutOpen to report the result. */
-static void hz_tick(uint32_t pid, uint64_t base, unsigned long now) {
-    uint32_t st = 0;
-    if (!hz.pending) return;
-    proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
-    if (st == 1u) {
-        hz.pending = 0;
-        logmsg("OK", "refresh_hz: HDMI 120 Hz active");
-        if (hz_apply(pid, base)) notify_raw("VIREE VI | 120 Hz on");
-    } else if (st == 2u) {
-        hz.pending = 0;
-        g_hz_why = "tv";
-        logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz");
-    } else if ((long)(now - hz.deadline) >= 0) {
-        hz.pending = 0;
-        g_hz_why = "fail";
-        logmsg("WARN", "refresh_hz: no sceVideoOutOpen within 15 s: 60 Hz");
-    }
-}
 
 /* ------------------------------------------------------------ Markov weather */
 
@@ -1217,9 +905,6 @@ static uint32_t find_gtavi(void) {
 
 static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
 
-static int g_guard_armed;
-static void guard_arm(unsigned long now);
-
 static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (!g_build) return;
     if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
@@ -1254,10 +939,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         if (f) fclose(f);
     }
     {
-        int was = sn.pid == pid && sn.active;
         sn_tick(pid, base, (int)g_snow, g_snow_lv, now);
-        if (sn.active && !was) guard_arm(now);
-        if (!sn.active && was) { remove(XP_GUARD_PATH); g_guard_armed = 0; } /* snow turned off */
         g_snow_live = sn.active;
     }
 }
@@ -1269,51 +951,8 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 #include "web.h"
 #include "tile.h"
 
-/* ------------------------------------------------------------- crash guard */
-
-static int g_guard_armed;
-
-static unsigned long g_guard_ms;
-
-/* At attach: a guard left from the last run means the game died within 60 s
- * after snow went on -> turn snow off. */
-static void guard_check(void) {
-    FILE *f = fopen(XP_GUARD_PATH, "r");
-    if (f) {
-        fclose(f);
-        remove(XP_GUARD_PATH);
-        if (g_snow) {
-            g_snow = 0;
-            config_save();
-            logmsg("WARN", "CrashGuard 60s: game died within 60 s last time -> weather_snow=0 (set it back to 1 in config.txt to retry)");
-            notify_raw("VIREE VI | CrashGuard: game crashed last time, snow turned off");
-        } else {
-            logmsg("WARN", "CrashGuard 60s: game died within 60 s last time (snow already off)");
-        }
-    }
-    g_guard_armed = 0;
-    if (!g_snow) logmsg("INFO", "snow: weather_snow=0 in config.txt (off)");
-}
-
-/* Armed when snow goes on (not at attach: a game closed before snow started is not a snow crash). */
-static void guard_arm(unsigned long now) {
-    FILE *f = fopen(XP_GUARD_PATH, "w");
-    if (!f) { logmsg("WARN", "CrashGuard: cannot write %s", XP_GUARD_PATH); return; }
-    fprintf(f, "applying\n");
-    fclose(f);
-    g_guard_armed = 1;
-    g_guard_ms = now;
-    logmsg("INFO", "CrashGuard 60s armed (snow on)");
-}
-
-static void guard_tick(unsigned long now) {
-    if (!g_guard_armed || now - g_guard_ms < XP_GUARD_MS) return;
-    remove(XP_GUARD_PATH);
-    g_guard_armed = 0;
-    logmsg("OK", "CrashGuard 60s: cleared cleanly after 60 s healthy uptime");
-}
-
 static int region_on(void) { int g = group_index("remove_regional_censorship"); return g >= 0 && g_on[g]; }
+
 int main(void) {
     uint32_t pid = 0;
     uint64_t base = 0;
@@ -1367,9 +1006,6 @@ int main(void) {
 
     while (g_running) {
         unsigned long now = elapsed_ms();
-        /* FGNG starts the game: its "launch: resumed" must be seen at once */
-        if (g_fg_on && fg_wait_pid && now - fg_wait_since < 5000ul) fg_bb_tick();
-        fg_hz_tick(now);
         /* auto update only while no game is attached: at start, then every 6 hours */
         if (!pid && g_auto_update && (!update_checked || now - last_update >= XP_UPDATE_EVERY_MS)) {
             update_checked = 1;
@@ -1377,8 +1013,8 @@ int main(void) {
             if (!find_gtavi() && pm_self_update()) break;
             now = elapsed_ms();
         }
-        /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
-        if (now - last_scan >= (pid ? 500ul : (g_fg_on ? 100ul : g_refresh_hz != 60 ? 50ul : 1000ul))) {
+        /* 50 ms while waiting for the game: some patches work only from its first moment */
+        if (now - last_scan >= (pid ? 500ul : (g_fg_on ? 100ul : 50ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
             if (!pid) {
@@ -1393,11 +1029,10 @@ int main(void) {
             int fg_in = g_fg_on && !(p && p == g_fg_left_pid); /* FGNG is, or may come, in this game */
             if (p && p != pid && p != seen_pid) { seen_pid = p; seen_at = now; seen_running = first_scan; }
             first_scan = 0;
-            if (g_fg_on && !fg_in && p != pid) logmsg("INFO", "FGNG leaves this start alone: patches and 120 Hz go in now");
+            if (g_fg_on && !fg_in && p != pid) logmsg("INFO", "FGNG leaves this start alone: patches go in now");
             if (fg_in && p && p != pid) {
                 if (p != fg_wait_pid) {
                     fg_wait_pid = p; fg_wait_since = now;
-                    if (fhz.pid != p) g_hz_why = g_refresh_hz == 60 ? "off" : "wait";
                     logmsg("INFO", "FGNG runs: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
                            p, XP_FG_WAIT_MS / 1000ul);
                 }
@@ -1419,19 +1054,17 @@ int main(void) {
                     focus_gone(pid, now);
                 }
                 g_late_n = 0;
-                pid = 0; base = 0; hz.pending = 0;
+                pid = 0; base = 0;
                 g_st_pid = 0; g_st_patches = 0;
                 if (p) {
                     int frozen = 0, close_late = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    if (!fg_in && g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (!fg_in && !xp_kill(p, SIGSTOP)) frozen = 1; /* until the patches are in */
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
                         g_attach_ms = now;
-                        g_guard_armed = 0;
-                        guard_check();
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
-                               frozen ? " (frozen for 120 Hz)" : "");
+                               frozen ? " (stopped while the patches go in)" : "");
                         g_build = xp_build_detect(pid, base);
                         logmsg(g_build ? "INFO" : "WARN", "game build: %s", g_build == 3 ? "newer update (003): its own patch table"
                                : g_build == 2 ? "the build the patches were made for (002)"
@@ -1447,11 +1080,6 @@ int main(void) {
                             if (g_late_n) logmsg("INFO", "patches: %d more go in 45 s after the game's start", g_late_n);
                             close_late = g_close_wrote && (seen_running || elapsed_ms() - seen_at >= XP_SAVE_MOUNT_MS);
                         }
-                        if (!g_build) ;
-                        else if (fg_in) { /* 120 Hz went in at the launch or not at all (fg_hz_go) */
-                            if (!strcmp(g_hz_why, "wait") && fhz.pid != pid) g_hz_why = "late";
-                        }
-                        else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
                         notify_raw("VIREE VI | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
@@ -1485,7 +1113,6 @@ int main(void) {
                     }
                 }
             }
-            hz_tick(pid, base, now);
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
             rain_tick(pid, base, (int)g_rain, now);
@@ -1498,7 +1125,6 @@ int main(void) {
             calls_tick(pid, base, now);
         }
         if (pid) {
-            guard_tick(now);
             radio_tick(pid, base, now);
         }
         usleep(pid ? 200000 : 20000);
@@ -1507,7 +1133,7 @@ int main(void) {
     if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
     if (pid && fm.pid == pid) fm_off(pid, base);
     if (pid) calls_off(pid, base);
-    if (pid) { lx_off(pid, base); lx_try_end(); }
+    if (pid) lx_off(pid, base);
     if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
