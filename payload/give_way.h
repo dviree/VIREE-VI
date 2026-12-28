@@ -33,9 +33,17 @@ static struct {
 
 /* a script function by the id its own code holds: back from there to where it begins */
 static uint32_t gw_start(uint32_t at) {
-    uint8_t b[0x1000];
-    uint32_t from = (at - 0xff0) & ~15u;
-    if (rd(sc.pid, sc.base + from, b, at - from)) return 0;
+    uint8_t b[0x1000], t[18];
+    uint32_t from = (at - 0xff0) & ~15u, end = at;
+    /* the id is stored on the side and the code jumps back right behind the function's first check: at most 0x2f from the start in all that were
+     * looked at. Some functions begin without push rbp, and what is found before one of those is another function: better none than that */
+    if (!rd(sc.pid, sc.base + at + 10, t, 8) && t[0] == 0x48 && t[1] == 0x89 && (t[2] & 0xc7) <= 7 && (t[3] == 0xe9 || t[3] == 0xeb)) {
+        int32_t d = (int8_t)t[4];
+        if (t[3] == 0xe9) memcpy(&d, t + 4, 4);
+        uint32_t back = at + 10 + (t[3] == 0xe9 ? 8 : 5) + (uint32_t)d;
+        if (back < at && at - back < 0x100000 && back > 0x1000) { from = (back - 0x80) & ~15u; end = at = back; }
+    }
+    if (rd(sc.pid, sc.base + from, b, end - from)) return 0;
     for (uint32_t a = at & ~15u; a > from; a -= 16)
         if (a + 4 <= at && !memcmp(b + (a - from), "\x55\x48\x89\xe5", 4)) return a;
     return 0;
