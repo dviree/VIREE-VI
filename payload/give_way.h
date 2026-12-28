@@ -217,7 +217,7 @@ static void gw_ask(struct gw_car *c, struct ent me, int onc, float side, unsigne
         if (!k) why = "a car of the story";
         else {
             if (sc_ent(SC_SEAT, c->car, 0xffffffffu, r)) { gw.mute++; return; }
-            if (r[0] == me.a) { gw.mine2++; return; }
+            if (r[0] == me.a && r[1] == me.b) { gw.mine2++; return; } /* both halves: on the console the first is the same for others too (v2.0.81: every car "yours") */
             if (!r[0]) { gw.empty++; return; }
             c->drv.a = r[0]; c->drv.b = r[1];
             if ((k = gw_street(c->drv, &kind)) < 0) { gw.mute++; return; }

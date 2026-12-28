@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.84
+
+- **Skip Trip** left the game loading the world around the place you were put down at: further away there were no cars, nothing to hit on the road, and the graphics memory stayed full (the console's log, v2.0.81). Now the car goes there first, held still in the dark, and the game loads around you as it always does. This differs from AutoDriveUnlocked, which has the game load the far place.
+- **Traffic makes way** never asked anybody: every other driver was taken for you, because only half of the 16-byte id was compared. The same in **Fair races**: every opponent was left out. Both compare the whole id now.
+
 ## v2.0.83
 
 - **Skip Trip** is on D-pad Left + R3 instead of D-pad Down twice, while Auto Drive drives to the waypoint. The button on the page Bil is still there.

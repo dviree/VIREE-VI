@@ -47,7 +47,7 @@ static int nr_hold(int i, struct ent me, unsigned long now) {
         if (gw_known(nr.c[i].obj, &nr.c[i].e)) { nr.mute++; nr.c[i].again = now + 3000ul; return 0; }
         if (sc_ent(SC_SEAT, nr.c[i].e, 0xffffffffu, r)) return -1;
         if (!r[0]) { nr.c[i].again = now + 5000ul; return 0; }
-        if (r[0] == me.a) { nr.c[i].state = -1; return 0; }
+        if (r[0] == me.a && r[1] == me.b) { /* both halves: others can have the same first one */ nr.c[i].state = -1; return 0; }
         if (sc_ent(NR_LAW, nr.c[i].e, 0, r)) return -1;
         if ((uint32_t)r[0] & 1) { nr.c[i].state = -1; return 0; }
         if (sc_ent(NR_EST, nr.c[i].e, 0, r)) return -1;
