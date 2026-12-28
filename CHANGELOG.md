@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.60
+
+**Auto Drive**, types Speed it up, 432 and Police
+- Stands still behind something without a crash: goes round it after about a second instead of waiting (the game's own wait is about 9 s; which driving bits do that is from ViceHook's notes). Backing up comes next, if that did not help.
+- Does not back up when a car stands close behind.
+- Every car with a driver makes way: the police, deliveries and cars that stand still too. Only the story's own cars are left alone.
+
 ## v2.0.59
 
 **Auto Drive, type Police**: works without reading the police first: 250 km/h, their style and the racing bit, as read in a chase on the console. "Read the police" also finds them when their task does not hold the player.
