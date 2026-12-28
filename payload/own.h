@@ -10,14 +10,15 @@ extern "C" {
 
 /* one call into the game, as asm/eyes.s has it */
 struct own_op {
-    uint32_t fn, flags;     /* RVA, 0 = none; 1 = plain function, 2 = its first argument is the kept answer, 4 = its answer is kept */
-    uint64_t spare;
-    uint64_t ret[2], a[12];
+    uint32_t fn, flags;     /* RVA, 0 = none; 1 = plain function (left out when its first argument is 0), 4 = its answer is the first argument of the next one */
+    uint64_t args, back, many; /* own_ask fills these in */
+    uint64_t a[12];
     float out[4][4];        /* the arguments may point here: own_out */
-    uint8_t rest[0x40];
+    uint64_t ret[2];
+    uint8_t rest[0x30];
 };
 #define OWN_OPS 120
-#define OWN_HOLD 8
+#define OWN_HOLD 10
 
 struct own_trip {
     uint64_t me[2], car[2];
@@ -29,9 +30,9 @@ struct own_car { uint64_t obj, model; uint32_t id; float at[3], way[2]; };
 
 /* what the driver needs: eyes.h (in the tests: a made-up game) */
 int  own_ask(struct own_op *o, int n);                        /* all of them in one go. 0 = done, -1 = the game does not answer */
-void own_hold(const struct own_op *o, int n, const struct own_op *off, int m); /* every frame from now on; off: once, when it ends */
+void own_hold(const struct own_op *o, int n, const struct own_op *off, int m); /* with every own_ask from now on; off: once, when it ends */
 void own_values(int i, uint64_t v, int at);                   /* another argument for one that is held */
-void own_keep(int turns);                                     /* how much longer they are held. 1 = off now */
+void own_release(void);                                       /* no longer */
 uint64_t own_out(int i, int k);                               /* where op i's out[k] is in the game */
 double own_load(void);                                        /* ms that the last list took of the game's time */
 int  own_route(int slot, float (*p)[4], int most, uint32_t *sum); /* the points; the same sum = nothing new, p untouched; -1 = not now */

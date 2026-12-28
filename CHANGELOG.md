@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.65
+
+- **Own driver**: it could not start beside FGNG, which uses the place in the game that it was put in. Its code is a third of the size now and sits in two gaps nobody uses.
+- **The car's speed** is shown on the page Bil, once Auto Drive has been started or the traffic makes way for you too.
+
 ## v2.0.64
 
 **Auto Drive: our own driver (test)**

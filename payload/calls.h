@@ -889,6 +889,21 @@ static void pl_look(unsigned long now) {
 #include "race.h"
 #include "eyes.h"
 static int rc_moved(void) { return rc.moved; }
+/* the speed for the web page: asked for only while that shows it, and once the way in is there (a button, or give_way=2). -1 = none */
+static volatile int g_kmh = -1;
+static volatile unsigned long g_kmh_asked;
+static void sp_look(unsigned long now) {
+    static unsigned long next;
+    struct ent me, car;
+    uint64_t r[2];
+    float v;
+    if (!g_kmh_asked || now - g_kmh_asked > 4000ul || sc.in <= 0) { g_kmh = -1; return; }
+    if ((long)(now - next) < 0 && next - now < 5000ul) return;
+    next = now + 600ul;
+    if (sc_car(&me, &car) || sc_ent(SC_SPEED, car, 0, r)) { g_kmh = -1; next = now + 1500ul; return; }
+    memcpy(&v, r, 4);
+    g_kmh = v >= 0.f && v < 300.f ? (int)(v * 3.6f + .5f) : -1;
+}
 
 static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int a;
@@ -914,6 +929,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else if (g_ad_type == 4 && !g_tx_flags) ad_say("WARN", "learn from a driver first");
         else { ow_off(); ad.gave = 0; ad_set(g_ad_type); ad.cap = AD_CAP; ad.open = 0; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
     }
+    sp_look(now);
     if (ln.on) ln_look(now);
     if (pl.on) pl_look(now);
     if (ad.mode != AD_OFF) { if (gw.pid == pid && (!g_way || !ad.type)) gw_quiet(now); ad_tick(now); }

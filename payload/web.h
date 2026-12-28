@@ -411,11 +411,17 @@ static void web_radio(int fd, const char *q) {
     web_text(fd, 200, "ok");
 }
 
-/* c = armour, unarmour, way, around, stop, set, learn, police; type and speed go with way, around and set */
+/* c = speed (km/h, -1 = none), armour, unarmour, way, around, stop, set, learn, police; type and speed go with way, around and set */
 static void web_car(int fd, const char *q) {
     char c[16], v[32];
     int t;
     if (!web_q(q, "c", c, sizeof(c))) { web_text(fd, 400, "bad request"); return; }
+    if (!strcmp(c, "speed")) {
+        g_kmh_asked = elapsed_ms();
+        snprintf(v, sizeof(v), "%d", g_st_pid ? g_kmh : -1);
+        web_text(fd, 200, v);
+        return;
+    }
     if (web_q(q, "type", v, sizeof(v))) {
         if ((t = ad_type(v)) < 0) { web_text(fd, 400, "bad type"); return; }
         if (g_ad_type != (uint32_t)t) { g_ad_type = (uint32_t)t; cfg_set("autodrive_type", ad_key(g_ad_type)); }

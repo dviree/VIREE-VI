@@ -1,5 +1,6 @@
-/* eyes.h - the own driver's way into the game (asm/eyes.s, newer game update): a list of questions a frame, and a wheel that is held every
- * frame. What own.h asks for. The list is in memory that the game's malloc gave; the code goes in with the first drive of the type "own". */
+/* eyes.h - the own driver's way into the game (asm/eyes.s, newer game update): a list of questions a frame, and with it what the wheel and
+ * the pedals are told. What own.h asks for. The list is in memory that the game's malloc gave; the code goes in with the first drive of the
+ * type "own". When the ELF is gone nobody tells the wheel anything any more, and it is the player's again. */
 #include <pthread.h>
 #include <stdarg.h>
 #include <time.h>
@@ -7,9 +8,7 @@
 #include "own.h"
 
 #define EY_MAGIC 0x4e574f56u
-#define EY_SIZE 0xa000u
-#define EY_TICK 9600000u   /* 6 ms of the console's clock (1.6 GHz) between two turns of the hold list */
-#define EY_FULL 40         /* so many turns the wheel is held without a word from here */
+#define EY_SIZE 0x9000u
 #ifndef EY_WAIT
 #define EY_WAIT 1         /* times 300 ms for an answer */
 #endif
@@ -17,8 +16,9 @@
 #define XP_OWN_PATH "/data/viree_vi/own_driver.txt"
 #endif
 static struct {
-    uint32_t pid; int in, holds, n, m; uint64_t b; pthread_t th; int runs, kind, told, turned; double asked, load;
+    uint32_t pid; int in, n, m; uint64_t b; pthread_t th; int runs, told; double asked, load;
     struct own_trip t;
+    struct own_op hold[OWN_HOLD], off[OWN_HOLD], all[OWN_OPS + OWN_HOLD];
 } ey;
 
 static int ey_wr(uint64_t a, const void *v, uint32_t n) {
@@ -35,36 +35,50 @@ static void ey_out(uint32_t pid, uint64_t base) {
     if (lx_hooks(pid, base, EY_HOOKS, 1) == 1) { lx_switch(pid, base, EY_HOOKS, 1, 0); logmsg("OK", "own driver: its way into the game is out"); }
     if (ey.pid == pid) ey.in = 0;
 }
+static int ey_put(uint32_t at, const uint8_t *code, uint32_t n) {
+    uint8_t cur[128];
+    return wr(ey.pid, sc.base + at, code, n) || rd(ey.pid, sc.base + at, cur, n) || memcmp(cur, code, n) ? -1 : 0;
+}
+static int ey_free(uint32_t at, const uint8_t *ours, uint32_t n) { /* 1 = ours, 0 = free, -1 = somebody's */
+    uint8_t cur[128];
+    if (rd(ey.pid, sc.base + at, cur, n)) return -1;
+    if (!memcmp(cur, ours, n)) return 1;
+    if (all_byte(cur, n, 0) || all_byte(cur, n, 0xcc)) return 0;
+    logmsg("WARN", "own driver: its place at %08x is used by another mod (%02x %02x %02x %02x): left alone", at, cur[0], cur[1], cur[2], cur[3]);
+    return -1;
+}
 /* 0 = in */
 static int ey_open(void) {
-    uint8_t cur[sizeof EY_CODE], code[sizeof EY_CODE];
+    uint8_t code[sizeof EY_CODE], none[sizeof EY_CODE] = { 0 };
     uint64_t b = 0, mal = 0, r[2] = { 0, 0 };
     uint32_t magic = 0;
-    if (ey.pid != sc.pid) { ey.pid = sc.pid; ey.in = ey.holds = 0; ey.b = 0; }
+    int main_, plain;
+    if (ey.pid != sc.pid) { ey.pid = sc.pid; ey.in = ey.n = ey.m = 0; ey.b = 0; }
     if (ey.in) return ey.in > 0 ? 0 : -1;
     memcpy(code, EY_CODE, sizeof code);
-    if (rd(ey.pid, sc.base + EY_CAVE, cur, sizeof cur)) return -1;
-    memcpy(&b, cur + EY_BLOCK, 8);
+    if (rd(ey.pid, sc.base + EY_CAVE + EY_BLOCK, &b, 8)) return -1;
     memcpy(code + EY_BLOCK, &b, 8);
-    if (memcmp(cur, code, sizeof cur)) {
-        if (!all_byte(cur, sizeof cur, 0) && !all_byte(cur, sizeof cur, 0xcc)) { ey.in = -1; logmsg("WARN", "own driver: its place is used by another mod: left alone"); return -1; }
-        memset(code + EY_BLOCK, 0, 8);
-        b = 0;
-        if (wr(ey.pid, sc.base + EY_CAVE, code, sizeof code) || rd(ey.pid, sc.base + EY_CAVE, cur, sizeof cur) || memcmp(cur, code, sizeof cur)) { logmsg("WARN", "own driver: could not be written"); return -1; }
-    }
-    if (b && (rd(ey.pid, b, &magic, 4) || magic != EY_MAGIC)) b = 0;
-    if (!b) {
-        static const uint8_t none[EY_SIZE];
-        uint32_t h[8] = { EY_MAGIC, 0, 0, 0, 0, 0, 0, EY_TICK };
+    main_ = ey_free(EY_CAVE, code, sizeof code);
+    plain = ey_free(EY_PLAIN, EY_PLAIN_CODE, sizeof EY_PLAIN_CODE);
+    if (main_ < 0 || plain < 0) { ey.in = -1; return -1; }
+    if (!main_ || rd(ey.pid, b, &magic, 4) || magic != EY_MAGIC) b = 0;
+    if (!b) { /* the stub that asks for the memory stands where the code will be, for that one call */
+        uint32_t h[2] = { EY_MAGIC, 0 };
+        int bad;
         if (xp_malloc_of(ey.pid, &mal) || !mal) { ey.in = -1; logmsg("WARN", "own driver: the game's malloc was not found"); return -1; }
-        if (sc_call(EY_MEMORY, (uint64_t[10]){ mal, EY_SIZE }, r)) return -1;
+        if (ey_put(EY_CAVE, none, sizeof none) || ey_put(EY_CAVE, EY_MEMORY_CODE, sizeof EY_MEMORY_CODE)) { logmsg("WARN", "own driver: could not be written"); return -1; }
+        bad = sc_call(EY_CAVE, (uint64_t[10]){ mal, EY_SIZE }, r);
+        if (bad && sc_state() == 2) { ey.in = -1; logmsg("WARN", "own driver: the game does not come back with its memory"); return -1; } /* it may still run there */
+        ey_put(EY_CAVE, none, sizeof none);
+        if (bad) { logmsg("WARN", "own driver: no answer from the game: paused?"); return -1; }
         b = r[0];
         if (b < 0x10000 || b & 7 || b >> 47) { logmsg("WARN", "own driver: the game gave no memory"); return -1; }
-        if (ey_wr(b, none, EY_SIZE) || ey_wr(b, h, sizeof h) || wr(ey.pid, sc.base + EY_CAVE + EY_BLOCK, &b, 8)) return -1;
+        if (ey_wr(b, h, sizeof h)) { logmsg("WARN", "own driver: its memory cannot be written"); return -1; }
+        memcpy(code + EY_BLOCK, &b, 8);
     }
     ey.b = b;
-    if (ey_u32(8, 0) || ey_u32(0x10, 0) || ey_u32(0x1c, EY_TICK)) return -1;
-    if (lx_hooks(ey.pid, sc.base, EY_HOOKS, 1) != 1 && lx_switch(ey.pid, sc.base, EY_HOOKS, 1, 1)) { logmsg("WARN", "own driver: could not be written"); return -1; }
+    if (ey_u32(8, 0) || ey_put(EY_PLAIN, EY_PLAIN_CODE, sizeof EY_PLAIN_CODE) || ey_put(EY_CAVE, code, sizeof code) ||
+        (lx_hooks(ey.pid, sc.base, EY_HOOKS, 1) != 1 && lx_switch(ey.pid, sc.base, EY_HOOKS, 1, 1))) { logmsg("WARN", "own driver: could not be written"); return -1; }
     ey.in = 1;
     logmsg("OK", "own driver: its way into the game is in");
     return 0;
@@ -76,13 +90,22 @@ double own_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); re
 void own_wait(int ms) { usleep((unsigned)ms * 1000u); }
 double own_load(void) { return ey.load; }
 uint64_t own_out(int i, int k) { return ey.b + 0x100 + (uint64_t)i * 0x100 + 0x80 + (uint64_t)k * 16; }
-int own_ask(struct own_op *o, int n) {
-    uint32_t s = 0, w[2] = { 1, (uint32_t)n };
-    uint64_t took = 0;
-    if (n < 1 || n > OWN_OPS || ey.in <= 0) return -1;
+/* the calls, and what is held after them */
+static int ey_run(const struct own_op *o, int n, const struct own_op *h, int m) {
+    uint32_t s = 0, w[2] = { 1, (uint32_t)(n + m) }, took = 0;
+    if (n + m < 1 || n > OWN_OPS || m > OWN_HOLD || ey.in <= 0) return -1;
     for (int i = 0; i < 20 && own_now() - ey.asked < .014; i++) usleep(1000); /* no more than once a frame */
     if (rd(ey.pid, ey.b + 8, &s, 4) || s == 1 || s == 2) return -1; /* the one before still runs */
-    if (ey_wr(ey.b + 0x100, o, (uint32_t)n * 0x100u) || wr(ey.pid, ey.b + 0xc, w + 1, 4) || wr(ey.pid, ey.b + 8, w, 4)) return -1;
+    if (n) memcpy(ey.all, o, (size_t)n * sizeof *o);
+    if (m) memcpy(ey.all + n, h, (size_t)m * sizeof *h);
+    for (int i = 0; i < n + m; i++) {
+        uint64_t at = ey.b + 0x100 + (uint64_t)i * 0x100;
+        struct own_op *q = ey.all + i;
+        q->args = at + 0x20; q->many = 12;
+        q->back = q->flags & 4 && i + 1 < n + m ? at + 0x120 : at + 0xc0;
+        if (!q->fn) q->flags = 0;
+    }
+    if (ey_wr(ey.b + 0x100, ey.all, (uint32_t)(n + m) * 0x100u) || wr(ey.pid, ey.b + 0xc, w + 1, 4) || wr(ey.pid, ey.b + 8, w, 4)) return -1;
     for (int i = 0; i < 300 * EY_WAIT; i++) {
         usleep(i < 40 ? 500 : 1000);
         if (rd(ey.pid, ey.b + 8, &s, 4)) return -1;
@@ -95,32 +118,25 @@ int own_ask(struct own_op *o, int n) {
         for (int i = 0; i < 50 && s == 2; i++) { usleep(1000); if (rd(ey.pid, ey.b + 8, &s, 4)) return -1; }
     }
     ey.asked = own_now();
-    if (s != 3 || ey_rd(ey.b + 0x100, o, (uint32_t)n * 0x100u)) return -1;
-    if (!rd(ey.pid, ey.b + 0x30, &took, 8)) ey.load = (double)took / 1.6e6;
+    if (s != 3) return -1;
+    if (!rd(ey.pid, ey.b + 0x30, &took, 4)) ey.load = (double)took / 1.6e6;
     return 0;
 }
-static void ey_quiet(void) { /* the hold list is over: its release list runs, once */
-    uint32_t left = 1;
-    if (!ey.holds) return;
-    ey_u32(0x10, 1);
-    for (int i = 0; i < 100 * EY_WAIT && !rd(ey.pid, ey.b + 0x10, &left, 4) && left; i++) usleep(1000);
-    ey_u32(0x10, 0);
-    ey.holds = 0;
+int own_ask(struct own_op *o, int n) { return ey_run(o, n, ey.hold, ey.n) || ey_rd(ey.b + 0x100, o, (uint32_t)n * 0x100u) ? -1 : 0; }
+static void ey_quiet(void) { /* nothing is held any more. What does not end by itself is ended, also when the game was paused just then */
+    int m = ey.m;
+    ey.n = ey.m = 0;
+    for (int i = 0; m && i < 5 && ey_run(NULL, 0, ey.off, m); i++) usleep(20000);
 }
 void own_hold(const struct own_op *o, int n, const struct own_op *off, int m) {
     ey_quiet();
-    usleep(1000);
-    if (n > OWN_HOLD || m > OWN_HOLD || ey_u32(0x14, 0) || ey_u32(0x18, 0)) return;
-    if (ey_wr(ey.b + 0x8000, o, (uint32_t)n * 0x100u) || (m && ey_wr(ey.b + 0x9000, off, (uint32_t)m * 0x100u))) return;
-    if (ey_u32(0x14, (uint32_t)n) || ey_u32(0x18, (uint32_t)m)) return;
-    ey.holds = 1;
+    if (n > OWN_HOLD || m > OWN_HOLD) return;
+    memcpy(ey.hold, o, (size_t)n * sizeof *o);
+    if (m) memcpy(ey.off, off, (size_t)m * sizeof *off);
+    ey.n = n; ey.m = m;
 }
-void own_values(int i, uint64_t v, int at) { if (ey.holds) wr(ey.pid, ey.b + 0x8000 + (uint64_t)i * 0x100 + 0x20 + (uint64_t)at * 8, &v, 8); }
-void own_keep(int turns) {
-    if (!ey.holds) return;
-    if (turns > 1) ey_u32(0x10, (uint32_t)turns);
-    else ey_quiet();
-}
+void own_values(int i, uint64_t v, int at) { if (i < ey.n) ey.hold[i].a[at] = v; }
+void own_release(void) { ey_quiet(); }
 int own_route(int slot, float (*p)[4], int most, uint32_t *sum) {
     uint64_t m = 0, s = 0;
     int32_t n = 0;
