@@ -1,0 +1,129 @@
+/* race.h - Auto Drive in a race: along the race's own course (newer game update).
+ * The game keeps its routes in slots; 0 is the player's waypoint, 1 the mission's. A race's course is in slot 1 as a route of kind 3
+ * (through points; after sephirods' Coil FSD, MIT, whose radar leaves such a one out). The slots are only read. The car is sent to a
+ * point of the course some seconds ahead, and to the next before it gets there.
+ */
+#define RC_ROUTES 0x0e6876b0u /* +0x30 = the slots, as GET_POINTS_COUNT_OF_ROUTE_IN_GPS_SLOT and GET_POINT_OF_ROUTE_IN_GPS_SLOT read them */
+#define RC_SLOT 0x2fb90u
+#define RC_KIND 0x2f990u
+#define RC_MOST 2559
+
+static struct {
+    int n, at, back, kind, moved, turns, off; uint32_t sum, type;
+    unsigned long look, sent, gone;
+    float p[RC_MOST][2], z[RC_MOST];
+} rc;
+
+/* the course. Number of points; 0 = there is none; -1 = cannot be read now */
+static int rc_read(void) {
+    static float b[RC_MOST][4];
+    uint64_t m = 0, s = 0;
+    int32_t n = 0;
+    uint8_t kind = 0;
+    float e[3][4];
+    uint32_t sum = 2166136261u;
+    if (rd(sc.pid, sc.base + RC_ROUTES, &m, 8) || !m || rd(sc.pid, m + 0x30, &s, 8) || !s) return -1;
+    s += RC_SLOT;
+    if (rd(sc.pid, s + 0x10, &n, 4)) return -1;
+    if (n < 2 || n > RC_MOST) return 0;
+    rd(sc.pid, s + RC_KIND, &kind, 1);
+    if (rd(sc.pid, s + 0xa0, e[0], 16) || rd(sc.pid, s + 0xa0 + 16ull * (uint32_t)(n / 2), e[1], 16) || rd(sc.pid, s + 0xa0 + 16ull * (uint32_t)(n - 1), e[2], 16)) return -1;
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 8; k++) sum = (sum ^ ((uint8_t *)e[i])[k]) * 16777619u;
+    sum = (sum ^ (uint32_t)n) * 16777619u;
+    if (rc.n && sum == rc.sum) return rc.n;
+    for (int i = 0; i < n; i += 256) if (rd(sc.pid, s + 0xa0 + 16ull * (uint32_t)i, b[i], (size_t)(n - i < 256 ? n - i : 256) * 16)) return -1;
+    for (int i = 0; i < n; i++) if (!__builtin_isfinite(b[i][0]) || !__builtin_isfinite(b[i][1]) || !__builtin_isfinite(b[i][2])) return -1;
+    for (int i = 0; i < n; i++) { rc.p[i][0] = b[i][0]; rc.p[i][1] = b[i][1]; rc.z[i] = b[i][2]; }
+    rc.n = n; rc.sum = sum; rc.kind = kind; rc.at = -1;
+    return n;
+}
+#define RC(i) (rc.back ? rc.n - 1 - (i) : (i))
+/* where on it the car is. A course can cross itself and come back to its start: only a stretch ahead of the last place is looked at */
+static float rc_place(const float at[4], const float dir[2]) {
+    int from = rc.at < 0 ? 0 : rc.at, best = from;
+    float least = 1e9f, len = 0.f;
+    if (rc.at < 0) { /* new: which way does it go? as the car points, on the stretch next to it */
+        float side = 0.f;
+        for (int i = 0; i + 1 < rc.n; i++) {
+            float x = rc.p[i][0] - at[0], y = rc.p[i][1] - at[1], d = gw_len(x, y), gx = rc.p[i + 1][0] - rc.p[i][0], gy = rc.p[i + 1][1] - rc.p[i][1];
+            if (d < least - .01f) { least = d; side = gx * dir[0] + gy * dir[1]; }
+        }
+        rc.back = side < 0.f;
+        least = 1e9f;
+    }
+    for (int i = from; i < rc.n && len < 400.f; i++) {
+        const float *q = rc.p[RC(i)];
+        float d = gw_len(q[0] - at[0], q[1] - at[1]);
+        if (d < least) { least = d; best = i; }
+        if (rc.at >= 0 && i + 1 < rc.n) len += gw_len(rc.p[RC(i + 1)][0] - q[0], rc.p[RC(i + 1)][1] - q[1]);
+    }
+    rc.at = best;
+    return least;
+}
+static int rc_send(const float at[4], float v, unsigned long now) {
+    float want = v * 8.f < 200.f ? 200.f : v * 8.f > 600.f ? 600.f : v * 8.f, len = 0.f, to[4];
+    int i = rc.at, tries = ad.tries;
+    for (; i + 1 < rc.n && len < want; i++) len += gw_len(rc.p[RC(i + 1)][0] - rc.p[RC(i)][0], rc.p[RC(i + 1)][1] - rc.p[RC(i)][1]);
+    to[0] = rc.p[RC(i)][0]; to[1] = rc.p[RC(i)][1]; to[2] = rc.z[RC(i)]; to[3] = 0.f;
+    ad_target(to, at);
+    ad.tries = tries;
+    rc.sent = now;
+    rc.turns++;
+    return ad_task();
+}
+static int rc_go(const float at[4], unsigned long now) {
+    uint64_t r[2];
+    float dir[2] = { 0.f, 1.f };
+    uint32_t fn = gw_ahead();
+    rc.n = 0; rc.at = -1;
+    if (rc_read() < 2) return 1;
+    if (fn && sc_ent(fn, ad.car, 0, r)) return -1;
+    if (fn) memcpy(dir, r, 8);
+    float off = rc_place(at, dir);
+    rc.moved = rc.turns = rc.off = 0; rc.gone = 0;
+    rc.look = now + 800ul;
+    logmsg("INFO", "race: a course of %d points, kind %d, %s, you are %.0f m from it, at %d", rc.n, rc.kind, rc.back ? "read backwards" : "forwards", (double)off, rc.at);
+    return rc_send(at, 0.f, now);
+}
+/* 1 = nothing more to do in this look */
+static int rc_tick(const float at[4], float v, unsigned long now) {
+    float left;
+    uint32_t was = rc.sum;
+    int n;
+    if (v > 5.f) rc.moved = 1;
+    if ((long)(now - rc.look) < 0) return !rc.moved;
+    rc.look = now + 800ul;
+    if ((n = rc_read()) < 0) return 1;
+    if (!n) { /* over, or between two courses */
+        if (!rc.gone) rc.gone = now;
+        if (now - rc.gone < 4000ul) return 1;
+        logmsg("OK", "race: the course is gone (sent %d times)", rc.turns);
+        ad.why = "the race is over";
+        sc_call(SC_TEMP, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, 1, 3000 }, NULL);
+        ad.mode = AD_STOPPING;
+        ad.until = now + 4000ul;
+        return 1;
+    }
+    rc.gone = 0;
+    if (rc.sum != was) {
+        uint64_t r[2];
+        float dir[2] = { 0.f, 1.f };
+        uint32_t fn = gw_ahead();
+        if (fn && sc_ent(fn, ad.car, 0, r)) { rc.sum = 0; return 1; }
+        if (fn) memcpy(dir, r, 8);
+        rc_place(at, dir);
+        if (rc.turns < 60) logmsg("INFO", "race: a new course, %d points, %s", rc.n, rc.back ? "read backwards" : "forwards");
+        rc_send(at, v, now);
+        return 1;
+    }
+    float off = rc_place(at, NULL);
+    if (off > 60.f && rc.off++ < 10) logmsg("INFO", "race: %.0f m beside the course, at %d of %d", (double)off, rc.at, rc.n);
+    if (!rc.moved) { /* on the grid: the game holds the car; asked again so that it goes when it may */
+        if (now - rc.sent > 3000ul) rc_send(at, v, now);
+        return 1;
+    }
+    if (ad.backing) return 0;
+    left = ad_dist(at, ad.to);
+    if (left < (v * 4.f < 100.f ? 100.f : v * 4.f) && RC(rc.n - 1) >= 0 && (ad.to[0] != rc.p[RC(rc.n - 1)][0] || ad.to[1] != rc.p[RC(rc.n - 1)][1])) { rc_send(at, v, now); return 1; }
+    return 0;
+}

@@ -91,6 +91,8 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 /* calls.h: the game's side */
 static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
   uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int nodes, sea; volatile int stars; float mid[4], wide; float hx, hy; volatile int pf[2], sets; volatile uint64_t who; int engine, starts, nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+/* k 99ths of a circle, without the math library */
+static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ double n=x*0.997986676472+y*0.063423919657; y=y*0.997986676472-x*0.063423919657; x=n; } *s=(float)x; *c=(float)y; }
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
@@ -1098,6 +1100,21 @@ int main(void){
       { struct ent e={0xCA,1}; uint64_t me=ln_obj(e); CHECK(me==VO && !gw_behind(e,1200), "behind: nobody"); SQ(OB,0,94); CHECK(gw_behind(e,1200), "behind: from the drivers' list"); SQ(OB,0,91); CHECK(!gw_behind(e,1200) && gw_behind(e,2800), "behind: as far as it would go"); SQ(OB,0,106); CHECK(!gw_behind(e,2800), "behind: ahead is not behind"); cg.hy=-1; CHECK(gw_behind(e,2800), "behind: by the car's own direction"); cg.hy=1;
         const uint32_t PO=0xd21a000, ST2=0xd21c000; U64(GW_POOLS+16)=PO; U64(PO)=ST2; U32(PO+8)=0x100; U32(PO+12)=8; memcpy(MEM+ST2+0x200,MEM+VO,0x100); MEM[ST2+0x630]=2; U32(ST2+0x69c)=0x40006; SQ(ST2+0x600,0,94);
         uint32_t L=0; for(uint32_t k=0xd200000;k<0xd220000;k+=8) if(U64(k)==VO && k!=0xd211078) { L=k; } CHECK(L, "behind: the car's own entry"); uint64_t was=U64(L); U64(L)=ST2+0x200; SQ(OB,0,200); CHECK(ln_obj(e)!=ST2+0x200 || gw_behind(e,1200), "behind: a parked one, from the game's list of vehicles"); U64(L)=was; U64(GW_POOLS+16)=0; } cg.speed=30; DRV(800); cg.speed=0; DRV(30000); CHECK(ad.mode==AD_WAY, "crash: keeps trying"); DRV(60000); CHECK(ad.mode==AD_OFF, "crash: but not for ever"); cg.speed=20; g_way=w; U64(0xd211078)=0; }
+      { /* race.h: a round course of 1 km, 100 points, the car on its line */ int kw=g_way, kt=g_ad_type; const uint32_t GM=0xd21e000; const uint64_t SL=0xc000000; float kp[4]; memcpy(kp,cg.pos,16); g_way=0; g_flee=1; cg.stars=2;
+        #define RP(i,x,y) do{ float q_[4]={(x),(y),9,0}; memcpy(MEM+SL+RC_SLOT+0xa0+16*(i),q_,16); }while(0)
+        #define CIRC(i,rev) do{ float s_,c_; round_at((rev)?99-(i):(i),&s_,&c_); RP(i,2000+160*s_,3000-160*c_); }while(0)
+        #define ONIT(k) do{ float s_,c_; round_at(k,&s_,&c_); cg.pos[0]=2000+160*s_; cg.pos[1]=3000-160*c_; }while(0)
+        U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.apno=0; g_ad_type=1; g_ad_ask=3; DRV(1000); g_ad_ask=8; DRV(1000); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"no race"), "race: no course: says so");
+        U64(RC_ROUTES)=GM; U64(GM+0x30)=SL; U32(SL+RC_SLOT+0x10)=100; MEM[SL+RC_SLOT+RC_KIND]=3; for(int i=0;i<100;i++) CIRC(i,0); ONIT(0); cg.hx=1; cg.hy=0; cg.speed=0; cg.temp=0; cg.autos=0;
+        g_ad_ask=8; DRV(600); CHECK(ad.mode==AD_RACE && ad.type==AD_PARTNER && !rc.back && rc.kind==3 && cg.autos==2 && ad.to[0]>2100 && ad.to[1]<3080 && ad.to[2]==9.f && !(cg.astyle&AD_GPS), "race: 200 m ahead on the course");
+        DRV(14000); CHECK(ad.mode==AD_RACE && !cg.temp && !ad.tries && ad.ap>0 && cg.autos>=8, "race: on the grid: neither backs up nor gives up, asked again");
+        { int bad=0, sent=rc.turns; float lx=ad.to[0], ly=ad.to[1]; cg.speed=50; for(int k=0;k<96;k+=2){ ONIT(k); DRV(400); if(ad.mode!=AD_RACE) bad++; if(rc.at<k-6||rc.at>k+2) bad++; }
+          CHECK(!bad && rc.turns>sent+1 && (ad.to[0]!=lx||ad.to[1]!=ly), "race: once round: always at its place, also where start and finish meet"); CHECK(ad.to[0]==rc.p[99][0] && ad.to[1]==rc.p[99][1], "race: the last stretch: to the finish"); sent=rc.turns; ONIT(98); DRV(3000); CHECK(rc.turns==sent, "race: and no further"); }
+        CHECK(ad.race==3 && cg.racemod==1.f && ad.mode==AD_RACE, "race: the driver races; the police are no reason to leave it");
+        for(int i=0;i<100;i++) CIRC(99-i,1); ONIT(0); cg.hx=1; DRV(1600); CHECK(ad.mode==AD_RACE && rc.back && ad.to[0]>2050, "race: the next course, stored backwards: the way the car points"); for(int i=0;i<100;i++) CIRC(99-i,0); U32(SL+RC_SLOT+0x10)=99; ONIT(3); DRV(1600); CHECK(!rc.back && rc.n==99 && ad.to[0]>2050, "race: and one stored forwards again");
+        cg.temp=0; cg.speed=0; DRV(9000); CHECK(cg.temp==3||ad.push||ad.backing, "race: stuck once it has started: gets loose"); cg.speed=50; DRV(3000);
+        U32(SL+RC_SLOT+0x10)=0; DRV(2400); CHECK(ad.mode==AD_RACE, "race: the course gone for a moment"); cg.temp=0; DRV(3600); CHECK(cg.temp==1 && ad.mode==AD_STOPPING, "race: over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"race is over") && !ad.race, "race: and says so");
+        cg.stars=0; cg.hx=0; cg.hy=1; U64(RC_ROUTES)=0; memcpy(cg.pos,kp,16); g_way=kw; g_ad_type=kt; U64(0xd211078)=0; cg.speed=20; T+=20000; }
       { /* flee.h */ int kw=g_way, kt=g_ad_type; g_way=0; g_ad_ask=3; DRV(1000); U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.apno=0; T+=20000;
         /* models: the car ahead's one is the police's */
         const uint32_t ML=0xd21d000, MI=0xd21d400, MP=0xd21d800; U64(FL_MODELS)=ML; U32(FL_MODELS+8)=16; U64(OB+0x20)=MI; U32(MI+0x5c)=0xffc00003; U64(ML+3*16)=MP; MEM[MP+0x407]=4;
