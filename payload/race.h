@@ -108,6 +108,7 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
         if (!rc.gone) rc.gone = now;
         if (now - rc.gone < 4000ul) return 1;
         logmsg("OK", "race: the course is gone (sent %d times)", rc.turns);
+        ow_off();
         ad.why = "the race is over";
         sc_call(SC_TEMP, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, 1, 3000 }, NULL);
         ad.mode = AD_STOPPING;
