@@ -9,7 +9,7 @@
 #define RC_MOST 2559
 
 static struct {
-    int n, at, back, kind, moved, turns, off; uint32_t sum, type;
+    int n, at, back, kind, moved, turns, off, goal; uint32_t sum, type;
     unsigned long look, sent, gone;
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
@@ -60,15 +60,25 @@ static float rc_place(const float at[4], const float dir[2]) {
     rc.at = best;
     return least;
 }
+/* the point to send it to: far, as the game's driver slows down for the end of its way, but not so far that there is a shorter way than the course */
+static int rc_ahead(const float at[4], float v) {
+    float want = v * 14.f < 500.f ? 500.f : v * 14.f > 1200.f ? 1200.f : v * 14.f, len = 0.f;
+    int i = rc.at;
+    for (; i + 1 < rc.n && len < want; i++) {
+        const float *p = rc.p[RC(i)], *q = rc.p[RC(i + 1)];
+        len += gw_len(q[0] - p[0], q[1] - p[1]);
+        if (len > 200.f && gw_len(q[0] - at[0], q[1] - at[1]) < .85f * len) return i + 1;
+    }
+    return i;
+}
 static int rc_send(const float at[4], float v, unsigned long now) {
-    float want = v * 8.f < 200.f ? 200.f : v * 8.f > 600.f ? 600.f : v * 8.f, len = 0.f, to[4];
-    int i = rc.at, tries = ad.tries;
-    for (; i + 1 < rc.n && len < want; i++) len += gw_len(rc.p[RC(i + 1)][0] - rc.p[RC(i)][0], rc.p[RC(i + 1)][1] - rc.p[RC(i)][1]);
+    float to[4];
+    int i = rc_ahead(at, v), tries = ad.tries;
     to[0] = rc.p[RC(i)][0]; to[1] = rc.p[RC(i)][1]; to[2] = rc.z[RC(i)]; to[3] = 0.f;
     ad_target(to, at);
     ad.tries = tries;
-    rc.sent = now;
-    rc.turns++;
+    rc.sent = now; rc.goal = i;
+    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away", (double)v * 3.6, rc.at, rc.n, i, (double)ad_dist(at, to));
     return ad_task();
 }
 static int rc_go(const float at[4], unsigned long now) {
@@ -124,6 +134,10 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     }
     if (ad.backing) return 0;
     left = ad_dist(at, ad.to);
-    if (left < (v * 4.f < 100.f ? 100.f : v * 4.f) && RC(rc.n - 1) >= 0 && (ad.to[0] != rc.p[RC(rc.n - 1)][0] || ad.to[1] != rc.p[RC(rc.n - 1)][1])) { rc_send(at, v, now); return 1; }
+    if (left < (v * 9.f < 300.f ? 300.f : v * 9.f) && now - rc.sent > 1500ul && rc.goal < rc.n - 1) {
+        int i = rc_ahead(at, v);
+        const float *p = rc.p[RC(i)];
+        if (i > rc.goal && (i == rc.n - 1 || left < 100.f || gw_len(p[0] - ad.to[0], p[1] - ad.to[1]) > 80.f)) { rc_send(at, v, now); return 1; }
+    }
     return 0;
 }
