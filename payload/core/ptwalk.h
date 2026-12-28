@@ -27,3 +27,8 @@ int ptwalk_read(uint32_t pid, uint64_t va, void *out, uint64_t len);
  * ptwalk_space still gives the same value before using it. */
 uint64_t ptwalk_space(uint32_t pid);
 int ptwalk_read_in(uint64_t space, uint64_t va, void *out, uint64_t len);
+
+/* The same for many small ones: the process is looked up once, and only checked before each (its pid, its vmspace, its page
+ * tables), which takes a fraction of the time that mdbg_* does. */
+int ptwalk_read_quick(uint32_t pid, uint64_t va, void *out, uint64_t len);
+int ptwalk_write_quick(uint32_t pid, uint64_t va, const void *src, uint64_t len);

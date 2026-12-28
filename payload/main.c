@@ -970,7 +970,18 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 #include "radio.h"
 #include "fg.h"
 #include "extras.h"
+/* the quick way for what is asked many times a second (calls.h and what is in it), the usual one where that fails. A word of up to
+ * 4 bytes may be changed by the game between being written and being read back: that is no failure */
+static int rdq(uint32_t pid, uint64_t a, void *o, uint32_t n) { return ptwalk_read_quick(pid, a, o, n) == PTWALK_OK ? 0 : rd(pid, a, o, n); }
+static int wrq(uint32_t pid, uint64_t a, const void *v, uint32_t n) {
+    int r = ptwalk_write_quick(pid, a, v, n);
+    return r == PTWALK_OK || (r == PTWALK_VERIFY_FAILED && n <= 4) ? 0 : wr(pid, a, v, n);
+}
+#define rd(...) rdq(__VA_ARGS__)
+#define wr(...) wrq(__VA_ARGS__)
 #include "calls.h"
+#undef rd
+#undef wr
 #include "sprint.h"
 #include "web.h"
 #include "tile.h"

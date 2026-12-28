@@ -9,6 +9,11 @@
 - `tests/emulate.py` — emulator tests. `diagnostics/` — test XMLs sent to the user (not part of releases).
 - `.github/workflows/build.yml` — CI; publishes a release on a `v*` tag or a manual run with a version.
 
+## Console facts from the v2.0.66 log (fixed in v2.0.68, not confirmed)
+- give_way=1, 42-72 cars seen, 0-3 ahead, 0 asked: the Entity was not in the object's +0x10 list. GET_PED_NEARBY_VEHICLES writes a pointer to a script array (+8 u16 count, +0x10 element size 16, Entities from +0x28); `gw_list` reads it.
+- Own driver: steering test cut short each time, frames 136-200 ms (limit 120). `ptwalk_read_quick`/`ptwalk_write_quick` for calls.h and what it includes; no lookAround during a test; hold at 80 km/h for 40 s at most (`ad.tested`).
+- Next log to look at: "traffic: ... in the game's own list", "way 1 ... the longest N ms".
+
 ## Leonida extras, newer game update (v2.0.26, payload/extras.h + sticks.h, tools/leonida.py)
 - RVA: baggie 0x08ecb000 (state 0x0e6e2f60), stick_ask 0x08ecbf40, sticks state 0x0e6e2aa0 (0x210 B), storm sky 0x0e6e2930 (0x170 B) + note 0x0e6e2ff0. tools/leonida.py checks overlaps.
 - The game's code memory is execute-only: code in a cave must not read constants from there (`exec_only` in tools/leonida.py checks). Guards: one part at a time, files `<part>-<version>.trying` in the data folder.

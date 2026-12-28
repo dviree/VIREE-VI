@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.68
+
+- **The traffic makes way**: a log from the console showed up to 72 cars around, some of them ahead, and none asked. The ids of the cars were looked for in the wrong place; they are in the list that the game makes when asked for the cars around (layout after VISE by letilav0, MIT). The log now says how many had no id or no driver.
+- **Own driver**: each test of the steering was cut short because a frame took 136 to 200 ms. The game's memory is read in a quicker way, and the other cars are not looked up during the test. While it waits for the test the car may do 80 km/h instead of 60, and after 40 s its full speed.
+- **Own driver**: a car that stood still while the test was waited for is noticed and got going again.
+- Not confirmed on a console yet.
+
 ## v2.0.67
 
 - **The car's speed on the TV**: a line at the bottom of the screen, where the subtitles are. Page Bil, **Fart på tv:n**: off, while Auto Drive drives (as it comes), or in every car. The way in is after VISE by letilav0 (MIT). Not confirmed on a console yet.
