@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.87
+
+- **Racing** no longer steers or brakes for people on foot, on the way to a waypoint and in races, as the user asked. AutoDriveUnlocked's own driver goes round them; its Speed 4 with the game's driver ignores them, as here. Until the steering test is done the game's driver is told the same. The other driving types are unchanged.
+
 ## v2.0.86
 
 - **Quiet siren** uses the game's own function for it now, SET_VEHICLE_ACT_AS_IF_HAS_SIREN_ON (name and use as in LPDFR and ViceHook): no sound to turn off, no lights. Still off by default.

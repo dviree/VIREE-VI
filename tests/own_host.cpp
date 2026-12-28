@@ -20,6 +20,9 @@ static struct World {
     std::vector<Vec> way;            // the lane that the game's line is in; another one of the same direction at +3.7
     std::vector<double> at;          // m to each of its points
     std::vector<Other> cars;
+    std::vector<Vec> folk;           // m along and beside: they stand there
+    int ran = 0; double least = 99;  // over how many; the slowest it was near one
+    bool over = false;
     double hill = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
@@ -56,6 +59,7 @@ static struct World {
             const Vec c = point(cars[i].s, cars[i].d), h{std::cos(heading(cars[i].s)), std::sin(heading(cars[i].s))}, to = p - c;
             if (std::fabs(gps::dot(to, h)) < 2.4 && std::fabs(gps::dot(to, gps::leftOf(h))) < 1) return *car = int(i), true;
         }
+        for (size_t i = 0; i < folk.size(); i++) if (gps::length(p - point(folk[i].x, folk[i].y)) < 0.35) return *car = 0x100 + int(i), true;
         find(p, &s, &d);
         *car = -1;
         return d < -5.5 || d > 8.5;
@@ -124,6 +128,7 @@ static void step(double dt) {
             w.sinceHit = 0; if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
         }
     }
+    for (const Vec& o : w.folk) if (std::fabs(o.x - s) < 2.4) w.least = std::min(w.least, w.v), w.ran += std::fabs(o.y - d) < 1.2;
     static double next = 0;
     if (w.t < next - 5) next = 0;
     if (g_show && w.t > next) next = w.t + 1, printf("%.1f s %.0f d %.1f v %.0f km/h state %d steer %.2f gas %.2f brake %.2f\n", w.t, s, d, w.v * 3.6, g_own_state, w.steer, w.gas, w.brake);
@@ -180,7 +185,7 @@ int own_ask(own_op* o, int n) {
         case 0x06cb55c0: case 0x06cc14d0: break;
         case 0x06c38560: if (q.a[0] != 0x1E) w.bad++; w.cleared++; break;
         case 0x06c4fd40: if (!car) w.bad++; w.cleared++; break;
-        case 0x06a10cc0: q.ret[0] = 1; break;
+        case 0x06a10cc0: q.ret[0] = q.a[0] < 0x600; break;
         case 0x06cb8560: q.ret[0] = 1; if (w.cars[size_t(q.a[0] - 0x500)].parked) q.ret[0] = 0; break;
         default: w.bad++; if (g_show) printf("unknown %x\n", q.fn);
         }
@@ -208,7 +213,7 @@ int own_cars(own_car* c, int) {
     }
     return n;
 }
-int own_kind(const uint64_t e[2]) { return e[0] >= 0x500 && e[0] < 0x600 ? 2 : 0; }
+int own_kind(const uint64_t e[2]) { return e[0] >= 0x600 && e[0] < 0x700 ? 3 : e[0] >= 0x500 && e[0] < 0x600 ? 2 : 0; }
 int own_entity(uint64_t obj, uint64_t e[2]) { if (obj < 0x2000) return -1; e[0] = 0x500 + (obj - 0x2000) / 0x100, e[1] = 0; return 0; }
 int own_model(uint64_t model, uint64_t* key) { return *key = model << 32, 0; }
 double own_now(void) { return w.t; }
@@ -233,7 +238,7 @@ static void road(const std::vector<std::pair<double, double>>& parts) { // m, an
     w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = 0.3;
 }
 static void go(const char* what, double seconds) {
-    own_trip t = {{0x1E, 0x1F}, {0x3E, 0x3F}, 0x40007, w.race, w.race, {float(w.way.back().x), float(w.way.back().y), 10}};
+    own_trip t = {{0x1E, 0x1F}, {0x3E, 0x3F}, 0x40007, w.race, w.race, {float(w.way.back().x), float(w.way.back().y), 10}, w.over};
     w.stopAt = seconds, g_own_stop = 0, g_thinks = 0;
     if (g_show) printf("==== %s\n", what);
     own_drive(&t);
@@ -304,6 +309,20 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     g_file.clear(), g_file["hands"] = "1", road({{500, 0}, {24, -1.57}, {300, 0}, {24, 1.57}, {300, 0}}), go("street corners", 120);
     printf("     indicators: %d on the straight, %d right, %d left, %d wrong\n", w.straight, w.right, w.lefts, w.wrong);
     CHECK(!w.straight && w.right > 10 && w.lefts > 10 && !w.wrong && !g_own_turn, "it signals the turns, the right way, and only them");
+    }
+    PART {
+    for (int over = 0; over < 2; over++) {
+        g_file.clear(), g_file["hands"] = "1", road({{1200, 0}}), w.over = over;
+        for (double d : {-1.5, 0., 1.5}) w.folk.push_back({600, d}), w.folk.push_back({900, d});
+        go(over ? "people on the road, type racing" : "people on the road, type own", 120);
+        printf("     over them for %d frames, %.0f km/h at the slowest there\n", w.ran, w.least * 3.6);
+        CHECK(w.far > w.length() - 40 && !w.walls && !w.bad, "gets there");
+        CHECK(over ? w.ran > 0 && w.least > 25 : !w.ran, over ? "racing: straight on, without slowing down for them" : "own: round them");
+    }
+    g_file.clear(), g_file["hands"] = "1", road({{900, 0}}), w.over = true;
+    for (double d : {-1., 0., 1.}) w.folk.push_back({4.5, d});
+    go("they stand right in front of it", 60);
+    CHECK(w.far > w.length() - 40 && !w.walls && w.t < 45, "racing: sets off all the same");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

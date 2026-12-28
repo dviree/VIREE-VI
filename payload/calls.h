@@ -369,8 +369,9 @@ static int ad_task(void) {
         ad.push = 0; ad.flags = f;
         int no = 0;
         if (t != 4) {
-            f = AD_PT_FLAGS & ~gone;
-            if (ad.mode != AD_RACE || ad.ap != 2) no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, 2, q[0], q[1], sc_f(ad.slow ? 40.f / 3.6f : 35.f), AD_PT_USUAL & ~gone }, NULL);
+            uint32_t folk = ad.wants == AD_RACING ? 2u | 16u : 0; /* type racing: neither stops for people nor goes round them */
+            f = AD_PT_FLAGS & ~gone & ~folk;
+            if (ad.mode != AD_RACE || ad.ap != 2) no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, 2, q[0], q[1], sc_f(ad.slow ? 40.f / 3.6f : 35.f), AD_PT_USUAL & ~gone & ~folk }, NULL);
         }
         no |= sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, AD_HURRY, q[0], q[1], v, f }, NULL);
         logmsg(no ? "WARN" : "OK", "autodrive: asked for %s driving, pace %d, %.0f km/h%s", t == 4 ? "RydeMe's" : "the partner's", AD_HURRY, (double)ad_speed() * 3.6, no ? ": no answer" : "");
