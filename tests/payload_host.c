@@ -1162,7 +1162,7 @@ int main(void){
       { /* eyes.h: the own driver */ int kw=g_way, kt=g_ad_type; float kp[4]; memcpy(kp,cg.pos,16); g_way=0; g_flee=1; cg.stars=0; g_ad_ask=3; DRV(1000); T+=20000;
         #define SEE(n) do{ int a_=ow_asks; for(int i_=0;i_<2000&&ow_asks<a_+(n);i_++) (usleep)(1000); }while(0)
         U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.apno=0; cg.way=1; cg.pos[0]=1000; cg.pos[1]=500; cg.to[0]=cg.to[1]=0; cg.speed=20; SQ(VO,1000,500);
-        CHECK(ad_type("own")==AD_OWN && !strcmp(ad_key(AD_OWN),"own") && !strcmp(ad_key(10),"calm"), "own: the type");
+        CHECK(ad_type("own")==AD_OWN && !strcmp(ad_key(AD_OWN),"own") && !strcmp(ad_key(11),"calm") && ad_type("racing")==AD_RACING && !strcmp(ad_key(AD_RACING),"racing"), "own: the type");
         g_ad_type=AD_OWN; ow_want=OWN_IDLE; cg.autos=0; g_ad_ask=1; DRV(1000); SEE(3);
         CHECK(ad.mode==AD_WAY && ad.type==AD_PARTNER && ad.wants && ad.own==1 && ow_runs && cg.autos>=1, "own: the game's driver begins, ours looks");
         CHECK(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5) && !memcmp(MEM+EY_PLAIN,EY_PLAIN_CODE,sizeof EY_PLAIN_CODE) && U64(EY_CAVE+EY_BLOCK)==0xc100000 && U32(0xc100000)==EY_MAGIC && ow_asks>=3, "own: its questions are answered");
@@ -1174,6 +1174,9 @@ int main(void){
         { uint64_t e[2]; struct own_car c[4]; int k=own_cars(c,4); CHECK(k>=1 && c[0].obj==VO && c[0].at[0]>990 && c[0].at[0]<1010, "own: sees itself among the cars"); CHECK(own_kind(ow_trip.car)==2 && !own_kind((uint64_t[2]){0x123,0}), "own: what a thing is"); CHECK(own_entity(OB,e)==0 && e[0]==0xCC, "own: and its name"); }
         cg.stars=2; n=ow_released; DRV(3000); CHECK(ad.mode==AD_FLEE && !ad.own && !ow_runs && ow_released>n, "own: the police: lets go, the game's driver flees"); cg.stars=0; DRV(6000); SEE(1); DRV(800); CHECK(ad.mode==AD_WAY && ad.own==2 && ow_starts==2, "own: gone: ours again");
         ow_want=OWN_IDLE; SEE(2); cg.autos=0; DRV(800); CHECK(ad.own==1 && cg.autos, "own: lets go: the game's driver takes over"); ow_want=OWN_DRIVES; SEE(2); DRV(800);
+        g_ad_type=AD_RACING; g_ad_ask=4; ow_want=OWN_NEEDS; DRV(1200); SEE(2); DRV(1200); CHECK(ad.wants==AD_RACING && ad.type==2 && ad.own==1 && ad.test && cg.racing==1 && KMH(60), "racing: aggressive, at 60 km/h until the test is done"); n=ow_starts; g_ad_ask=4; DRV(800); CHECK(ow_starts==n, "racing: chosen again: goes on");
+        ow_want=OWN_DRIVES; SEE(2); DRV(800); cg.cruise=0; cg.temp=0; cg.autos=0; for(int v=20;v<60;v+=4){ cg.speed=v; DRV(400); } cg.speed=48; DRV(400); cg.speed=40; DRV(4000); CHECK(ad.own==2 && cg.cruise==0 && !cg.temp && !cg.autos, "racing: our own driver has the car, and nobody else touches it"); cg.speed=20;
+        g_ad_type=AD_OWN; ow_starts=1; g_ad_ask=4; DRV(1200); SEE(2); DRV(800); CHECK(ad.wants==AD_OWN && ad.type==AD_PARTNER && ad.own==2 && ow_starts==2, "racing: back to own");
         ow_want=OWN_GAVE_UP; for(int i=0;i<2000&&ow_runs;i++) (usleep)(1000); cg.autos=0; DRV(4000); CHECK(ad.mode==AD_WAY && ad.gave && !ad.own && cg.autos && cg.aspeed>79.f && ow_starts==2, "own: gives up: the game's driver, at its own speed");
         ow_want=OWN_DRIVES; g_ad_ask=4; DRV(1200); SEE(1); DRV(800); CHECK(ad.own==2 && ow_starts==3, "own: chosen again: tries again"); g_ad_ask=4; g_ad_type=1; DRV(800); CHECK(!ad.own && ad.type==1 && !ow_runs && ad.mode==AD_WAY, "own: another type"); g_ad_type=AD_OWN; g_ad_ask=4; DRV(1200); SEE(1); DRV(800);
         cg.temp=0; cg.pos[0]=10; cg.pos[1]=0; DRV(800); CHECK(ad.mode==AD_STOPPING && cg.temp==1 && !ow_runs, "own: there: lets go and brakes"); cg.speed=0; DRV(5000); CHECK(ad.mode==AD_OFF, "own: done"); cg.speed=20; cg.pos[0]=1000; cg.pos[1]=500;
