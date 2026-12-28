@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.90
+
+- **Hotel fast travel: no longer in the ceiling.** The game puts a person 1.03 m above the height it is given, and ours was the middle of the body: 1 m too high on every trip on foot. In The Y Hotel's corridor (2.70 m high) the head went into the ceiling, and twice the player hung there (the console's logs, v2.0.88). Now the feet are put on the floor. It was not the door, as v2.0.89 took it to be: the place outside the room is the old one again. If the game should take a height as it is, it is put right before the player is let go. The check after each trip stays.
+
 ## v2.0.89
 
 - **Auto drive in the cinematic camera** (`cinematic_drive`, page Bil), asked for by the user. 1 (the default): R2 once more at the game's Speed 3 gives "Speed it up (Jason)", L2 goes back to the game's own, as Speed 4 of AutoDriveUnlocked 2.0 (EraSoftware, MIT) is added there. 2: it takes over as soon as the game's own starts. 0: off. A waypoint is needed. Holding the button stops it as in the game; when the camera is left Auto Drive drives on. Differs from AutoDriveUnlocked: the game's list on the screen still ends at 3, and its driver is the game's own hurried one.
