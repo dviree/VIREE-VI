@@ -197,7 +197,7 @@ static int config_save(void) {
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way);
-    fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
+    fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source: at start, after a game, every 10 min\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
                "# custom_radio: 1 = play it (starts 15 s after the game); set the game radio to Off while it plays\n"
@@ -1013,16 +1013,19 @@ int main(void) {
 
     while (g_running) {
         unsigned long now = elapsed_ms();
-        /* auto update only while no game is attached: at start, then every 6 hours */
-        if (!pid && g_auto_update && (!update_checked || now - last_update >= XP_UPDATE_EVERY_MS)) {
+        /* auto update only while no game runs: at start, 5 s after a game, and every 10 minutes */
+        if (g_upd_new) break;
+        if (pid) { update_checked = 1; last_update = now - XP_UPDATE_EVERY_MS + 5000ul; }
+        else if (g_auto_update && !g_upd_game && (!update_checked || now - last_update >= XP_UPDATE_EVERY_MS)) {
+            if (!update_checked) g_upd_game = find_gtavi() != 0;
             update_checked = 1;
             last_update = now;
-            if (!find_gtavi() && pm_self_update()) break;
-            now = elapsed_ms();
+            if (!g_upd_game) pm_check();
         }
         /* 50 ms while waiting for the game: some patches work only from its first moment */
         if (now - last_scan >= (pid ? 500ul : (g_fg_on ? 100ul : 50ul))) {
             uint32_t p = find_gtavi();
+            g_upd_game = p || pid;
             last_scan = now;
             if (!pid) {
                 int was = g_fg_on;

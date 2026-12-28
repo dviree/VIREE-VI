@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Auto update within minutes**: a new release is fetched and started by itself when no game runs (installed from our source in Payload Manager).
 - **Auto Drive after a crash**: backs up and drives on after about a second, and starts the engine if it stopped. Not confirmed on a console yet.
 - **The traffic makes way** (page Bil, Trafiken väjer): cars ahead move aside while Auto Drive drives, or also when you drive. Thanks to nilszh (Make Way), Doffo-1 (SirenMod) and kazby (PartnerDrive). Not confirmed on a console yet.
 - **Auto Drive, new type "Speed it up (Jason)"**: drives like Jason when he drives you and you ask for more speed, up to 288 km/h. Also as a 432 km/h variant to compare with. Thanks to kazby (PartnerDrive). Not confirmed on a console yet.

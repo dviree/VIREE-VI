@@ -1,6 +1,7 @@
 /* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
  * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host   (must print FAILS: 0) */
 #define HOST_TEST 1
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -529,10 +530,10 @@ int main(void){
     bind(ls,(struct sockaddr*)&sa,sizeof sa); listen(ls,8);
     pid_t ch=fork();
     if(ch==0){ /* fake Payload Manager: info, status, update, launch; checks the header */
-      for(int i=0;i<4;i++){ int c=accept(ls,0,0); char rq[1024]={0}; read(c,rq,sizeof rq-1); const char *body;
+      for(int i=0;i<14;i++){ int c=accept(ls,0,0); if(i==4) js="{\"ok\":true,\"installed\":true,\"slots\":[{\"installed_version\":\"v2.0.10\",\"latest_version\":\"v2.0.10\",\"update_available\":false}]}"; char rq[1024]={0}; read(c,rq,sizeof rq-1); const char *body;
         if(!strstr(rq,"X-PLDMGR-Request: 1")) body="{\"ok\":false,\"error\":\"forbidden\"}";
         else if(!strncmp(rq,"GET /api/v1/info ",17)) body="{\"ok\":true,\"version\":\"0.6.5\",\"api\":1,\"enabled\":true}";
-        else if(!strncmp(rq,"GET /api/v1/status?id=viree-vi ",31)) body=js;
+        else if(!strncmp(rq,"GET /api/v1/status?id=viree-vi&refresh=1 ",41)) body=js;
         else if(!strncmp(rq,"POST /api/v1/update?id=viree-vi ",32)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
         else if(!strncmp(rq,"POST /api/v1/launch?id=viree-vi ",32)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
         else body="{\"ok\":false,\"error\":\"not_found\"}";
@@ -541,6 +542,10 @@ int main(void){
       _exit(0); }
     close(ls);
     CHECK(pm_self_update()==1, "update: info -> status -> update -> launch, new copy started");
+    CHECK(pm_newer("v2.0.10","2.0.9")&&!pm_newer("v2.0.9","2.0.10")&&!pm_newer("v2.0.9","2.0.9")&&!pm_newer("v2.0.9","dev")&&!pm_newer("","2.0.9"), "update: which version is newer");
+    CHECK(pm_self_update_from("2.0.10")==0, "update: the same version runs: nothing"); g_upd_game=1; CHECK(pm_self_update_from("2.0.9")==0, "update: installed, but the game runs: waits"); g_upd_game=0;
+    CHECK(pm_self_update_from("2.0.9")==1, "update: installed already, an older copy runs: the new one is started");
+    pm_check(); for(int i=0;i<500&&g_upd_run;i++) poll(0,0,10); CHECK(!g_upd_run&&g_upd_new==pm_newer("2.0.10",XP_VERSION), "update: the check in its own thread"); if(!g_upd_new) kill(ch,9); g_upd_new=0;
     waitpid(ch,0,0); }
   /* ---- radio + web UI ---- */
   { config_defaults(); config_save(); g_radio_mode=1; g_radio_vol=40; config_save(); config_load();
