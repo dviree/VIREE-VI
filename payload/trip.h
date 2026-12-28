@@ -4,13 +4,12 @@
  *  - The lights flash at a car ahead (auto_flash), with the game's functions as in NoseeMods' flash to pass (idea only).
  * All of it through the game's own script functions (calls.h), found by the id each holds in its code. What the screen shows
  * is a notification: nothing is drawn. The controller is only read (asm/calls.s): the game sees the press too. */
-enum { TF_FADE, TF_REVOKE, TF_FADED, TF_FREEZE, TF_COORDS, TF_PLACE, TF_HEAD, TF_HEADING, TF_COLL, TF_FOCUS, TF_SCENE, TF_LOADED, TF_STOP, TF_CLEAR,
+enum { TF_FADE, TF_REVOKE, TF_FADED, TF_FREEZE, TF_COORDS, TF_PLACE, TF_HEAD, TF_HEADING, TF_COLL,
        TF_GROUND, TF_STAND, TF_CLOCK, TF_CAM, TF_HIGH, TF_MODEL, TF_BOAT, TF_HELI, TF_PLANE, TF_TRAIN, TF_LIGHT, TF_LIGHTIS, TF_LIGHTBACK, TF_BLINK, TF_N };
 static const struct { uint64_t id; const char *name; } TF[TF_N] = {
     { 0xF9D89F596FC8A650ull, "fade out" }, { 0x4CEEDCC24AA10604ull, "fade in" }, { 0x20D007B80AB8D37Full, "is it dark" }, { 0x294E68AB82610485ull, "hold still" },
     { 0xF9F5FD94F97BC258ull, "put a person" }, { 0x53E25C7ADC65CCAEull, "put a car" }, { 0xBA3B9AE430D463F9ull, "turn" }, { 0x91D0AAF83DCF226Aull, "which way" },
-    { 0x9D5FCC36F5C8DF0Eull, "load the ground" }, { 0x99BABF1DDA091077ull, "load there" }, { 0x40D0E830AEC0755Aull, "load the place" }, { 0xA3F8F868F6F608E4ull, "is it loaded" },
-    { 0x63C1863CA574FEE6ull, "stop loading" }, { 0x1B6C104179335083ull, "load here again" }, { 0x9CE61954D5D63565ull, "the ground" }, { 0xFE1F80AD8D9CCCDAull, "onto the wheels" },
+    { 0x9D5FCC36F5C8DF0Eull, "load the ground" }, { 0x9CE61954D5D63565ull, "the ground" }, { 0xFE1F80AD8D9CCCDAull, "onto the wheels" },
     { 0x88FE2CC95483DAE3ull, "the clock" }, { 0x19A22EB794602C16ull, "the camera" }, { 0x12754704D63DB404ull, "the map's height" }, { 0x6DEF2C9A2589560Cull, "the model" },
     { 0xA48BC4EA86630383ull, "a boat" }, { 0x6241EB3F464A92E9ull, "a helicopter" }, { 0x535078529427C5E3ull, "a plane" }, { 0x3E120E8B03F73707ull, "a train" },
     { 0x322DBCF7D628E999ull, "the lights" }, { 0x67AB7A0838693A63ull, "are they on" }, { 0xE4DD7ADCA161102Bull, "the lights back" }, { 0x1561A233A564614Aull, "the indicators" } };
@@ -30,7 +29,7 @@ static char g_tv_say[96] = "";       /* for the web page */
 static volatile int g_tv_ask;        /* web page: 1 = skip the trip, 2 .. 5 = the hotel's choice 0 .. 3, 6 = back from it */
 enum { TV_NONE, TV_DARK, TV_LOAD, TV_REST, TV_END };
 static struct {
-    uint32_t pid; int step, car, dark, held, scene, focus, moved, road, home, was; /* was: Auto Drive drove when it was asked for */
+    uint32_t pid; int step, car, dark, held, moved, wait, home, was; /* was: Auto Drive drove when it was asked for */
     unsigned long at, next, since; struct ent who; float from[4], to[4], head, back, secs;
     const char *say; char name[64];
 } tv;
@@ -134,8 +133,6 @@ static void tv_skip(uint32_t pid, uint64_t base, unsigned long now) {
 /* what is held goes back, each until the game has answered */
 static int tv_back(void) {
     if (tv.held) { if (tv_freeze(0)) return -1; tv.held = 0; }
-    if (tv.scene) { if (tv_has(TF_STOP) && sc_call(tf.fn[TF_STOP], (uint64_t[10]){ 0 }, NULL)) return -1; tv.scene = 0; }
-    if (tv.focus) { if (tv_has(TF_CLEAR) && sc_call(tf.fn[TF_CLEAR], (uint64_t[10]){ 0 }, NULL)) return -1; tv.focus = 0; }
     if (tv.dark) { if (sc_call(tf.fn[TF_REVOKE], (uint64_t[10]){ TV_FADE_ID, TV_FADE_MS, 21 }, NULL)) return -1; tv.dark = 0; }
     return 0;
 }
@@ -152,11 +149,14 @@ static void tv_tick(unsigned long now) {
         tv.held = 1;
         if (tv_freeze(1)) return;
         tv_vec(w, tv.to, 0.f);
-        if (tv.car) { /* the game loads the far place first */
-            tv.focus = tv_has(TF_FOCUS) && tv_has(TF_CLEAR);
-            if (tv.focus) sc_call(tf.fn[TF_FOCUS], (uint64_t[10]){ w[0], w[1], 0, 0 }, NULL);
-            tv.scene = tv_has(TF_SCENE) && tv_has(TF_STOP);
-            if (tv.scene) sc_call(tf.fn[TF_SCENE], (uint64_t[10]){ w[0], w[1], sc_f(55.f), 0 }, NULL);
+        if (tv.car) { /* The car goes there at once, held still in the dark, and the game loads the world around you as it always does. The source
+                       * has it load the far place instead (SET_FOCUS_POS_AND_VEL, LOAD_SCENE_START_SPHERE), and on the console it went on loading
+                       * that place afterwards: no cars, no road to hit further away, the graphics memory full (v2.0.81's log). */
+            float high[4] = { tv.to[0], tv.to[1], tv.to[2] + 2.f, 0.f }, m;
+            uint64_t r[2];
+            if (tv_has(TF_HIGH) && !sc_call(tf.fn[TF_HIGH], (uint64_t[10]){ sc_f(high[0]), sc_f(high[1]) }, r)) { memcpy(&m, r, 4); if (__builtin_isfinite(m) && m > -200.f && m < 2000.f) high[2] = m + 2.f; }
+            tv.moved = 1;
+            if (tv_place(high, tv.back, 1)) return;
         } else {
             if (tv_has(TF_COLL)) sc_call(tf.fn[TF_COLL], (uint64_t[10]){ w[0], w[1] }, NULL);
             tv.moved = 1;
@@ -172,11 +172,10 @@ static void tv_tick(unsigned long now) {
     } else if (tv.step == TV_LOAD) {
         tv_vec(w, tv.to, 0.f);
         if (t > 14000ul) { tv_stop("no road near the waypoint: you are where you were"); return; }
-        if (t < 1000ul) return;
+        if (t < 2000ul) return;
         if (!tv_road(road, &head)) return;
         tv_vec(w, road, 0.f);
         if (tv_has(TF_COLL)) sc_call(tf.fn[TF_COLL], (uint64_t[10]){ w[0], w[1] }, NULL);
-        if (tv.scene && t < 12000ul && !tv_is(TF_LOADED, (uint64_t[10]){ 0 })) return;
         if (tv_has(TF_GROUND) && !tv_ground(road, 3.f, 8.f, &z)) return;
         if (tv_has(TF_GROUND)) road[2] = z;
         road[2] += .8f;
@@ -196,7 +195,13 @@ static void tv_tick(unsigned long now) {
         }
         tv_stop(NULL);
     } else if (tv.step == TV_END) {
-        if (tv.say && tv.moved) { if (tv_place(tv.from, tv.back, tv.car)) { tv.next = now + 500ul; return; } tv.moved = 0; }
+        if (tv.say && tv.moved) { if (tv_place(tv.from, tv.back, tv.car)) { tv.next = now + 500ul; return; } tv.moved = 0; tv.wait = tv.car && tv.held; tv.at = now; return; }
+        if (tv.wait) { /* let go only on ground that is there again */
+            tv_vec(w, tv.from, 0.f);
+            if (tv_has(TF_COLL)) sc_call(tf.fn[TF_COLL], (uint64_t[10]){ w[0], w[1] }, NULL);
+            if (t < 1500ul || (t < 8000ul && tv_has(TF_GROUND) && !tv_ground(tv.from, 1.f, 5.f, &z))) return;
+            tv.wait = 0;
+        }
         if (tv_back()) { tv.next = now + 300ul; return; } /* paused: again */
         tv.step = TV_NONE;
         if (tv.say) tv_told("WARN", tv.say);
@@ -414,7 +419,7 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     return 0;
 }
 static void travel_off(void) { /* this ELF ends */
-    if (tv.step) { if (tv.car || !tv.moved) tv.moved = 0; for (int i = 0; i < 5 && tv_back(); i++) usleep(100000); tv.step = TV_NONE; }
+    if (tv.step) { if (tv.car && tv.moved && tv.held) tv_place(tv.from, tv.back, 1); for (int i = 0; i < 5 && tv_back(); i++) usleep(100000); tv.step = TV_NONE; }
     if (fp.n) { fp.n = 0; fp_set(0, 1); }
     ht_drop();
 }
