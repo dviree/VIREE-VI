@@ -1,10 +1,9 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
-## New in v2.0.32
+## New
+- **Heavier thunder rain** (`heavy_thunder`) goes in as soon as it is on and no longer rests after a crash. If the game keeps closing in a thunderstorm, turn it off yourself.
 
-- **Max Focus** stays enabled when GTA VI closes within a minute of a write. The ELF logs the exit and retries at the next game start, including after a crash. Disable Max Focus manually if crashes recur.
-- The web UI shows a pending search when a character's Focus data is missing. Backup and record checks still run before writing.
-- This change applies to the ELF only. Host tests cover a game exit 42 seconds after a write. Console verification is pending.
+Not confirmed on a console yet.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 

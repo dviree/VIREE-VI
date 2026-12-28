@@ -269,7 +269,7 @@ static void web_patches(int fd) {
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"coke_baggie\":[\"%s\",\"%s\",\"\"],\"heavy_thunder\":[\"%s\",\"%s\",\"\"],",
                           !bag ? "off" : old || (lxr && (lx.bg < 0 || lx.needs_said || lx.rest & 1u)) ? "skip" : lxr && lx.bg > 0 ? "on" : "wait",
                           !bag ? "" : old ? "build" : lxr && lx.rest & 1u ? "rested" : lxr && lx.bg < 0 ? "code" : lxr && lx.needs_said ? "region" : "",
-                          !thu ? "off" : old || (lxr && lx.rest & 12u) ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : lxr && lx.rest & 12u ? "rested" : "");
+                          !thu ? "off" : old ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : "");
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said || lx.rest & 2u)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
                           !stk ? "" : old ? "build" : lxr && lx.rest & 2u ? "rested" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && fs.stop;
