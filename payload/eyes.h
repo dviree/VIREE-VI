@@ -281,7 +281,7 @@ static int ow_tick(const float at[4], unsigned long now) {
         ad.gave = 1;
         logmsg(s == OWN_AT_END ? "INFO" : "WARN", "autodrive: the own driver stops: %s: the game's drives on", own_why());
         if (s == OWN_GAVE_UP) notify_raw("VIREE VI | Auto Drive: %s: the game's driver drives", own_why());
-        ad.still = ad.queue = 0; ad.ap = 0;
+        ad.still = 0; ad.ap = 0;
         if (had) ad_task();
         return 1;
     }
@@ -292,7 +292,7 @@ static int ow_tick(const float at[4], unsigned long now) {
         if (task) { ad.still = 0; ad.ap = 0; ad_task(); } /* only then: a car that stands is still to be noticed */
         return 0;
     }
-    if (ad.own != 2) { ad.own = 2; ad.ap = 0; ad.test = ad.push = ad.slow = 0; ad.hit = ad.still = ad.queue = 0; ad.tries = 0; }
+    if (ad.own != 2) { ad.own = 2; ad.ap = 0; ad.test = ad.push = ad.slow = 0; ad.hit = ad.still = 0; ad.tries = 0; }
     if (ad.mode != AD_WAY) return 1;
     if ((c = ad_way(to)) < 0) return 1;
     left = ad_dist(at, ad.to);

@@ -152,9 +152,10 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  * The types' bits, as GTA V has them: 1 stop for cars ahead, 2 for people, 4 swerve round cars, 8 round standing cars,
  * 128 stop at red lights, 256 leave the road to get round, 512 use the oncoming lane, 2097152 closed roads too.
  * Without bit 1 the driver only swerves and never brakes: it hit every car (the user, v2.0.38). With it, Kerosene's
- * aggressive queued at red lights (v2.0.37). So all brake for cars and people, only calm for the lights themselves, and aggressive
- * squeezes past a queue without bit 1, slowly (ad.push), and only then leaves the road or takes the oncoming lane: with
- * those bits all the time it hit everything (v2.0.39). Its speed starts at 130 and goes up on an open road (ad.cap). */
+ * aggressive queued at red lights (v2.0.37). So all brake for cars and people, only calm for the lights themselves. But aggressive is
+ * Kerosene's own again, to the bit (v0.14.0: 1074528293 | 256 | 512 | 2097152, aggression 1.0, at most the 200 km/h of its
+ * menu, 40 for the last 80 m), as the user asked for: no bit 2, the oncoming lane and dirt tracks at all times. Nothing of
+ * ours on top of its driving: no racing setup, no slowing for bends, no way round a queue. */
 #define AD_BRAKE 1u
 /* The game's own driver (read on the console, v2.0.41) has 0x114083: 1, 2, 128, 16384 (the speed of the road, which is
  * how it gets through bends) and two bits GTA V does not have, 65536 and 1048576; 1 << 30 only while it sets off. */
@@ -163,7 +164,7 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
 #define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[11] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
-    { "aggressive", "aggressive", AD_ROUND | AD_BRAKE, .5f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
+    { "aggressive", "aggressive", 1074528293u | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
     { "driver", "hurry up", 0, 0.f }, /* what ln_look read: g_tx_flags, g_tx_kmh */
     /* the flags Jason and Lucia follow in a car of their own with (distrlct1/kerosene-convoy, a trace of TASK_VEHICLE_CHASE);
      * as driving bits: 1, 2, 8, 16, 32, 64, 256, 512, 2048, 4096, 65536, 262144. Nobody is followed */
@@ -181,30 +182,29 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
-#define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver, and aggressive with the game's racing setup until it has the car. ad.type is 2 then */
+#define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver. Until it has the car the game's drives as the partner (the user's choice, v2.0.77; there it is the bold one with the racing setup) */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_TEST_KMH 60 /* AutoDriveUnlocked's kTestSpeed: until the steering test is done, once per console; in a race too */
-#define AD_PUSH_KMH 30
+#define AD_KERO_KMH 200 /* the most Kerosene's menu has */
 #define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
-#define AD_CAP 130.f
 #define AD_CRASH 23.f
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING, AD_FLEE, AD_RACE }; /* AD_FLEE: flee.h, AD_RACE: race.h */
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver, 6 = read the police, both on and off, 7 = away from the police, 8 = the race */
 static struct {
     uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
-    float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
+    float to[4], best, mark, last; /* last: the speed a look ago */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
-    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
-    int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_push or ad_round */
+    unsigned long bend, next, since, still, moved, until, pushed, seen; int dumped, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
+    int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_round */
     const char *why; /* what to say when it has stopped; NULL = you are there */
     int wants, own, test, gave; /* wants: AD_OWN or AD_RACING, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
-    int near; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
+    int near; /* hit: when it crashed, 0 = it drives again */
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 11; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
 static const char *ad_key(uint32_t t) { return AD[t < 11 ? t : 0].key; }
-static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int)t : 0; ad.type = t == AD_OWN ? AD_PARTNER : t == AD_RACING ? 2 : t; }
+static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 
 /* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */
@@ -229,7 +229,7 @@ static void ad_say(const char *lvl, const char *s) {
 }
 static float ad_speed(void) {
     float k = (float)(ad.type ? AD_MAX_KMH : g_ad_kmh); /* no limit but calm's (the user, v2.0.69): the car, the bends and the traffic set the speed */
-    if (ad.type == 2 && ad.cap < k) k = ad.cap;
+    if (ad.type == 2 && k > AD_KERO_KMH) k = AD_KERO_KMH;
     if (ad.test && k > AD_TEST_KMH) k = AD_TEST_KMH;
     k = (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
     return ad.hold > 0.f && ad.hold < k ? ad.hold : k;
@@ -245,7 +245,7 @@ static void ad_hold(struct ent me, float to, unsigned long now) {
 }
 static void ad_bend(struct ent me, const float at[4], float v, unsigned long now) {
     float x = at[0] - ad.was[0], y = at[1] - ad.was[1], d = x * x + y * y, side = 0.f, to;
-    if (!ad.type || AD_AP(ad.type) || ad.own == 2) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
+    if (!ad.type || ad.type == 2 || AD_AP(ad.type) || ad.own == 2) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
     if (d > 1.f && d < 2500.f) {
         __asm__("sqrtss %0, %0" : "+x"(d));
         x /= d; y /= d;
@@ -263,25 +263,18 @@ static void ad_bend(struct ent me, const float at[4], float v, unsigned long now
     }
 }
 /* A crash is a loss of speed no brakes give (the game's give up to 19 m/s2: the console, v2.0.44).
- * Aggressive drives slower after one, and faster while the road is open */
+ */
 static void ad_pace(struct ent me, float v, unsigned long now) {
-    float was = ad.last, dt = (float)(now - ad.seen) / 1000.f, cap = ad.cap;
+    float was = ad.last, dt = (float)(now - ad.seen) / 1000.f;
     int first = !ad.seen;
     ad.last = v; ad.seen = now;
     if (first || ad.backing || dt <= 0.f || dt > 2.f) return;
     if (ad.type && ((was - v) / dt > AD_CRASH || (v < .5f && (was - v) / dt > 12.f))) ad.hit = now; /* or dead still between two looks */
-    if (ad.type && ad.type != 5 && (was - v) / dt > 6.f) ad.brk = now; /* braked hard: something is in the way */
-    if ((was - v) / dt > AD_CRASH) {
-        ad.open = 0;
-        if (ad.type == 2) ad.cap = cap * .7f < 60.f ? 60.f : cap * .7f;
+    if (ad.type && ad.type != 5 && ad.type != 2 && (was - v) / dt > 6.f) ad.brk = now; /* braked hard: something is in the way */
+    if ((was - v) / dt > AD_CRASH)
         logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
-    } else if (ad.type == 2 && !ad.push && cap < (float)AD_MAX_KMH && v * 3.6f >= cap * .8f) {
-        ad.open += (unsigned long)(dt * 1000.f);
-        if (ad.open >= 1200ul) { ad.open = 0; ad.cap = cap + 25.f < (float)AD_MAX_KMH ? cap + 25.f : (float)AD_MAX_KMH; }
-    } else ad.open = 0;
     if (ad.own == 2) return; /* the game's driver has nothing to be told */
-    if (ad.type && !AD_AP(ad.type) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
-    if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
+    if (ad.type && ad.type != 2 && !AD_AP(ad.type) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
 }
 
 /* RydeMe's own driving (the game's 0x6c5a1d0, hash 0xB79C24D385DE0363, called as kerosene-convoy's trace has it): an
@@ -300,7 +293,7 @@ static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
 }
 /* What the game gives a companion that follows in a car of its own (distrlct1/kerosene-convoy): the car "is racing" (a bit
  * in the vehicle, 0x20000), and from a crawl on only, as there. With it the driver's racing value, 0 to 1 (the ped block's
- * +0xb2c). For aggressive; both as they were at the end. The rest of that call, TASK_VEHICLE_CHASE, needs somebody to
+ * +0xb2c), in a race. Both as they were at the end. The rest of that call, TASK_VEHICLE_CHASE, needs somebody to
  * chase; its flags 0x51b7b are the type follow, which gets the car's bit only, as there.
  * ad.race: 1 = the car's bit, 2 = the driver's value */
 static uint64_t ln_obj(struct ent e);
@@ -364,7 +357,7 @@ static int ad_task(void) {
     if (ad.own == 2) return 0; /* nothing for the game's driver to do */
     int far = ad.mode == AD_WAY || ad.mode == AD_FLEE || ad.mode == AD_RACE;
     uint32_t gone = ad.mode == AD_FLEE || ad.mode == AD_RACE ? AD_GPS : 0; /* away from the police, or along a race's course: no route of the map */
-    uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(AD_GPS | AD_JOIN);
+    uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
     ad.hold = 0.f;
     if (ad.ap > 0 && (!AD_AP(t) || !far || ad.straight)) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; }
     uint64_t v = sc_f(ad_speed());
@@ -437,7 +430,7 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     if (ad.mode != AD_OFF) ad_let_go();
     int pad = ad.pad;
     memset(&ad, 0, sizeof ad);
-    ad.pid = pid; ad_set(g_ad_type); ad.cap = AD_CAP; ad.pad = pad;
+    ad.pid = pid; ad_set(g_ad_type); ad.pad = pad;
     if ((c = sc_car(&ad.me, &ad.car))) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "get in a car first"); return; }
     if ((c = sc_drives(ad.me, ad.car)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "sit in the driver's seat first"); return; }
     if (mode == AD_WAY && g_ad_type == AD_RACING && !ad_way(to) && rc_there()) mode = AD_RACE; /* type racing in a race: its course is the way, no mark is needed */
@@ -502,15 +495,6 @@ static int ad_back(uint32_t ms, unsigned long now) {
     ad.until = now + ms;
     return 1;
 }
-static void ad_push(unsigned long now) {
-    ad.style = ad.flags;
-    if (!ad.push) logmsg("INFO", "autodrive: a queue: round it");
-    ad.push = 1;
-    ad.pushed = now;
-    sc_ent(SC_DSTYLE, ad.me, (ad.flags & ~AD_BRAKE) | 256 | 512, NULL);
-    sc_ent(SC_DSPEED, ad.me, sc_f(AD_PUSH_KMH / 3.6f), NULL);
-}
-
 static int ow_tick(const float at[4], unsigned long now); /* eyes.h */
 static void ad_tick(unsigned long now) {
     struct ent me, car;
@@ -530,7 +514,7 @@ static void ad_tick(unsigned long now) {
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", ad.why ? ad.why : "you are there"); return; }
-    ad_race(ad.mode == AD_RACE ? 2 | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)) : ad.type != 2 && ad.type != 5 && !(ad.type == 6 && g_pl_race) ? 0 : (ad.type == 2 ? 2 : 0) | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)));
+    ad_race(ad.mode == AD_RACE ? 2 | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)) : ad.type != 5 && !(ad.type == 6 && g_pl_race) ? 0 : !ad.push && v >= (ad.race & 1 ? 4.f : 7.f));
     ad_pace(me, v, now);
     if (ad.mode == AD_WAY || ad.mode == AD_FLEE || (ad.mode == AD_RACE && rc_moved())) ad_ap_look(v, now); /* on the grid the car stands */
     if (AD_AP(ad.type) && ad.own != 2 && !ad.dumped && now - ad.since > 15000ul && v > 3.f) { uint64_t ai, t = ln_task(car, &ai); ad.dumped = 1; if (t) ln_dump("ours", t, ai); }
@@ -564,32 +548,22 @@ static void ad_tick(unsigned long now) {
             return;
         }
         /* the faster, the earlier; the autopilot keeps its task and its way in, and only gets another speed */
-        float near = ad.type ? 22.f + v * v / 9.f : 80.f;
+        float near = ad.type && ad.type != 2 ? 22.f + v * v / 9.f : 80.f;
         near = near < 80.f ? 80.f : near > (v > 80.f ? 400.f : 240.f) ? (v > 80.f ? 400.f : 240.f) : near;
         if (!ad.slow && left < near && (ad.type || g_ad_kmh > 40)) { ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
-    if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = ad.queue = 0; ad_task(); if (ad.squeezed) ad_push(now); } return; }
+    if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = 0; ad_task(); } return; }
     if (ad.push && now - ad.pushed >= 5000ul) { /* past it, or not: brakes for cars again */
         ad.push = 0;
         sc_ent(SC_DSTYLE, me, ad.style, NULL);
         sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
     }
-    if (v > 5.f) ad.squeezed = 0;
-    if (v >= 2.f) ad.queue = 0;
-    else if (!ad.queue) ad.queue = now;
-    if (ad.type == 2 && ad.queue && now - ad.since > 3000ul) { /* aggressive waits for nobody */
-        if (!ad.push && now - ad.queue >= 400ul) { ad_push(now); ad.queue = now; }
-        else if (ad.push && now - ad.queue >= 2000ul && ad.squeezed < 3) { /* too close behind: 3 = back up for room */
-            ad.squeezed++;
-            if (ad_back(1200, now)) return;
-        }
-    }
     if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = ad.near = ad.rounded = ad.blocked = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
     if (!ad.still) { ad.still = now; if (ad.brk && now - ad.brk < 2500ul) ad.near = 1; }
-    int haste = AD_AP(ad.type) || ad.type == 2 || ad.type == 6; /* these do not wait at red lights */
+    int haste = AD_AP(ad.type) || ad.type == 6; /* these do not wait at red lights */
     unsigned long stood = now - ad.still;
-    if (haste && ad.type != 2 && !ad.hit && !ad.push && !ad.rounded && stood >= 800ul && now - ad.since > 3000ul && ad_round(now)) return;
-    if (ad.push && ad.type != 2 && !ad.hit && now - ad.pushed < 3000ul) return; /* it gets the time to go round */
+    if (haste && !ad.hit && !ad.push && !ad.rounded && stood >= 800ul && now - ad.since > 3000ul && ad_round(now)) return;
+    if (ad.push && !ad.hit && now - ad.pushed < 3000ul) return; /* it gets the time to go round */
     if (stood < (ad.blocked ? 2500ul : ad.hit ? 800ul : ad.near ? 2500ul : haste ? 4000ul : ad.type ? 8000ul : 25000ul)) return;
     if (ad.hit || ad.near) gw_engine(ad.car);
     if (++ad.tries > (ad.hit || ad.near ? 12 : haste ? 10 : 5)) { ad_end("WARN", "off, the car does not get anywhere"); return; }
@@ -598,7 +572,7 @@ static void ad_tick(unsigned long now) {
     ad.rounded = 0; /* after this: round it again first */
     if (ad.type && (ad.hit || ad.near || ad.tries > 1)) { /* further each time */
         if (ad_back(!ad.hit && !ad.near ? 1500 : ad.tries > 3 ? 2800 : 600 + 600 * (uint32_t)ad.tries, now)) return;
-        if (haste && ad.type != 2 && ad_round(now)) return;
+        if (haste && ad_round(now)) return;
     }
     ad_task();
 }
@@ -932,7 +906,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else if (ad.mode == AD_RACE) { ow_off(); ad.gave = 0; ad_set(g_ad_type == AD_MAX || g_ad_type == AD_OWN || g_ad_type == AD_RACING ? g_ad_type : AD_PARTNER); if (ad.type == 2) ad.type = AD_PARTNER; ad_task(); }
         else if (g_ad_type == 6 && !g_pl_flags) ad_say("WARN", "read the police first");
         else if (g_ad_type == 4 && !g_tx_flags) ad_say("WARN", "learn from a driver first");
-        else { ow_off(); ad.gave = 0; ad_set(g_ad_type); ad.cap = AD_CAP; ad.open = 0; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
+        else { ow_off(); ad.gave = 0; ad_set(g_ad_type); ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
     }
     sp_look(pid, base, now);
     nr_tick(pid, base, now);
