@@ -286,7 +286,7 @@ static int ow_tick(const float at[4], unsigned long now) {
         return 1;
     }
     if (s != OWN_TESTS && s != OWN_DRIVES) {
-        int task = ad.own == 2 || (ad.mode != AD_RACE && ad.test != (s == OWN_NEEDS));
+        int task = ad.own == 2 || ad.test != (s == OWN_NEEDS);
         ad.own = 1;
         ad.test = s == OWN_NEEDS;
         if (task) { ad.still = 0; ad.ap = 0; ad_task(); } /* only then: a car that stands is still to be noticed */

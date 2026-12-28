@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.76
+
+- **Racing, own driver**: the 60 km/h until the steering test is done now hold in races too, as in AutoDriveUnlocked. Leaving races out was our own idea, and the test never got its chance there: three starts on a console, 75 s, always too fast or in a bend. It is needed once; after it there is no limit.
+
 ## v2.0.75
 
 - **Fair races**: the first race on a console turned the game's rubber banding off (three times), but none of the others was found, so their power and top speed were left as they were. They were looked for among the cars that have a driver's block; now in the game's list of all vehicles. The log says how many are near and how many belong to the race.
