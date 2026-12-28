@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.38
+
+**Auto Drive, aggressive**: no longer waits behind the cars at a red light. The type taken from Kerosene told the driver to stop for cars ahead; it now goes round them, uses the oncoming lane and runs red lights. Not confirmed on a console yet.
+
 ## v2.0.37
 
 The web UI is on port **4206** now (was 42069). The tile on the PS5 follows by itself.

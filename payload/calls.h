@@ -145,10 +145,14 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
     notify_raw("VIREE VI | Vehicle armour%s%s", why ? ": " : on && ok ? " fitted" : on ? ": the parts are not in this game" : " removed", why ? why : "");
 }
 
-/* ---- Auto Drive ---- */
+/* ---- Auto Drive ----
+ * The types' bits, as GTA V has them: 1 stop for cars ahead, 2 for people, 4 swerve round cars, 8 round standing cars,
+ * 128 stop at red lights, 256 leave the road to get round, 512 use the oncoming lane, 2097152 closed roads too.
+ * Kerosene's aggressive (1074528293 = GTA V's "rushed") has bit 1 and so queued behind the cars at a red light (the
+ * user, v2.0.37): fast's bits instead, with 8, 256, 512 and 2097152. */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[4] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", 786468u, .5f },
-    { "aggressive", "aggressive", 1074528293u | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", 786468u | 256 | 512 | 2097152 | 4194304, 1.f } };
+    { "aggressive", "aggressive", 786468u | 8 | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", 786468u | 256 | 512 | 2097152 | 4194304, 1.f } };
 #define AD_GPS 0x4000000u
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed */
