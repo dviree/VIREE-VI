@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.44
+
+**Auto Drive, "Speed it up (RydeMe)"** now asks the game for RydeMe's own driving, in a hurry, instead of only borrowing its style. When the game does not take it for the player's car, it drives the old way and the log says so. The learning button logs the pace of the driver's task. Not confirmed on a console yet.
+
 ## v2.0.43
 
 **Auto Drive, "Speed it up (RydeMe)"**: the driving style RydeMe gets after "hurry up", as traced by distrlct1 (kerosene-convoy): no red lights and not held to the speed of the road, but still braking for cars and people. Not confirmed on a console yet.

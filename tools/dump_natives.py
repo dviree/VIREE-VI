@@ -2,10 +2,10 @@
 """Copy the code of the script functions find_natives.py looks for, and of what they call, out of a decrypted eboot.bin into
 one text file to work from. Only reads the eboot. The output is game code: never put it in the repository.
 
-  python3 dump_natives.py eboot.bin out.txt"""
+  python3 dump_natives.py eboot.bin out.txt [autopilot]"""
 import base64, mmap, os, re, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from find_natives import IDS, parts
+from find_natives import AUTOPILOT, IDS, parts
 
 MOST, LONGEST, DEEPEST = 3 << 19, 0x2000, 3      # bytes in all, of one function, calls deep
 
@@ -22,7 +22,7 @@ def main():
     va, off, sz, _ = next(p for p in parts(m) or sys.exit('not a readable ELF') if p[3])
     b = m[off:off + sz]                          # code, from RVA va
     todo, names = [], {}
-    for name, v in IDS.items():
+    for name, v in (AUTOPILOT if 'autopilot' in sys.argv[3:] else IDS).items():
         i = b.find(struct.pack('<Q', v))
         a = i
         while a > max(0, i - LONGEST):           # back to the start of the function that holds the id
