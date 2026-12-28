@@ -79,6 +79,14 @@ int main(void) {
       *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 9; v = 0;
       CHECK(ptwalk_read_quick(4, 0x10f4c00ffcull, &v, 8) && ptwalk_write_quick(4, 0x10f4c00ffcull, &v, 8) && !v && !memcmp(ram + 0x600ffc, &n, 8), "ptwalk: the game closed and another process is there: nothing read or written");
       *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 4; }
+    { uint64_t v = 0, k = 0x2a, bad = 0;
+      *(uint64_t *)(ram + 0x201ffc) = 0; memcpy(ram + 0x201ffc, &k, 4); memcpy(ram + 0x200000, &k, 4); /* 0x200178ffc and 0x200179000: two pages, swapped */
+      CHECK(ptwalk_book(4, 1) && !ptwalk_read_book(0x200178ffcull, &v, 8) && v == (k << 32 | k), "ptwalk: with a book: over the end of a page");
+      for (uint64_t i = 0; i < 700; i++) { uint64_t a = 0x10f4c00000ull + i * 0x980; bad += !!ptwalk_read_book(a, &v, 8) || memcmp(&v, ram + 0x600000 + i * 0x980, 8); }
+      memcpy(ram + 0x600000, &k, 8); bad += !!ptwalk_read_book(0x10f4c00000ull, &v, 8) || v != k;
+      CHECK(!bad, "ptwalk: with a book: 700 places, and what is new there");
+      CHECK(ptwalk_read_book(0x5000, &v, 8), "ptwalk: with a book: nothing mapped");
+      *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 9; CHECK(!ptwalk_book(4, 0) && ptwalk_read_book(0x10f4c00000ull, &v, 8), "ptwalk: with a book: the game closed"); *(int32_t *)(vms + KERNEL_OFFSET_PROC_P_PID) = 4; }
     pthread_t th[3];
     void *bad, *all = 0;
     for (uintptr_t i = 0; i < 3; i++) pthread_create(th + i, 0, both, (void *)(i + 1));

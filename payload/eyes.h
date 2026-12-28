@@ -16,7 +16,7 @@
 #define XP_OWN_PATH "/data/viree_vi/own_driver.txt"
 #endif
 static struct {
-    uint32_t pid; int in, n, m; uint64_t b; pthread_t th; int runs, told; double asked, load;
+    uint32_t pid; int in, n, m; uint64_t b; pthread_t th; int runs, told; double asked, load, book;
     struct own_trip t;
     struct own_op hold[OWN_HOLD], off[OWN_HOLD], all[OWN_OPS + OWN_HOLD];
 } ey;
@@ -155,10 +155,11 @@ int own_route(int slot, float (*p)[4], int most, uint32_t *sum) {
     *sum = h ^ (uint32_t)n;
     return n;
 }
-static int ey_vehicle(uint64_t o, struct own_car *c) {
+static int ey_vehicle(uint64_t o, struct own_car *c, int book) {
     uint8_t b[0x80]; /* from +0x20 */
     int16_t sq[2];
-    if (rd(sc.pid, o + 0x20, b, sizeof b) || b[0x10] != 2) return -1;
+    if ((!book || ptwalk_read_book(o + 0x20, b, sizeof b) != PTWALK_OK) && rd(sc.pid, o + 0x20, b, sizeof b)) return -1;
+    if (b[0x10] != 2) return -1;
     memcpy(&c->id, b + 0x7c, 4);
     if ((c->id & 0x3e0000) != 0x40000) return -1;
     c->obj = o;
@@ -170,17 +171,19 @@ static int ey_vehicle(uint64_t o, struct own_car *c) {
 int own_cars(struct own_car *c, int most) {
     uint64_t me = ln_obj((struct ent){ ey.t.car[0], ey.t.car[1] }), pool = 0, s = 0, v[2] = { 0, 0 }, b[2], o;
     uint32_t h[2] = { 0, 0 }, places = 0;
-    int n = 1, real = 0;
-    if (!me || most < 2 || ey_vehicle(me, c)) return 0;
+    int n = 1, real = 0, book;
+    if (!me || most < 2 || ey_vehicle(me, c, 0)) return 0;
     if (!rd(sc.pid, sc.base + GW_POOLS + 8 * 2, &pool, 8) && pool && !rd(sc.pid, pool, &s, 8) && s && !rd(sc.pid, pool + 8, h, 8) && h[0] >= 0xa0 && h[0] < 0x8000 && h[1] && h[1] <= 4096)
         real = s + (uint64_t)(c->id & 0x1ffff) * h[0] == me;
     if (real) places = h[1];
     else if (!rd(sc.pid, sc.base + 0x0dbf7fe0, &s, 8) && s && !rd(sc.pid, s + 0x2c0, v, 16) && v[0] && v[1] >= 0x80 && v[1] <= 0x10000) places = 400;
     if (ey.told != 1 + real) { ey.told = 1 + real; logmsg("INFO", "own driver: sees the others in the game's %s, %u places", real ? "list of vehicles" : "list of drivers", places); }
+    book = real && ptwalk_book(sc.pid, own_now() >= ey.book); /* 700 places in each look: that took 50 ms of it (the console, v2.0.76) */
+    if (own_now() >= ey.book) ey.book = own_now() + 2;
     for (uint32_t i = 0; i < places && n < most; i++) {
         if (real) o = s + (uint64_t)i * h[0];
         else if (rd(sc.pid, v[0] + i * v[1], b, 16) || !(o = b[1])) continue;
-        if (o == me || ey_vehicle(o, c + n) || (real && (c[n].id & 0x1ffff) != i)) continue;
+        if (o == me || ey_vehicle(o, c + n, book) || (real && (c[n].id & 0x1ffff) != i)) continue;
         n++;
     }
     return n;

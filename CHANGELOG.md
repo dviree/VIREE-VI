@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.78
+
+- **Racing, own driver, thinks faster**: the console's log said 120 to 1000 ms for each look around, up to 4.7 s, so it steered by an old picture. (1) At less than 18 km/h its questions changed with each metre the car moved, so it began anew up to 14 times and then went without an answer; that also kept it standing behind things. (2) Reading the game's 700 vehicle places took some 50 ms each time; where they are is remembered now. (3) The ground ahead is asked for in one go. In the test drive: 883 to 300 ms at a crawl, 233 to 86 ms at speed. The log now says how long it waits for the game and how long it reads the others.
+
 ## v2.0.77
 
 - **Auto Drive, aggressive**: Kerosene's own again (v0.14.0), to the bit: aggression 1.0, the oncoming lane and dirt tracks at all times, at most 200 km/h, 40 for the last 80 m. What we had put on top is gone: the racing setup, the speed that climbs from 130, slowing for bends, squeezing past queues. It has no "brake for people" bit.
