@@ -5,7 +5,9 @@
  * manager (http://127.0.0.1:8084/api/v1/) whether a newer version is in the
  * catalog. If so it lets the manager download it (checksum checked by the
  * manager), starts the new copy and exits; the new copy takes over the lock.
- * Only when no game is attached: at start and then every 6 hours.
+ * Only when no game runs: at start, when the game is closed, and every 10 minutes, each time with a fresh catalog
+ * (refresh=1; the manager's own copy may be 3 hours old). In a thread of its own: the game may start meanwhile.
+ * A version that is installed already and newer than this copy is only started.
  * auto_update=0 in the config turns it off. Included by main.c. */
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -16,7 +18,8 @@
 #ifndef XP_PLDMGR_PORT
 #define XP_PLDMGR_PORT 8084
 #endif
-#define XP_UPDATE_EVERY_MS (6ul * 3600ul * 1000ul)
+#define XP_UPDATE_EVERY_MS (10ul * 60ul * 1000ul)
+static volatile int g_upd_run, g_upd_new, g_upd_game; /* a check runs; a new copy was started; the game runs (main loop) */
 
 /* Sends a request to Payload Manager; out gets headers + body. Returns bytes read or -1. */
 static int pm_request(const char *method, const char *path, int timeout_s, char *out, size_t out_size) {
@@ -81,38 +84,60 @@ static const char *pm_body(const char *resp) {
     return b ? b + 4 : NULL;
 }
 
+static int pm_newer(const char *a, const char *b) { /* v2.0.10 is newer than 2.0.9 */
+    int x[3] = { 0 }, y[3] = { 0 };
+    if (sscanf(a + (*a == 'v'), "%d.%d.%d", x, x + 1, x + 2) != 3 || sscanf(b + (*b == 'v'), "%d.%d.%d", y, y + 1, y + 2) != 3) return 0;
+    for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
+    return 0;
+}
+static void pm_log(const char *s) { /* once, not every ten minutes */
+    static char was[160];
+    if (!strcmp(s, was)) return;
+    snprintf(was, sizeof was, "%s", s);
+    logmsg("INFO", "update: %s", s);
+}
+
 /* Returns 1 when a new copy was started (this copy should exit), else 0. */
-static int pm_self_update(void) {
+static int pm_self_update_from(const char *running) {
+    static char tried[32];
+    static int tries;
+    char say[160];
     static char buf[16384];
-    char ver[32], err[32];
+    char ver[32], err[32], have[32];
     const char *b;
 
     if (pm_request("GET", "info", 5, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf))) {
-        logmsg("INFO", "update: Payload Manager not running (port %d); no auto update", XP_PLDMGR_PORT);
+        pm_log("Payload Manager not running; no auto update");
         return 0;
     }
     if (!pm_true(b, "enabled")) {
-        logmsg("INFO", "update: Payload API is off in Payload Manager settings; no auto update");
+        pm_log("Payload API is off in Payload Manager settings; no auto update");
         return 0;
     }
-    if (pm_request("GET", "status?id=" XP_PLDMGR_ID, 30, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf))) {
-        logmsg("WARN", "update: status request failed");
+    if (pm_request("GET", "status?id=" XP_PLDMGR_ID "&refresh=1", 90, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf))) {
+        pm_log("status request failed");
         return 0;
     }
     if (!pm_true(b, "installed")) {
-        logmsg("INFO", "update: not installed from our source in Payload Manager; no auto update");
+        pm_log("not installed from our source in Payload Manager; no auto update");
         return 0;
     }
     pm_str(b, "latest_version", ver, sizeof(ver));
+    pm_str(b, "installed_version", have, sizeof(have));
     if (!pm_true(b, "update_available")) {
-        logmsg("INFO", "update: up to date%s%s%s", ver[0] ? " (" : "", ver, ver[0] ? ")" : "");
+        if (pm_newer(have, running)) { snprintf(ver, sizeof(ver), "%s", have); goto start; } /* installed, but this older copy runs */
+        if (pm_true(b, "stale")) snprintf(say, sizeof(say), "the list could not be fetched");
+        else snprintf(say, sizeof(say), "up to date%s%s%s", ver[0] ? " (" : "", ver, ver[0] ? ")" : "");
+        pm_log(say);
         return 0;
     }
     if (strstr(b, "\"updatable\":false") || strstr(b, "\"updatable\": false")) {
         pm_str(b, "reason", err, sizeof(err));
-        logmsg("INFO", "update: %s available but not updatable (%s)", ver, err);
+        snprintf(say, sizeof(say), "%s available but not updatable (%s)", ver, err);
+        pm_log(say);
         return 0;
     }
+    if (g_upd_game) return 0; /* after the game */
     logmsg("INFO", "update: %s available, downloading through Payload Manager", ver);
     notify_raw("VIREE VI | updating to %s, wait before you start the game", ver);
     if (pm_request("POST", "update?id=" XP_PLDMGR_ID, 120, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf)) || !pm_true(b, "ok")) {
@@ -125,6 +150,10 @@ static int pm_self_update(void) {
         return 0;
     }
     pm_str(b, "version", ver, sizeof(ver));
+start:
+    if (strcmp(tried, ver)) { snprintf(tried, sizeof(tried), "%s", ver); tries = 0; }
+    if (g_upd_game) { snprintf(say, sizeof(say), "%s is installed, starts when the game is closed", ver); pm_log(say); return 0; }
+    if (++tries > 3) return 0;
     if (pm_request("POST", "launch?id=" XP_PLDMGR_ID, 30, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf)) || !pm_true(b, "ok")) {
         pm_str(b ? b : "", "error", err, sizeof(err));
         logmsg("WARN", "update: %s installed but launch failed (%s); it runs at the next start", ver, err[0] ? err : "no answer");
@@ -134,4 +163,18 @@ static int pm_self_update(void) {
     logmsg("OK", "update: %s installed and started; this copy exits", ver);
     notify_raw("VIREE VI | updated to %s", ver);
     return 1;
+}
+static int pm_self_update(void) { return pm_self_update_from(XP_VERSION); }
+static void *pm_thread(void *arg) {
+    (void)arg;
+    if (pm_self_update()) g_upd_new = 1;
+    g_upd_run = 0;
+    return NULL;
+}
+static void pm_check(void) {
+    pthread_t th;
+    if (g_upd_run) return;
+    g_upd_run = 1;
+    if (pthread_create(&th, NULL, pm_thread, NULL)) g_upd_run = 0;
+    else pthread_detach(th);
 }

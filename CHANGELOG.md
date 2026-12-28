@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.56
+
+**Auto update works within minutes**: looks at start, when the game is closed and every 10 minutes (was every 6 hours), with a fresh list (Payload Manager's own could be 3 hours old), and starts the new version by itself. Never while the game runs.
+
 ## v2.0.55
 
 **Auto Drive after a crash**: backs up and drives on after about a second instead of eight, further back each time, and starts the engine again when the crash stopped it. Every type but calm.
