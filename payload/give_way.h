@@ -37,21 +37,41 @@ static uint32_t gw_start(uint32_t at) {
         if (a + 4 <= at && !memcmp(b + (a - from), "\x55\x48\x89\xe5", 4)) return a;
     return 0;
 }
-static int gw_open(void) {
+static void gw_find(const uint64_t *id, uint32_t *at, int n) {
     static uint8_t b[0x1000 + 9];
-    const uint64_t near = GW_ID_NEAR, pop = GW_ID_POP, straight = GW_ID_STRAIGHT;
+    int left = n;
+    memset(at, 0, (size_t)n * 4);
+    for (uint32_t a = GW_FROM; a < GW_TO && left; a += 0x1000) {
+        if (rd(sc.pid, sc.base + a, b, sizeof b)) continue;
+        for (uint32_t i = 0; i < 0x1000; i++) {
+            if (b[i] != 0x48 || b[i + 1] != 0xb9) continue; /* mov rcx, id */
+            for (int k = 0; k < n; k++)
+                if (!at[k] && !memcmp(b + i + 2, &id[k], 8) && (at[k] = gw_start(a + i))) left--;
+        }
+    }
+}
+/* a crash can stop the engine: on again, only when the game says it is off */
+static void gw_engine(struct ent car) {
+    static uint32_t pid, at[2];
+    uint64_t r[2];
+    if (pid != sc.pid) {
+        gw_find((const uint64_t[]){ 0xd33613cfe552cf8aull, 0x3465d18749b305ebull }, at, 2); /* is it running; START_ENGINE */
+        pid = sc.pid;
+        logmsg(at[0] && at[1] ? "OK" : "WARN", "autodrive: engine running %08x, engine on %08x", at[0], at[1]);
+    }
+    if (!at[0] || !at[1] || sc_ent(at[0], car, 0, r) || (uint32_t)r[0]) return;
+    sc_call(at[1], (uint64_t[10]){ car.a, car.b, 1, 1, 0 }, NULL);
+    logmsg("INFO", "autodrive: the engine was off: on again");
+}
+static int gw_open(void) {
+    const uint64_t straight = GW_ID_STRAIGHT;
+    uint32_t at[2];
     uint64_t have = 0;
     if (gw.in) return gw.in;
     gw.in = -1;
     if (rd(sc.pid, sc.base + GW_STRAIGHT + 0x74, &have, 8) || have != straight) { logmsg("WARN", "traffic: the driving task is not where it was"); return -1; }
-    for (uint32_t a = GW_FROM; a < GW_TO && !(gw.near && gw.pop); a += 0x1000) {
-        if (rd(sc.pid, sc.base + a, b, sizeof b)) continue;
-        for (uint32_t i = 0; i < 0x1000; i++) {
-            if (b[i] != 0x48 || b[i + 1] != 0xb9) continue; /* mov rcx, id */
-            if (!gw.near && !memcmp(b + i + 2, &near, 8)) gw.near = gw_start(a + i);
-            else if (!gw.pop && !memcmp(b + i + 2, &pop, 8)) gw.pop = gw_start(a + i);
-        }
-    }
+    gw_find((const uint64_t[]){ GW_ID_NEAR, GW_ID_POP }, at, 2);
+    gw.near = at[0]; gw.pop = at[1];
     if (gw.near && gw.pop) gw.in = 1;
     logmsg(gw.in > 0 ? "OK" : "WARN", "traffic: nearby cars %08x, kind of car %08x%s", gw.near, gw.pop, gw.in > 0 ? "" : ": not all found, the traffic does not make way");
     return gw.in;

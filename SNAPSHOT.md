@@ -48,6 +48,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- 2026-12-28 v2.0.55: user: 432 km/h was not better than 288; "Den stannar upp ibland ifall den har krockat". ad.hit: backs up (SC_TEMP 3) after .8 s still, the car's autopilot cleared first (it would be taken for lost), engine on by ids 0xD33613CFE552CF8A / 0x3465D18749B305EB. Not tried on a console.
 - 2026-12-28 v2.0.54: traffic makes way (payload/give_way.h, `give_way`, default 1). TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT = 0x06c50ad0 (seen in the user's dump); nearby cars and population type are looked up by id in the code at first use, the log line "traffic: nearby cars" tells the addresses. Object: +0x30 kind (2 car), +0x70 place, +0x10 list with its Entity. Not tried on a console.
 - 2026-12-28 v2.0.53: type 8 "max" = partner asked for 120 m/s (user: "Testa 432").
 - 2026-12-28 v2.0.52: Auto Drive type 7 "partner" from kazby/PartnerDrive's notes (user's link): native 0xB79C24D385DE0363, pace 2 / 35 m/s / 0x04199003 then pace 3 / 80 m/s / 0x44180014. No licence on that repo's own code: values only, no code taken. It also makes traffic give way (after SirenMod, MIT): not built. Not tried on a console.
