@@ -89,7 +89,7 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 /* calls.h: the game's side */
 static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
-  uint32_t slot[3], style, wflags, cflags, part_at; int wgps, apno, vclear, autos; uint32_t astyle, amode; float aspeed, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos; uint32_t astyle, amode; float aspeed, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(cg.paused||*st!=1||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
@@ -105,6 +105,7 @@ static void *game_thread(void *x){ (void)x;
       case SC_WANDER: cg.wander[2]=a[2]; cg.wander[3]=a[0]; cg.wspeed=bf(a[4]); cg.wflags=(uint32_t)a[5]; cg.wgps=(int)a[6]; break;
       case SC_COORD: cg.coord++; memcpy(cg.cto,a+4,16); cg.cspeed=bf(a[6]); cg.cflags=(uint32_t)a[9]; break;
       case SC_DSPEED: cg.cruise=bf(a[2]); break; case SC_DSTYLE: cg.style=(uint32_t)a[2]; break; case SC_AGGR: cg.aggr=bf(a[2]); break; case SC_ABILITY: cg.able=bf(a[2]); break;
+      case SC_RACE: if(a[0]==cg.car||!a[2]) cg.racing=(int)a[2]; break; case SC_RACEMOD: cg.racemod=bf(a[2]); break;
       case SC_AUTO: cg.autos++; cg.amode=(uint32_t)a[2]; memcpy(cg.ato,a+3,16); cg.aspeed=bf(a[5]); cg.astyle=(uint32_t)a[6]; if(a[0]==cg.car&&!cg.apno){ U32(0xd2130d0)=0x3f9e2; U32(0xd213244)=U32(0xd213248)=cg.amode; } break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
@@ -989,6 +990,9 @@ int main(void){
     g_ad_type=2; g_ad_kmh=120; g_ad_ask=1; DRV(2000); for(int v=16;v>0;v-=4){ cg.speed=v; DRV(400); } cg.speed=1; DRV(400); CHECK(cg.style==(want[2]|0x4000000u), "autodrive, aggressive: slow for a moment is no queue"); DRV(400);
     CHECK(cg.style==(((want[2]|0x4000000u)&~1u)|256|512) && cg.cruise>8.f && cg.cruise<8.4f, "autodrive, aggressive: round a queue at 30 km/h, still braking for people"); cg.speed=8; DRV(5600); CHECK(cg.style==(want[2]|0x4000000u) && cg.cruise>33.3f && cg.cruise<33.4f, "autodrive, aggressive: then it brakes for cars again, at its own speed");
     #define KMH(k) (cg.cruise*3.6f>(k)-.6f && cg.cruise*3.6f<(k)+.6f)
+    cg.speed=20; DRV(400); CHECK(cg.racing==1&&cg.racemod==1.f,"autodrive, aggressive: racing"); cg.speed=5; DRV(400); CHECK(cg.racing==1,"autodrive, racing: still at 18 km/h"); cg.speed=3; cg.n=0; DRV(400); CHECK(!cg.racing&&cg.racemod==1.f,"autodrive, racing: not at a crawl"); cg.speed=5; DRV(400); CHECK(!cg.racing,"autodrive, racing: not before 25 km/h"); cg.speed=20; DRV(400); cg.n=0; DRV(2000); CHECK(cg.racing==1&&!ASKED(SC_RACE)&&!ASKED(SC_RACEMOD),"autodrive, racing: asked for once");
+    g_ad_type=1; g_ad_ask=4; DRV(800); CHECK(!cg.racing&&cg.racemod==0.f,"autodrive: another type: not racing any more"); g_ad_type=2; g_ad_ask=4; DRV(800); CHECK(cg.racing==1,"autodrive: and back");
+    cg.paused=1; g_ad_ask=3; DRV(400); CHECK(cg.racing==1&&ad.clear,"autodrive, racing: stopped in a pause"); cg.paused=0; DRV(800); CHECK(!cg.racing&&cg.racemod==0.f&&!ad.clear,"autodrive, racing: off after it"); g_ad_ask=1; DRV(2000); cg.car=0; DRV(400); CHECK(!cg.racing&&cg.racemod==0.f&&ad.mode==AD_OFF,"autodrive, racing: off out of the car"); cg.car=0xCA; g_ad_ask=1; DRV(2000);
     g_ad_kmh=200; g_ad_ask=4; DRV(400); CHECK(KMH(130), "autodrive, aggressive: 130 km/h at first"); cg.speed=20; DRV(4000); CHECK(KMH(130), "autodrive, aggressive: not faster while the road does not let it");
     for(int v=29;v<56;v++){ cg.speed=v; DRV(400); } CHECK(KMH(200), "autodrive, aggressive: an open road: all the way to the speed picked"); DRV(4000); CHECK(KMH(200), "autodrive, aggressive: and no more");
     cg.speed=51; DRV(400); CHECK(ad.cap==200.f && KMH(51*.85f*3.6f), "autodrive: hard braking is no crash, but a bend: slower"); DRV(1600); CHECK(KMH(200), "autodrive: and on"); for(float v=51;v>43;v-=7.5f){ cg.speed=v; DRV(400); } CHECK(ad.cap==200.f, "autodrive: 19 m/s2 is the brakes, no crash"); cg.speed=51; DRV(2000); cg.speed=20; DRV(400); CHECK(KMH(140), "autodrive, aggressive: after a crash 70 %");

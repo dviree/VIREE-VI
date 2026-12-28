@@ -6,7 +6,7 @@ enum { SC_ME = 0x06b98eb0, SC_VEH = 0x06a10cc0, SC_SEAT = 0x06cb8560, SC_POS = 0
        SC_FIT = 0x06caf590, SC_REMOVE = 0x06cbc280, SC_PART = 0x06cd3cc0, SC_TANK = 0x06cc29d0, SC_FIRES = 0x06cc0580,
        SC_WANDER = 0x06c4edc0, SC_COORD = 0x06c50a50, SC_DSPEED = 0x06c501f0, SC_DSTYLE = 0x06c515f0, SC_ABILITY = 0x06b5bbd0,
        SC_AGGR = 0x06b6fd80, SC_WAY = 0x06c2fe30, SC_WAYPOS = 0x06c31530, SC_CLEAR = 0x06c38560, SC_TEMP = 0x06c4c7c0,
-       SC_AUTO = 0x06c5a1d0, SC_VCLEAR = 0x06c4fd40,
+       SC_AUTO = 0x06c5a1d0, SC_VCLEAR = 0x06c4fd40, SC_RACE = 0x06cdce60, SC_RACEMOD = 0x06b6fe70,
        SC_PARTS = 0 };
 #define SC_CATALOGUE 0x0cb80940u /* list of vehicle parts: +0x14 count, +0x18 their places as u32 from SC_DATA */
 #define SC_DATA 0x0e59a1c0u
@@ -174,7 +174,7 @@ static struct {
     struct ent me, car;
     float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
-    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost; uint32_t pace; unsigned long apat; /* queue: slow since; squeezed: times it backed up for room */
+    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat; /* queue: slow since; squeezed: times it backed up for room */
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 5; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -267,8 +267,34 @@ static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
     if ((k & 0x7ff) == AD_APTASK) rd(sc.pid, task + 0x244, pace, 8);
     return k & 0x7ff;
 }
+/* What the game gives a companion that follows in a car of its own (distrlct1/kerosene-convoy): the car "is racing" (a bit
+ * in the vehicle, 0x20000), and from a crawl on only, as there. With it the driver's racing value, 0 to 1 (the ped block's
+ * +0xb2c). For aggressive; both as they were at the end. The rest of that call, TASK_VEHICLE_CHASE and its 0x51b7b, needs
+ * somebody to chase, and 0x51b7b is not a driving style: it goes to a field of its own in the task (+0x178).
+ * ad.race: 1 = the car's bit, 2 = the driver's value */
+static uint64_t ln_obj(struct ent e);
+static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
+static int ad_race(int want) {
+    int bad = 0;
+    if ((want ^ ad.race) & 2) {
+        uint64_t p;
+        if (want & 2) {
+            ad.racewas = 0.f;
+            if (!(p = ln_block(ln_obj(ad.me), 0x60000, 0x0dc0927c, 0x47, 0x478)) || rd(sc.pid, p + 0xb2c, &ad.racewas, 4) ||
+                !(ad.racewas >= 0.f && ad.racewas <= 1.f)) ad.racewas = 0.f;
+        }
+        if (sc_ent(SC_RACEMOD, ad.me, sc_f(want & 2 ? 1.f : ad.racewas), NULL)) bad = 1;
+        else {
+            ad.race ^= 2;
+            if (want & 2) logmsg("OK", "autodrive: the driver races (his own value %.2f)", (double)ad.racewas);
+        }
+    }
+    if ((want ^ ad.race) & 1) { if (sc_ent(SC_RACE, ad.car, want & 1, NULL)) bad = 1; else ad.race ^= 1; }
+    return bad;
+}
 static int ad_let_go(void) { /* the car's own task too: it would drive on with nobody in it */
     int bad = ad.ap > 0 && sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+    bad |= ad_race(0);
     return bad | (sc_ent(SC_CLEAR, ad.me, 0, NULL) != 0);
 }
 static int ad_task(void);
@@ -403,6 +429,7 @@ static void ad_tick(unsigned long now) {
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", "you are there"); return; }
+    ad_race(ad.type != 2 ? 0 : 2 | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)));
     ad_pace(me, v, now);
     if (ad.mode == AD_WAY) ad_ap_look(v, now);
     if (ad.type == 4 && !ad.dumped && now - ad.since > 15000ul && v > 3.f) { uint64_t ai, t = ln_task(car, &ai); ad.dumped = 1; if (t) ln_dump("ours", t, ai); }
@@ -595,7 +622,7 @@ static void ln_look(unsigned long now) {
     struct ent me, car, who;
     uint64_t r[2], ai = 0, task, p;
     uint32_t f = 0, k;
-    float v = 0, was = 0, is = 0, drv[2] = { -1.f, -1.f };
+    float v = 0, was = 0, is = 0, drv[4] = { -1.f, -1.f, -1.f, -1.f };
     char s[24];
     int c;
     if ((long)(now - ln.next) < 0) return;
@@ -618,9 +645,9 @@ static void ln_look(unsigned long now) {
     ln.f = f; ln.v = v;
     if (!c || (f == ln.lf && v == ln.lv)) return;
     was = ln.lv; ln.lf = f; ln.lv = v;
-    if ((p = ln_block(ln_obj(who), 0x60000, 0x0dc0927c, 0x47, 0x478))) rd(sc.pid, p + 0xb20, drv, 8); /* ability, aggressiveness */
-    logmsg("OK", "autodrive: the game's driver: style 0x%08x, %.1f km/h (before %.1f), drives %.0f, ability %.2f, aggressiveness %.2f", f, (double)v * 3.6, (double)was * 3.6,
-           (double)is * 3.6, (double)drv[0], (double)drv[1]);
+    if ((p = ln_block(ln_obj(who), 0x60000, 0x0dc0927c, 0x47, 0x478))) rd(sc.pid, p + 0xb20, drv, 16); /* ability, aggressiveness, ?, racing */
+    logmsg("OK", "autodrive: the game's driver: style 0x%08x, %.1f km/h (before %.1f), drives %.0f, ability %.2f, aggressiveness %.2f, racing %.2f", f, (double)v * 3.6, (double)was * 3.6,
+           (double)is * 3.6, (double)drv[0], (double)drv[1], (double)drv[3]);
     k = (uint32_t)(v * 3.6f + .5f);
     f &= ~AD_JOIN;
     if (f & 16384) { ln.calm = 1; return; } /* the speed of the road: not hurried */
