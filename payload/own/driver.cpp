@@ -933,7 +933,7 @@ private:
 
     const char* badForTest(const pilot::Me& me) const {
         if (me.v < 9) return "the car is too slow";
-        if (me.v > 42) return "the car is too fast";
+        if (me.v > 26) return "the car is too fast";
         if (g_clock - hitAt < 3) return "it has just hit something";
         if (g_clock - nitrousAt < 3) return "there was nitrous a moment ago";
         if (known < 2 * me.v) return "the road ahead isn't known yet";

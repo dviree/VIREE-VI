@@ -6,7 +6,7 @@ What each release said when it came out.
 
 - **The car's speed on the TV** (the subtitle line) is gone. The page Bil still shows the speed.
 - **Auto Drive, no speed limit**: every type but Lugn asks the game for 432 km/h, more than the cars do (it was 90 to 288 depending on the type). It still slows down for bends and before the goal. Aggressive starts at 130 and goes up as the road lets it.
-- **Own driver**: nothing holds the car back while the steering test is waited for, and the test can be done at up to 150 km/h.
+- **Own driver**: nothing holds the car back while the steering test is waited for. The test itself is as in AutoDriveUnlocked: on a straight, below 94 km/h.
 - Not confirmed on a console yet.
 
 ## v2.0.68
