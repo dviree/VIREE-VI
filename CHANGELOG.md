@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.57
+
+**Auto Drive**
+- The traffic makes way: the places of the other cars were read without their map square, so none was ever found ahead (seen in a log from the console).
+- Braked hard and stands still, without a crash: backs up and drives on after 2.5 seconds (was 8, and the first time without backing). Other stops of the hurried types: 4 seconds.
+
 ## v2.0.56
 
 **Auto update works within minutes**: looks at start, when the game is closed and every 10 minutes (was every 6 hours), with a fresh list (Payload Manager's own could be 3 hours old), and starts the new version by itself. Never while the game runs.
