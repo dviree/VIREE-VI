@@ -1,0 +1,19 @@
+name: Notify NAS updater
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: [repo.json]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Request a catalog check (public signal only)
+        run: |
+          curl --fail --silent --show-error --max-time 10 --retry 2 \
+            -H 'Cache: no' --data 'check' -o /dev/null \
+            https://ntfy.sh/dviree-viree-vi-catalog
