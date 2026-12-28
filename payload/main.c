@@ -113,7 +113,7 @@ static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weathe
 /* extras.h: coke_baggie, manifesticks, heavy_thunder, on */
 static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
-static uint32_t g_ad_type = 0, g_ad_kmh = 90;
+static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0, g_tx_kmh = 0, g_tx_aggr = 50; /* tx: read from the game's own driver */
 static int ad_type(const char *s);
 static const char *ad_key(uint32_t t);
 /* auto update through Payload Manager */
@@ -172,7 +172,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90;
+    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = g_tx_kmh = 0; g_tx_aggr = 50;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -207,8 +207,9 @@ static int config_save(void) {
                "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
                "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
                "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_baggie, g_sticks, g_thunder);
-    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: calm, fast, aggressive or offroad\nautodrive_type=%s\n"
-               "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n\n", ad_key(g_ad_type), g_ad_kmh);
+    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: calm, fast, aggressive, offroad or driver\nautodrive_type=%s\n"
+               "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
+               "driver_style=%u\ndriver_speed=%u\ndriver_aggressiveness=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_tx_aggr);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -240,7 +241,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 24, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 27, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -274,6 +275,9 @@ static int config_load(void) {
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "autodrive_type")) { int t = ad_type(eq + 1); g_ad_type = t < 0 ? 0 : (uint32_t)t; missing--; }
         else if (!strcmp(p, "autodrive_speed")) { g_ad_kmh = v < 30 ? 30 : v > 200 ? 200 : v; missing--; }
+        else if (!strcmp(p, "driver_style")) { g_tx_flags = v; missing--; }
+        else if (!strcmp(p, "driver_speed")) { g_tx_kmh = v < 11 ? 11 : v > 324 ? 324 : v; missing--; }
+        else if (!strcmp(p, "driver_aggressiveness")) { g_tx_aggr = v > 100 ? 100 : v; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
