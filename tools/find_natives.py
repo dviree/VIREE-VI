@@ -2,6 +2,7 @@
 """Find the game's script functions Vehicle Armour and Auto Drive need in a decrypted eboot.bin. Only reads.
 
   python3 find_natives.py [eboot.bin | folder to look in]
+  python3 find_natives.py --npc-lod path/to/eboot.bin  # 003 candidates only, no game bytes printed
 
 The functions are named by the 64-bit ids of the PC game (Kerosene, github.com/ACDevkit/Kerosene, MIT): whether this build
 has the same ids is what this tells. A place in code is shown with the addresses its lea instructions load and the start of
@@ -75,7 +76,41 @@ def pick(where):
     sys.exit('No readable eboot.bin of the newer update under ' + where)
 
 
+# ACDevkit/Kerosene sdk/vicehook/inc/natives.h and letilav0/VISE.
+# Entity draw distance may have no effect on a ped's mesh selection.
+def npc_lod(m, ps):
+    if not all(at(m, ps, a, len(b) // 2).hex() == b for a, b in NEWER):
+        sys.exit('Unrecognized build: expected 003')
+    for name, value in [('player_control', IDS['player_ped']), ('get_entity_lod_dist', 0xD56B797C20DBF2F3),
+                        ('set_entity_lod_dist', 0x58378840A04BF80F)]:
+        key = struct.pack('<Q', value)
+        hits = []
+        for va, off, size, code in ps:
+            if not code:
+                continue
+            if off + size > len(m):
+                sys.exit('Truncated code segment')
+            pos = m.find(key, off, off + size)
+            while pos >= 0:
+                x = m.rfind(bytes.fromhex('554889e5'), max(off, pos - 8192), pos)
+                while x >= 0 and (va + x - off) % 16:
+                    x = m.rfind(bytes.fromhex('554889e5'), max(off, pos - 8192), x)
+                hits.append((va + pos - off, va + x - off if x >= 0 else None))
+                pos = m.find(key, pos + 1, off + size)
+        print(name, 'code hits:', len(hits))
+        for pos, entry in hits[:4]:
+            print(f'  id RVA {pos:08x}, candidate entry', hex(entry) if entry is not None else 'unknown')
+        if name == 'player_control' and (len(hits) != 1 or hits[0][1] != 0x06b98eb0):
+            print('WARNING: player control differs from calls.h')
+    print('Candidates only. NPC mesh selection and argument types unverified.')
+
+
 def main():
+    if sys.argv[1:2] == ['--npc-lod']:
+        if len(sys.argv) != 3:
+            sys.exit('Expected --npc-lod path/to/eboot.bin')
+        with open(pick(sys.argv[2]), 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            return npc_lod(m, parts(m) or sys.exit('not a readable ELF'))
     path = pick(sys.argv[1] if len(sys.argv) > 1 else '/volume1/games')
     print('file:', path)
     f = open(path, 'rb')
