@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.79
+
+- **Racing, own driver, overtakes instead of standing behind cars** (console log of v2.0.78: up to 2 s for one look around while it stood, 52 frames of waiting). Behind a car it looked where else the road goes, step by step, and waited for each answer. That goes on in the background now. Whether the cars in front of it are parked is one question, not one each, and the room around the car is asked for once. What it counts in looks around (how long it has been held up, before it takes more risk) goes by the clock. In the test drive behind a queue, with the other lane creeping on: before 5 km/h and stuck, now 124 to 137 km/h on average.
+- The log page has a button that copies all of the logs to the clipboard: 120 KB of this run and the end of the one before.
+- The test drive's brakes work backwards too, as in the source's own.
+
 ## v2.0.78
 
 - **Racing, own driver, thinks faster**: the console's log said 120 to 1000 ms for each look around, up to 4.7 s, so it steered by an old picture. (1) At less than 18 km/h its questions changed with each metre the car moved, so it began anew up to 14 times and then went without an answer; that also kept it standing behind things. (2) Reading the game's 700 vehicle places took some 50 ms each time; where they are is remembered now. (3) The ground ahead is asked for in one go. In the test drive: 883 to 300 ms at a crawl, 233 to 86 ms at speed. The log now says how long it waits for the game and how long it reads the others.

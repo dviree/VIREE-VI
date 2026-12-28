@@ -4,7 +4,7 @@
  *   GET  /api/patches    JSON {game, build, p: {key: [state, why, with]}}: what became of each patch
  *   GET  /api/config     config.txt as text
  *   POST /api/config     body "key=value" lines: changes those keys in config.txt
- *   GET  /api/log        the end of viree_vi.log
+ *   GET  /api/log        the end of viree_vi.log   ?all=1: 120 KB of it, and the end of the run before
  *   POST /api/radio      ?c=next|prev|pause|resume|start|stop  ?vol=0..100  ?mode=car|always
  *   GET  /api/songs      JSON list of the songs in /data/vi-patch/radio
  *   POST /api/upload     ?folder=&name= body = the file
@@ -285,17 +285,33 @@ static void web_patches(int fd) {
     web_reply(fd, 200, "application/json", js, k);
 }
 
-static void web_log(int fd) {
-    static char b[32768];
+/* The last `most` bytes of a file, from the start of a line. */
+static size_t web_tail(const char *path, char *b, size_t most) {
     size_t n = 0;
-    FILE *f = fopen(XP_LOG_PATH, "r");
-    if (f) {
-        fseek(f, 0, SEEK_END);
-        long sz = ftell(f);
-        fseek(f, sz > (long)sizeof(b) ? sz - (long)sizeof(b) : 0, SEEK_SET);
-        n = fread(b, 1, sizeof(b), f);
-        fclose(f);
-    }
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    int cut = sz > (long)most;
+    fseek(f, cut ? sz - (long)most : 0, SEEK_SET);
+    n = fread(b, 1, most, f);
+    fclose(f);
+    char *nl = cut ? (char *)memchr(b, '\n', n) : NULL;
+    if (nl) { n -= (size_t)(nl + 1 - b); memmove(b, nl + 1, n); }
+    return n;
+}
+
+static void web_log(int fd, const char *q) {
+    static char b[160 * 1024];
+    char v[8] = "", prev[256];
+    size_t n = 0;
+    if (web_q(q, "all", v, sizeof v) && v[0] == '1') {
+        xp_log_prev_path(XP_LOG_PATH, prev, sizeof prev);
+        n = (size_t)snprintf(b, sizeof b, "== the run before ==\n");
+        n += web_tail(prev, b + n, 30 * 1024);
+        n += (size_t)snprintf(b + n, sizeof b - n, "\n== this run ==\n");
+        n += web_tail(XP_LOG_PATH, b + n, 120 * 1024);
+    } else n = web_tail(XP_LOG_PATH, b, 32 * 1024);
     web_reply(fd, 200, "text/plain; charset=utf-8", b, n);
 }
 
@@ -510,7 +526,7 @@ static void web_handle(int fd) {
         web_reply(fd, 200, "application/manifest+json", XP_WEB_MANIFEST, sizeof(XP_WEB_MANIFEST) - 1);
     else if (!strcmp(path, "/api/status")) web_status(fd);
     else if (!strcmp(path, "/api/patches")) web_patches(fd);
-    else if (!strcmp(path, "/api/log")) web_log(fd);
+    else if (!strcmp(path, "/api/log")) web_log(fd, q);
     else if (!strcmp(path, "/api/songs")) web_songs(fd);
     else if (!strcmp(path, "/api/config") && !post) web_config(fd);
     else if (!strcmp(path, "/api/config")) {
