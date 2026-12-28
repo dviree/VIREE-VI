@@ -155,13 +155,13 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
 #define AD_BRAKE 1u
 /* The game's own driver (read on the console, v2.0.41) has 0x114083: 1, 2, 128, 16384 (the speed of the road, which is
  * how it gets through bends) and two bits GTA V does not have, 65536 and 1048576; 1 << 30 only while it sets off. */
-#define AD_OWN 0x114083u
+ /* RydeMe's "hurry up" is 0x110003 (distrlct1/kerosene-convoy, a trace of the game's calls): without 128 and 16384. */
 #define AD_JOIN 0x40000000u
 #define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[5] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
     { "aggressive", "aggressive", AD_ROUND | AD_BRAKE, .5f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
-    { "driver", "like the game's driver", 0, 0.f } }; /* what ln_look read: g_tx_flags, g_tx_kmh, g_tx_aggr */
+    { "driver", "hurry up", 0, 0.f } }; /* what ln_look read: g_tx_flags, g_tx_kmh */
 #define AD_GPS 0x4000000u
 #define AD_PUSH_KMH 30
 #define AD_CAP 130.f
@@ -263,8 +263,8 @@ static int ad_task(void) {
     uint64_t v = sc_f(ad_speed());
     int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
     ad.push = 0;
-    bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL);
-    bad |= sc_ent(SC_AGGR, ad.me, sc_f(t == 4 ? (float)g_tx_aggr / 100.f : AD[t].aggr), NULL);
+    if (t != 4) bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); /* the game's own driver has neither */
+    if (t != 4) bad |= sc_ent(SC_AGGR, ad.me, sc_f(AD[t].aggr), NULL);
     if (gps) f |= AD_GPS;
     if (gps || ad.mode == AD_AROUND)
         bad |= sc_call(SC_WANDER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, v, f, (uint64_t)gps }, NULL);
@@ -424,7 +424,7 @@ static void ad_tick(unsigned long now) {
  * they are read (only read), and the fastest pair becomes the type "driver". */
 static void cfg_set(const char *key, const char *val); /* web.h */
 static struct {
-    int on, got, lines, looks; uint64_t task, ai; uint32_t pid, f, lf; float v, lv; /* f, v: the look before; lf, lv: last in the log */
+    int on, got, calm, lines, looks; uint64_t task, ai; uint32_t pid, f, lf; float v, lv; /* f, v: the look before; lf, lv: last in the log */
     unsigned long next, until;
 } ln;
 
@@ -533,7 +533,7 @@ static void ln_dump(const char *who, uint64_t task, uint64_t ai) {
 }
 static void ln_end(void) {
     ln.on = 0;
-    ad_say(ln.got ? "OK" : "WARN", ln.got ? "learned" : "nothing learned");
+    ad_say(ln.got ? "OK" : "WARN", ln.got ? "learned" : ln.calm ? "only normal driving seen" : "nothing learned");
 }
 static void ln_ask(uint32_t pid, uint64_t base, unsigned long now) {
     if (ln.on) { ln_end(); return; }
@@ -558,7 +558,7 @@ static void ln_look(unsigned long now) {
     if (sc_ent(SC_SEAT, car, 0xffffffffu, r) || !r[0] || (r[0] == me.a && r[1] == me.b)) return;
     who.a = r[0]; who.b = r[1];
     if (!(task = ln_task(car, &ai)) || rd(sc.pid, task + 0x140, &f, 4) || rd(sc.pid, task + 0x1d4, &v, 4)) f = 0;
-    if (!f || !__builtin_isfinite(v) || v < 3.f || v > 90.f) { ln.f = 0; return; }
+    if (!f || !__builtin_isfinite(v) || v < 3.f || v > 150.f) { ln.f = 0; return; }
     if (!sc_ent(SC_SPEED, car, 0, r)) { memcpy(&is, r, 4); ln_words(task, ai, is); }
     c = f == ln.f && v == ln.v; /* twice the same: not a task on its way in or out */
     ln.f = f; ln.v = v;
@@ -569,13 +569,12 @@ static void ln_look(unsigned long now) {
            (double)is * 3.6, (double)drv[0], (double)drv[1]);
     k = (uint32_t)(v * 3.6f + .5f);
     f &= ~AD_JOIN;
+    if (f & 16384) { ln.calm = 1; return; } /* the speed of the road: not hurried */
     if (ln.got && (k < g_tx_kmh || (k == g_tx_kmh && f == g_tx_flags))) return;
     ln.got = 1;
     g_tx_flags = f; g_tx_kmh = k;
-    g_tx_aggr = drv[1] >= 0.f && drv[1] <= 1.f ? (uint32_t)(drv[1] * 100.f + .5f) : 50;
     snprintf(s, sizeof s, "%u", f); cfg_set("driver_style", s);
     snprintf(s, sizeof s, "%u", k); cfg_set("driver_speed", s);
-    snprintf(s, sizeof s, "%u", g_tx_aggr); cfg_set("driver_aggressiveness", s);
     notify_raw("VIREE VI | Auto Drive: learned %u km/h", k);
 }
 

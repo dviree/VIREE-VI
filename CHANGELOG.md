@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.43
+
+**Auto Drive, "Speed it up (RydeMe)"**: the driving style RydeMe gets after "hurry up", as traced by distrlct1 (kerosene-convoy): no red lights and not held to the speed of the road, but still braking for cars and people. Not confirmed on a console yet.
+
 ## v2.0.42
 
 **Auto Drive, like the game's own driver** (was "Speed it up"): works without learning first, with what was read on the console; the game fits the speed to the road. Fast, aggressive and off-road got the two bits every driver of the game has. The learning button now also looks for what "speed it up" changes in the driver's task. Not confirmed on a console yet.

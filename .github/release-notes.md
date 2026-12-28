@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Auto Drive, like the game's own driver**: a type that fits the speed to the road, as the game's taxi does. Nothing to learn first.
+- **Auto Drive, "Speed it up (RydeMe)"**: drives as RydeMe does after "hurry up", up to 180 km/h. Thanks to distrlct1 (kerosene-convoy) for the driving style.
 - **Aggressive** goes round a queue at once and slows down in bends. Not confirmed on a console yet.
 - The web UI is on port **4206**: `http://<PS5 IP>:4206/`.
 
