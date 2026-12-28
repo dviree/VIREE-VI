@@ -3,7 +3,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 ## New
 - **Auto Drive, new type "Egen förare" (test)**: our own driver steers by itself instead of the game's, to the waypoint and in races. The first time it tests the steering on a straight. Thanks to EraSoftware (AutoDriveUnlocked, MIT). Not confirmed on a console yet.
 - **Own driver**: Auto Drive could die right after its start (v2.0.65), and it could not start beside FGNG (v2.0.64). Do not use this type in v2.0.65.
-- **The traffic makes way**: it saw the cars ahead but never got hold of them, so none was ever asked. It now takes them from the game's own list. Not confirmed on a console yet.
+- **The traffic makes way**: it saw the cars ahead but never got hold of them, so none was ever asked. It now takes them from the game's own list, and asks the same cars as Make Way does: oncoming ones in their own lane, ones that change lanes and faster ones too. Not confirmed on a console yet.
 - **Auto Drive, no speed limit**: every type but Lugn drives as fast as the car, the bends and the traffic let it. Not confirmed on a console yet.
 - **Own driver**: no longer holds the car back while it waits for its steering test, and reads the game's memory in a quicker way, as the test was cut short every time. Not confirmed on a console yet.
 - The page Bil shows the speed too. The speed slider is gone.
