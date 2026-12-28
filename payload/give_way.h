@@ -248,8 +248,10 @@ static int gw_keep(struct gw_car *c, float along, unsigned long now) {
     if (f - c->done >= c->lead / 8.f) { c->done = f; return gw_go(c, c->at[2]); }
     return 0;
 }
+#include "siren.h"
 /* all of them back: nobody drives here any more. 0 = done */
 static void gw_quiet(unsigned long now) {
+    qs_quiet(now);
     if (!gw.on && !gw.asked && !gw.no) return;
     if ((long)(now - gw.next) < 0) return;
     gw.next = now + 400ul;
@@ -269,6 +271,7 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
     gw.next = now + 350ul;
     gw.mine = ln_obj(car);
     if (gw_place(gw.mine, &id, at)) return;
+    qs_tick(car, now);
     if (!gw.told) { /* does the place read here agree with what the game says? */
         float p[4];
         if (sc_ent(SC_POS, car, 0, b)) return;

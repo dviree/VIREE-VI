@@ -930,7 +930,7 @@ static void calls_off(uint32_t pid, uint64_t base) {
     travel_off();
     if (ad.mode != AD_OFF) ad_end("OK", "off");
     nr_off(pid);
-    if (gw.pid == pid) { gw.next = 0; gw_quiet(1); memset(&gw, 0, sizeof gw); }
+    if (gw.pid == pid) { gw.next = 0; qs.next = 0; gw_quiet(1); qs_stop(); memset(&gw, 0, sizeof gw); }
     ey_stop();
     helps_off(pid);
     ey_out(pid, base);
