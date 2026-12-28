@@ -6,6 +6,7 @@ enum { SC_ME = 0x06b98eb0, SC_VEH = 0x06a10cc0, SC_SEAT = 0x06cb8560, SC_POS = 0
        SC_FIT = 0x06caf590, SC_REMOVE = 0x06cbc280, SC_PART = 0x06cd3cc0, SC_TANK = 0x06cc29d0, SC_FIRES = 0x06cc0580,
        SC_WANDER = 0x06c4edc0, SC_COORD = 0x06c50a50, SC_DSPEED = 0x06c501f0, SC_DSTYLE = 0x06c515f0, SC_ABILITY = 0x06b5bbd0,
        SC_AGGR = 0x06b6fd80, SC_WAY = 0x06c2fe30, SC_WAYPOS = 0x06c31530, SC_CLEAR = 0x06c38560, SC_TEMP = 0x06c4c7c0,
+       SC_AUTO = 0x06c5a1d0, SC_VCLEAR = 0x06c4fd40,
        SC_PARTS = 0 };
 #define SC_CATALOGUE 0x0cb80940u /* list of vehicle parts: +0x14 count, +0x18 their places as u32 from SC_DATA */
 #define SC_DATA 0x0e59a1c0u
@@ -172,7 +173,7 @@ static struct {
     struct ent me, car;
     float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
-    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed; /* queue: slow since; squeezed: times it backed up for room */
+    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost; uint32_t pace; unsigned long apat; /* queue: slow since; squeezed: times it backed up for room */
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 5; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -250,8 +251,44 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
     if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
 }
 
+/* RydeMe's own driving (the game's 0x6c5a1d0, hash 0xB79C24D385DE0363, called as kerosene-convoy's trace has it): an
+ * autopilot task in the car itself, type 0x1e2; pace 2 as usual, 3 after "hurry up"; +0x244 the pace it has, +0x248 the one
+ * asked for. ad.ap: 0 not asked, 1 asked, 2 seen in the car, -1 it does not take the player's car: the cruise task instead */
+#define AD_APTASK 0x1e2u
+#define AD_HURRY 3
+static uint64_t ln_task(struct ent car, uint64_t *ai);
+static void ln_dump(const char *who, uint64_t task, uint64_t ai);
+static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
+    uint32_t k = 0;
+    pace[0] = pace[1] = 0;
+    if (!task || rd(sc.pid, task + 0xd0, &k, 4)) return 0;
+    if ((k & 0x7ff) == AD_APTASK) rd(sc.pid, task + 0x244, pace, 8);
+    return k & 0x7ff;
+}
+static int ad_let_go(void) { /* the car's own task too: it would drive on with nobody in it */
+    int bad = ad.ap > 0 && sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+    return bad | (sc_ent(SC_CLEAR, ad.me, 0, NULL) != 0);
+}
+static int ad_task(void);
+static void ad_ap_look(float v, unsigned long now) {
+    uint64_t ai;
+    uint32_t p[2], k;
+    if (ad.ap <= 0 || now - ad.apat < 1200ul) return;
+    k = ad_kind(ln_task(ad.car, &ai), p);
+    if (k == AD_APTASK) {
+        ad.aplost = 0;
+        if (ad.ap == 1 || p[0] != ad.pace) logmsg("OK", "autodrive: RydeMe's driving is in the car, pace %u of %u", p[0], p[1]);
+        ad.ap = 2; ad.pace = p[0];
+        if (v > 2.f) { ad.apmoved = 1; return; }
+        if (ad.apmoved || now - ad.apat < 6000ul) return;
+    } else if (++ad.aplost < 3) return;
+    logmsg("WARN", "autodrive: RydeMe's driving does not hold (task 0x%x, %.0f km/h): the cruise task instead", k, (double)v * 3.6);
+    if (k == AD_APTASK) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+    ad.ap = -1;
+    ad_task();
+}
 static void ad_end(const char *lvl, const char *why) {
-    if (ad.mode != AD_OFF) ad.clear = sc_ent(SC_CLEAR, ad.me, 0, NULL) != 0; /* paused: calls_tick asks again */
+    if (ad.mode != AD_OFF) ad.clear = ad_let_go(); /* paused: calls_tick asks again */
     ad_pad(0);
     ad.mode = AD_OFF;
     ad_say(lvl, why);
@@ -260,7 +297,17 @@ static void ad_end(const char *lvl, const char *why) {
 static int ad_task(void) {
     uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : AD[t].flags;
     ad.hold = 0.f;
+    if (ad.ap > 0 && (t != 4 || ad.mode != AD_WAY || ad.straight)) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; }
     uint64_t v = sc_f(ad_speed());
+    if (t == 4 && ad.mode == AD_WAY && !ad.straight && ad.ap >= 0) {
+        uint64_t q[2];
+        memcpy(q, ad.to, 16);
+        if (!ad.ap) { ad.apat = ad.next; ad.apmoved = ad.aplost = 0; ad.pace = 99; ad.ap = 1; }
+        ad.push = 0; ad.flags = f;
+        int no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, AD_HURRY, q[0], q[1], v, f }, NULL);
+        logmsg(no ? "WARN" : "OK", "autodrive: asked for RydeMe's driving, pace %d, %.0f km/h%s", AD_HURRY, (double)ad_speed() * 3.6, no ? ": no answer" : "");
+        return no;
+    }
     int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
     ad.push = 0;
     if (t != 4) bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); /* the game's own driver has neither */
@@ -308,7 +355,7 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     int c;
     if (g_ad_type == 4 && !g_tx_flags) { ad_say("WARN", "learn from a driver first"); return; }
     if (sc_open(pid, base)) { ad_say("WARN", "another mod is in the way"); return; }
-    if (ad.mode != AD_OFF) sc_ent(SC_CLEAR, ad.me, 0, NULL);
+    if (ad.mode != AD_OFF) ad_let_go();
     int pad = ad.pad;
     memset(&ad, 0, sizeof ad);
     ad.pid = pid; ad.type = g_ad_type; ad.cap = AD_CAP; ad.pad = pad;
@@ -320,7 +367,7 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     if (mode == AD_WAY && ad_dist(at, to) < 15.f) { ad_pad(0); ad_say("INFO", "you are already there"); return; }
     ad_target(to, at);
     ad.mode = mode;
-    ad.since = now;
+    ad.since = ad.next = now;
     ad_pad(1);
     if (ad_task()) { ad_end("WARN", "the game did not answer"); return; }
     ad_touched(1);
@@ -336,8 +383,6 @@ static void ad_push(unsigned long now) {
     sc_ent(SC_DSPEED, ad.me, sc_f(AD_PUSH_KMH / 3.6f), NULL);
 }
 
-static uint64_t ln_task(struct ent car, uint64_t *ai);
-static void ln_dump(const char *who, uint64_t task, uint64_t ai);
 static void ad_tick(unsigned long now) {
     struct ent me, car;
     uint64_t r[2];
@@ -357,6 +402,7 @@ static void ad_tick(unsigned long now) {
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", "you are there"); return; }
     ad_pace(me, v, now);
+    if (ad.mode == AD_WAY) ad_ap_look(v, now);
     if (ad.type == 4 && !ad.dumped && now - ad.since > 15000ul && v > 3.f) { uint64_t ai, t = ln_task(car, &ai); ad.dumped = 1; if (t) ln_dump("ours", t, ai); }
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
@@ -384,7 +430,7 @@ static void ad_tick(unsigned long now) {
             ad_task();
             return;
         }
-        if (!ad.slow && left < 80.f && (ad.type == 4 || g_ad_kmh > 40)) { ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
+        if (!ad.slow && left < 80.f && (ad.type == 4 || g_ad_kmh > 40)) { ad.slow = 1; if (ad.ap > 0) ad_task(); else if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
     if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = ad.queue = 0; ad_task(); if (ad.squeezed) ad_push(now); } return; }
     if (ad.push && now - ad.pushed >= 5000ul) { /* past it, or not: brakes for cars again */
@@ -424,7 +470,7 @@ static void ad_tick(unsigned long now) {
  * they are read (only read), and the fastest pair becomes the type "driver". */
 static void cfg_set(const char *key, const char *val); /* web.h */
 static struct {
-    int on, got, calm, lines, looks; uint64_t task, ai; uint32_t pid, f, lf; float v, lv; /* f, v: the look before; lf, lv: last in the log */
+    int on, got, calm, lines, looks; uint32_t kind, pace[2]; uint64_t task, ai; uint32_t pid, f, lf; float v, lv; /* f, v: the look before; lf, lv: last in the log */
     unsigned long next, until;
 } ln;
 
@@ -560,6 +606,12 @@ static void ln_look(unsigned long now) {
     if (!(task = ln_task(car, &ai)) || rd(sc.pid, task + 0x140, &f, 4) || rd(sc.pid, task + 0x1d4, &v, 4)) f = 0;
     if (!f || !__builtin_isfinite(v) || v < 3.f || v > 150.f) { ln.f = 0; return; }
     if (!sc_ent(SC_SPEED, car, 0, r)) { memcpy(&is, r, 4); ln_words(task, ai, is); }
+    { /* what "speed it up" changes for RydeMe: the pace of its task */
+        uint32_t pc[2], kd = ad_kind(task, pc);
+        if (kd != ln.kind || pc[0] != ln.pace[0] || pc[1] != ln.pace[1])
+            logmsg("OK", "driver: task type 0x%x, pace %u, asked for %u (before 0x%x, %u, %u), drives %.0f km/h", kd, pc[0], pc[1], ln.kind, ln.pace[0], ln.pace[1], (double)is * 3.6);
+        ln.kind = kd; ln.pace[0] = pc[0]; ln.pace[1] = pc[1];
+    }
     c = f == ln.f && v == ln.v; /* twice the same: not a task on its way in or out */
     ln.f = f; ln.v = v;
     if (!c || (f == ln.lf && v == ln.lv)) return;
@@ -599,7 +651,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (ad.mode != AD_OFF) ad_tick(now);
     else if (ad.clear && (long)(now - ad.next) >= 0) {
         ad.next = now + 400ul;
-        if (!sc_ent(SC_CLEAR, ad.me, 0, NULL)) { ad.clear = 0; logmsg("OK", "autodrive: the game let the car go"); }
+        if (!ad_let_go()) { ad.clear = 0; logmsg("OK", "autodrive: the game let the car go"); }
     }
 }
 /* this ELF ends: the wheel and the controller back */

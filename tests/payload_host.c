@@ -95,7 +95,7 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 /* calls.h: the game's side */
 static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
-  uint32_t slot[3], style, wflags, cflags, part_at; int wgps; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+  uint32_t slot[3], style, wflags, cflags, part_at; int wgps, apno, vclear, autos; uint32_t astyle, amode; float aspeed, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(cg.paused||*st!=1||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
@@ -111,6 +111,8 @@ static void *game_thread(void *x){ (void)x;
       case SC_WANDER: cg.wander[2]=a[2]; cg.wander[3]=a[0]; cg.wspeed=bf(a[4]); cg.wflags=(uint32_t)a[5]; cg.wgps=(int)a[6]; break;
       case SC_COORD: cg.coord++; memcpy(cg.cto,a+4,16); cg.cspeed=bf(a[6]); cg.cflags=(uint32_t)a[9]; break;
       case SC_DSPEED: cg.cruise=bf(a[2]); break; case SC_DSTYLE: cg.style=(uint32_t)a[2]; break; case SC_AGGR: cg.aggr=bf(a[2]); break; case SC_ABILITY: cg.able=bf(a[2]); break;
+      case SC_AUTO: cg.autos++; cg.amode=(uint32_t)a[2]; memcpy(cg.ato,a+3,16); cg.aspeed=bf(a[5]); cg.astyle=(uint32_t)a[6]; if(a[0]==cg.car&&!cg.apno){ U32(0xd2130d0)=0x3f9e2; U32(0xd213244)=U32(0xd213248)=cg.amode; } break;
+      case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
     memcpy(MEM+SC_ARGS,r,16); __sync_synchronize(); *st=3; }
   return NULL; }
@@ -1094,7 +1096,16 @@ int main(void){
       F32(TK+0x1d4)=50.f; U32(TK+0x140)=0x114083; DRV(1500); CHECK(g_tx_kmh==54 && ln.calm, "driver: the road's speed is not hurried"); F32(TK+0x1d4)=35.f; U32(TK+0x140)=0xc0027; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: speed it up"); { int l=ln.lines; cg.speed=20; DRV(6000); CHECK(ln.lines==l, "driver: nothing changed: nothing in the log"); F32(TK+0x200)=1.5f; for(int i=0;i<12;i++){ F32(TK+0x204)=i; DRV(600); } CHECK(ln.lines==l+1, "driver: one word changed for good: one line; one that always moves: none"); cg.speed=0; F32(TK+0x208)=3; DRV(6000); CHECK(ln.lines==l+1, "driver: nothing at a stop"); cg.speed=20; }
       F32(TK+0x1d4)=5.f; U32(TK+0x140)=0x3; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: the fastest stays");
       F32(TK+0x1d4)=1e30f; DRV(1500); U32(MG+0x10)=99; DRV(1500); U64(AI+0x78)=0; DRV(1500); CHECK(g_tx_kmh==126, "driver: no task, or nonsense: ignored"); cg.car=0; DRV(1000); CHECK(!ln.on && !strcmp(g_ad_say,"learned"), "driver: out of the car: done");
-      cg.car=0xCA; cg.seat=0x3E; cg.way=1; cg.pos[0]=1000; cg.to[0]=0; cg.speed=20; cg.n=0; g_ad_ask=1; DRV(400); CHECK(ad.mode==AD_WAY && cg.style==(0xc0027u|0x4000000u) && cg.cruise>34.9f && cg.cruise<35.1f && !ASKED(SC_AGGR) && !ASKED(SC_ABILITY), "driver: drives like that, with nothing said of ability"); g_ad_ask=3; DRV(200);
+      cg.car=0xCA; cg.seat=0x3E; cg.way=1; cg.pos[0]=1000; cg.to[0]=0; cg.speed=20; U64(AI+0x78)=MG; U32(MG+0x10)=1; cg.to[0]=0; cg.to[1]=7; cg.n=0; cg.wflags=0; g_ad_ask=1; DRV(400);
+      CHECK(ad.mode==AD_WAY && ad.ap==1 && cg.amode==3 && cg.astyle==0xc0027u && cg.aspeed>34.9f && cg.aspeed<35.1f && cg.ato[0]==0.f && cg.ato[1]==7.f && !ASKED(SC_WANDER) && !ASKED(SC_AGGR) && !ASKED(SC_ABILITY), "driver: RydeMe's own driving, in a hurry");
+      DRV(3000); CHECK(ad.ap==2 && ad.pace==3 && cg.autos==1, "driver: seen in the car"); cg.to[0]=300; DRV(400); CHECK(cg.autos==2 && cg.ato[0]==300.f, "driver: another waypoint: the same task, another place"); cg.speed=0; DRV(6000); CHECK(ad.ap==2, "driver: waits in the traffic"); cg.speed=20;
+      cg.pos[0]=370; DRV(400); CHECK(ad.slow && cg.autos==3 && cg.aspeed<11.2f, "driver: 40 km/h on the last stretch"); cg.vclear=0; cg.n=0; g_ad_ask=3; DRV(200); CHECK(cg.vclear==1 && ASKED(SC_CLEAR)==1 && ad.mode==AD_OFF, "driver: stopped: the car's own task goes too");
+      cg.pos[0]=1000; cg.to[0]=0; g_ad_ask=1; DRV(2000); cg.vclear=0; cg.car=0; DRV(400); CHECK(ad.mode==AD_OFF && cg.vclear==1, "driver: out of the car: it does not drive on alone"); cg.car=0xCA;
+      g_ad_ask=1; DRV(2000); cg.vclear=0; cg.paused=1; g_ad_ask=3; DRV(400); CHECK(ad.clear && !cg.vclear, "driver: stopped in a pause"); cg.paused=0; DRV(800); CHECK(!ad.clear && cg.vclear==1, "driver: and let go after it");
+      g_ad_ask=1; DRV(2000); cg.vclear=0; g_ad_type=1; g_ad_ask=4; DRV(200); CHECK(cg.vclear==1 && !ad.ap && cg.style==(want[1]|0x4000000u), "driver: another type: its task out first"); g_ad_type=4; g_ad_ask=3; DRV(200);
+      cg.apno=1; g_ad_ask=1; cg.wflags=0; DRV(4000); CHECK(ad.mode==AD_WAY && ad.ap==-1 && cg.wflags==(0xc0027u|0x4000000u), "driver: the game does not take it: the cruise task"); g_ad_ask=3; DRV(200); cg.apno=0;
+      cg.speed=0; g_ad_ask=1; cg.vclear=0; cg.wflags=0; DRV(8000); CHECK(ad.ap==-1 && cg.vclear==1 && cg.wflags==(0xc0027u|0x4000000u), "driver: it does not move the car: the cruise task"); cg.speed=20; g_ad_ask=3; DRV(200);
+      g_ad_ask=2; cg.autos=0; DRV(400); CHECK(!cg.autos && cg.wflags==0xc0027u, "driver: around: the cruise task"); g_ad_ask=3; DRV(200); cg.to[1]=0; U64(AI+0x78)=0;
       g_ad_ask=5; DRV(200); g_ad_ask=5; DRV(200); CHECK(!ln.on && !strcmp(g_ad_say,"nothing learned") && g_tx_kmh==126, "driver: pressed twice: off, what it knew stays"); g_ad_type=kt; }
     #define STOPPING() do{ cg.way=1; cg.speed=20; cg.to[0]=0; cg.pos[0]=1000; g_ad_ask=1; DRV(2000); cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING, "autodrive: brakes"); cg.n=0; }while(0)
     STOPPING(); *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && strstr(g_ad_say,"you are driving"), "autodrive: a stick or trigger takes over while it brakes");
