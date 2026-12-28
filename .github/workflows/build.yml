@@ -42,15 +42,19 @@ jobs:
           python3 tools/focus.py --check
           python3 tools/leonida.py --check
           python3 tools/calls.py --check
+          python3 tools/eyes.py --check
           python3 tests/emulate_payload.py
           python3 tests/emulate_station.py
           python3 tests/emulate_focus.py
           python3 tests/emulate_leonida.py
           python3 tests/emulate_calls.py
+          python3 tests/emulate_eyes.py
           python3 tests/check_npc_rvas.py
           python3 tests/emulate_b3.py
           gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o /tmp/xp_ptw && /tmp/xp_ptw
           gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host
+          g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/own_host.cpp payload/own/driver.cpp -o /tmp/xp_own
+          for k in 0 1 2 3 4 5 6 7; do /tmp/xp_own $k & p="$p $!"; done; for i in $p; do wait $i; done
 
       - name: Build payload ELF
         run: |

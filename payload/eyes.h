@@ -1,6 +1,7 @@
 /* eyes.h - the own driver's way into the game (asm/eyes.s, newer game update): a list of questions a frame, and a wheel that is held every
  * frame. What own.h asks for. The list is in memory that the game's malloc gave; the code goes in with the first drive of the type "own". */
 #include <pthread.h>
+#include <stdarg.h>
 #include <time.h>
 #include "eyes_code.h"
 #include "own.h"
@@ -9,6 +10,9 @@
 #define EY_SIZE 0xa000u
 #define EY_TICK 9600000u   /* 6 ms of the console's clock (1.6 GHz) between two turns of the hold list */
 #define EY_FULL 40         /* so many turns the wheel is held without a word from here */
+#ifndef EY_WAIT
+#define EY_WAIT 1         /* times 300 ms for an answer */
+#endif
 #ifndef XP_OWN_PATH
 #define XP_OWN_PATH "/data/viree_vi/own_driver.txt"
 #endif
@@ -79,7 +83,7 @@ int own_ask(struct own_op *o, int n) {
     for (int i = 0; i < 20 && own_now() - ey.asked < .014; i++) usleep(1000); /* no more than once a frame */
     if (rd(ey.pid, ey.b + 8, &s, 4) || s == 1 || s == 2) return -1; /* the one before still runs */
     if (ey_wr(ey.b + 0x100, o, (uint32_t)n * 0x100u) || wr(ey.pid, ey.b + 0xc, w + 1, 4) || wr(ey.pid, ey.b + 8, w, 4)) return -1;
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 300 * EY_WAIT; i++) {
         usleep(i < 40 ? 500 : 1000);
         if (rd(ey.pid, ey.b + 8, &s, 4)) return -1;
         if (s == 3) break;
@@ -99,7 +103,7 @@ static void ey_quiet(void) { /* the hold list is over: its release list runs, on
     uint32_t left = 1;
     if (!ey.holds) return;
     ey_u32(0x10, 1);
-    for (int i = 0; i < 100 && !rd(ey.pid, ey.b + 0x10, &left, 4) && left; i++) usleep(1000);
+    for (int i = 0; i < 100 * EY_WAIT && !rd(ey.pid, ey.b + 0x10, &left, 4) && left; i++) usleep(1000);
     ey_u32(0x10, 0);
     ey.holds = 0;
 }

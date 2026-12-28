@@ -123,7 +123,6 @@ uint64_t g_keyShift = 32;         // the script's way to name a control: its num
 uint64_t keyOf(uint32_t control) { return g_keyShift ? uint64_t(control) << 32 : control; }
 
 struct Trip g_now;
-Pos g_at;
 bool coords(const Vehicle&, Pos* at) { return *at = g_frame.at, true; }
 Vec facing(const Vehicle&) { return g_frame.nose; }
 
@@ -359,7 +358,6 @@ struct OwnDriver {
     bool takes() const { return mine() && (g_controls.way || probing) && !failed; }
     // It still has to find out how, and the game's driver takes the car to a good place for that.
     bool tests() const { return mine() && !g_controls.way && !probing && !failed; }
-    static constexpr double kTestSpeed = 60 / 3.6;
     static constexpr const char* kCantMove = "it cannot move the wheel here";
 
     // Ten times a second at looks around, and plans.
