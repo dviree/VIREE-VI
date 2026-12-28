@@ -94,13 +94,17 @@ static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, 
 /* k 99ths of a circle, without the math library */
 static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ double n=x*0.997986676472+y*0.063423919657; y=y*0.997986676472-x*0.063423919657; x=n; } *s=(float)x; *c=(float)y; }
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
+static volatile uint32_t mock_lod;
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
     if(!__sync_bool_compare_and_swap(st,1,2)) continue;
     uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
-    switch(f){ case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
+    switch(f){
+      case PLD_GET: r[0]=mock_lod; break;
+      case PLD_SET: mock_lod=a[2]; break;
+      case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
       case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
       case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
       case SC_REMOVE: if(s>=0) cg.slot[s]=0; break; case SC_TANK: cg.tank=(int)a[2]; break; case SC_FIRES: cg.fires=(int)a[2]; break;
@@ -1029,6 +1033,34 @@ int main(void){
       U64(AI+0x78)=MG; U32(MG+0x10)=1; U64(MG+0x28)=TK; U32(TK+0x140)=0x440c0025; F32(TK+0x1d4)=15.f;
       CHECK(ln_obj(ev)==VO && ln_obj(ep)==PO && !ln_obj((struct ent){0xCB,1}), "driver: an entity to its object");
       int kt=g_ad_type; g_ad_ask=3; DRV(800); g_ad_type=4; g_tx_flags=0; cg.n=0; g_ad_ask=1; DRV(200); CHECK(ad.mode==AD_OFF && !cg.n && strstr(g_ad_say,"learn from"), "driver: nothing learned yet: does not start");
+      {
+        const uint32_t player=0xd219000;
+        uint64_t save=U64(ST_PED);
+        U64(ST_PED)=player; MEM[player+0x30]=3; U32(player+0x9c)=0x60004;
+        MEM[PO+0x30]=3; F32(PO+0x70)=12;
+        mock_lod=80; g_ped_lod=1;
+        pld_tick(77,0,T); pld_tick(77,0,T+31000);
+        CHECK(pld.checked<0 && mock_lod==80, "LOD: wrong build skips");
+        memset(&pld,0,sizeof pld);
+        U64(PLD_GET+0xa1)=0xd56b797c20dbf2f3ull;
+        U64(PLD_SET+0xab)=0x58378840a04bf80full;
+        unsigned long tick=T;
+        pld_tick(77,0,tick); tick+=31000;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        CHECK(pld.active==1 && mock_lod==160, "LOD: double once within 20 m");
+        F32(PO+0x70)=31;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        CHECK(!pld.active && mock_lod==80, "LOD: restore after exit");
+        F32(PO+0x70)=5;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        g_ped_lod=0; pld_tick(77,0,tick+=500);
+        CHECK(!pld.active && mock_lod==80, "LOD: restore when switched off");
+        g_ped_lod=1;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        mock_lod=92; pld_off(77);
+        CHECK(!pld.active && mock_lod==92, "LOD: respect external changes");
+        g_ped_lod=0; U64(ST_PED)=save; MEM[PO+0x30]=0; F32(PO+0x70)=0;
+      }
       cg.car=0; g_ad_ask=5; DRV(2000); CHECK(ln.on && !ln.got, "driver: waits for the ride"); cg.car=0xCA; DRV(2000); CHECK(!ln.got, "driver: at the wheel yourself: nothing to learn"); cg.seat=0x51; cg.n=0; DRV(2000);
       CHECK(ln.got && g_tx_flags==0x40c0025 && g_tx_kmh==54 && !ASKED(SC_DSTYLE) && !ASKED(SC_DSPEED) && !ASKED(SC_CLEAR), "driver: read, and nothing changed");
       F32(TK+0x1d4)=50.f; U32(TK+0x140)=0x114083; DRV(1500); CHECK(g_tx_kmh==54 && ln.calm, "driver: the road's speed is not hurried"); F32(TK+0x1d4)=35.f; U32(TK+0x140)=0xc0027; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: speed it up"); { int l=ln.lines; cg.speed=20; DRV(6000); CHECK(ln.lines==l, "driver: nothing changed: nothing in the log"); F32(TK+0x200)=1.5f; for(int i=0;i<12;i++){ F32(TK+0x204)=i; DRV(600); } CHECK(ln.lines==l+1, "driver: one word changed for good: one line; one that always moves: none"); cg.speed=0; F32(TK+0x208)=3; DRV(6000); CHECK(ln.lines==l+1, "driver: nothing at a stop"); cg.speed=20; }

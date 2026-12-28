@@ -99,6 +99,7 @@ static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weathe
 static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
 static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
+static uint32_t g_ped_lod;
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the player's own driving too */
@@ -162,7 +163,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_way = 1; g_flee = 1; g_sprint = 1;
+    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_way = 1; g_flee = 1; g_sprint = 1; g_ped_lod = 0;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -218,6 +219,7 @@ static int config_save(void) {
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
+    fprintf(f, "# npc_lod: experimental 003 draw distance for nearby peds (up to six)\nnpc_lod=%u\n\n", g_ped_lod);
     fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n\n", g_sprint);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
@@ -229,7 +231,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 31, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 32, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -273,6 +275,7 @@ static int config_load(void) {
         else if (!strcmp(p, "refresh_hz") || !strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
+        else if (!strcmp(p, "npc_lod")) { g_ped_lod = v == 1; missing--; }
         else if (!strcmp(p, "sprint_indoors")) { g_sprint = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "max_focus_save")) { g_focus = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "leonida_weather_fix")) { g_stuck = v ? 1 : 0; seen_wf = 1; missing--; }
@@ -937,6 +940,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
             else if (!strncmp(line, "manifesticks=", 13)) g_sticks = strtoul(line + 13, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "heavy_thunder=", 14)) g_thunder = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "leonida_weather_fix=", 20)) g_stuck = strtoul(line + 20, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "npc_lod=", 8)) g_ped_lod = strtoul(line + 8, NULL, 10) == 1;
             else if (!strncmp(line, "sprint_indoors=", 15)) g_sprint = strtoul(line + 15, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "max_focus_save=", 15)) g_focus = strtoul(line + 15, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;
@@ -966,6 +970,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 #include "extras.h"
 #include "calls.h"
 #include "sprint.h"
+#include "ped_lod.h"
 #include "web.h"
 #include "tile.h"
 
@@ -1145,6 +1150,7 @@ int main(void) {
             relation_tick(pid, base, now);
             calls_tick(pid, base, now);
             sprint_tick(pid, base, now);
+            pld_tick(pid, base, now);
         }
         if (pid) {
             radio_tick(pid, base, now);
@@ -1154,6 +1160,7 @@ int main(void) {
     if (pid && sn.active) sn_off(pid, base);
     if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
     if (pid && fm.pid == pid) fm_off(pid, base);
+    if (pid) pld_off(pid);
     if (pid) sprint_off(pid);
     if (pid) calls_off(pid, base);
     if (pid) lx_off(pid, base);
