@@ -1,16 +1,17 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **The web UI moved to port 42069** (Dump Forge uses 8095 too): `http://<PS5 IP>:42069/`. Make a phone bookmark again.
 - **Vehicle armour**: bulletproof glass, tyre armour, body armour and a protected tank on the vehicle you sit in.
 - **Auto Drive**: to the waypoint or around the city. Calm, fast, aggressive or off-road, 30 to 200 km/h. The left stick, L2 or R2 takes over.
 
-Both are on the page **Bil** of the web UI (port 8095), for the newer game update. Nothing goes into the game before you press a button. Not confirmed on a console yet.
+Both are on the page **Bil** of the web UI (port 42069), for the newer game update. Nothing goes into the game before you press a button. Not confirmed on a console yet.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
 ## Download
 Use **one** of them, not both:
-- **`VIREE_VI.elf`**: everything, with a web UI on port 8095. Load it **before** you start the game; with FGNG: FGNG first, then VIREE VI, then the game. Settings in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`.
+- **`VIREE_VI.elf`**: everything, with a web UI on port 42069. Load it **before** you start the game; with FGNG: FGNG first, then VIREE VI, then the game. Settings in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`.
 - **`PPSA38500.xml`**: the patches for [PS Patch System](https://github.com/illusionyy/ps-patch-system). Copy it to `/data/user/patches/xml_prospero/` and turn on what you want there.
 
 ## Patches

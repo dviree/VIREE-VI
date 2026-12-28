@@ -1,6 +1,6 @@
 /* tile.h -- a tile in the PS5 Media tab that opens the web UI (same method as ViceTuner's tile):
  * /user/app/GTXP00001/sce_sys/param.json (web app, applicationCategoryType 65536, deeplinkUri
- * http://127.0.0.1:8095/) + icon0.png, registered with libSceAppInstUtil. Skipped when the files
+ * http://127.0.0.1:42069/) + icon0.png, registered with libSceAppInstUtil. Skipped when the files
  * on disk are already the same. Included by main.c after web.h. */
 #define XP_TILE_ID "GTXP00001"
 

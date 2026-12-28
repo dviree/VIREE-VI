@@ -48,6 +48,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- 2026-12-28 v2.0.35: web UI on port 42069 (the user's pick; 8095 is Dump Forge's).
 - 2026-12-28 v2.0.34: vehicle armour and Auto Drive (page Bil in the web UI). Waiting for the user's word and log. The user also sent an OpenLeonidaMenu-based Auto Drive source (another tool's work, no ELF): only its base's controller import was of use.
 - 2026-12-26/27 v2.0.23 (RELEASED), user asked: Rain fix from Leonida 3.1.0 (33b309f): all rain types under a dry sky get the RAIN clouds, none OVERCAST any more. Leonida's storm_sky.h (closed sky for picked storms) is NOT taken over. User wants no other new patches ("Nej inget"). Waiting for the user's word on the console.
 - 2026-12-26 v2.0.22 (RELEASED): no code change. Release text shortened, old news moved to `CHANGELOG.md`; add new news there too.
