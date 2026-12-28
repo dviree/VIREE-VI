@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Läs polisen** (page Bil): reads how the police drive while they are after you, into the log. The base for a police driving type.
 - **Auto Drive, new type "Follow"**: drives like Jason when he follows you in his own car. Not confirmed on a console yet.
 - **Nothing turns itself off any more**: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and Remove Regional Censorship are gone.
 - **Our own 120 Hz output is removed** (`refresh_hz`).

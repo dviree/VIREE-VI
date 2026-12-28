@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.50
+
+**Läs polisen**, a button on the page Bil: writes to the log how the cars around you drive and which of them are after you, for a police driving type later on. It only reads.
+
 ## v2.0.49
 
 **Auto Drive: new type Follow**: the driving flags and the racing mode Jason and Lucia have when they follow in a car of their own (found by distrlct1, kerosene-convoy). It drives your car to the waypoint or around; nobody is followed.
