@@ -24,7 +24,7 @@ all: $(ELF)
 own/driver.o: own/driver.cpp $(OWN_HDRS)
 	$(CXX) -std=c++20 -Wall -Wextra -O2 -fno-exceptions -fno-rtti -I. -c $< -o $@
 
-main.o: calls.h eyes.h eyes_code.h flee.h give_way.h race.h own.h
+main.o: calls.h tv.h eyes.h eyes_code.h flee.h give_way.h race.h own.h
 
 %.o: %.c $(HDRS)
 	$(CC) $(CFLAGS) -c $< -o $@

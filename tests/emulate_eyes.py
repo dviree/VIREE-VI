@@ -68,4 +68,8 @@ ok = run(u, B + E.CAVE); check(ok and len(fns()) == 128 and w(u, 8) == 3, 'as ma
 u = mk(main=MEM); u.mem_write(ST + 0x100, q(ST + 0x200, ST + 0x300)); u.mem_write(ST + 0x200, q(B + PLAIN, 0x9000)); HOOK['keep'] = 0x5550
 ok = run(u, B + E.CAVE, {UC_X86_REG_RDI: ST + 0x100})
 check(ok and [g['fn'] for g in got] == [PLAIN] and got[0]['reg'][0] == 0x9000 and u.mem_read(ST + 0x300, 8) == q(0x5550), "the game's malloc: asked for as much as wanted, the answer is back")
+u = mk(); u.mem_write(B + E.ASK, E.ask()); u.mem_protect(B + (E.ASK & ~0xfff), 0x1000, UC_PROT_EXEC)
+u.mem_write(ST + 0x100, q(ST + 0x200, ST + 0x300)); u.mem_write(ST + 0x200, q(B + PLAIN, 0x11, 0x22, 0x33)); HOOK['keep'] = 0x5551
+ok = run(u, B + E.ASK, {UC_X86_REG_RDI: ST + 0x100})
+check(ok and [g['fn'] for g in got] == [PLAIN] and got[0]['reg'][:3] == (0x11, 0x22, 0x33) and u.mem_read(ST + 0x300, 8) == q(0x5551), 'a plain function asked for like a script function')
 print('FAILS:', fails); sys.exit(bool(fails))

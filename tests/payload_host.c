@@ -104,6 +104,7 @@ static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, 
 static void round_at(int k, float *s, float *c){ double x=0,y=1; while(k-->0){ double n=x*0.997986676472+y*0.063423919657; y=y*0.997986676472-x*0.063423919657; x=n; } *s=(float)x; *c=(float)y; }
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static volatile int ow_released; static volatile uint64_t ow_held;
+static char tv_text[40]; static volatile int tv_n;
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
       if(__sync_bool_compare_and_swap(e+2,1,2)){ uint32_t n=e[3]; for(uint32_t i=0;i<n;i++){ struct own_op *o=(struct own_op*)(MEM+b+0x100+i*0x100); if(o->args!=b+0x120+i*0x100||o->back!=b+0x1c0+i*0x100||o->many!=12) printf("FAIL own: the call's own places\n");
@@ -128,6 +129,7 @@ static void *game_thread(void *x){ (void)x;
       case 0x6ae4da0: if((uint32_t)a[0]!=41||a[1]!=1) printf("FAIL police: place arguments\n"); memcpy(r,cg.mid,16); break; case 0x6ae4f80: { float w=cg.wide; if((uint32_t)a[0]!=41) printf("FAIL police: radius arguments\n"); memcpy(r,&w,4); } break;
       case 0x6bf7c70: { float p[4]; memcpy(p,a,16); cg.nodes++; if(a[2]!=MBASE+SC_ARGS+16||a[3]!=MBASE+SC_ARGS+32||a[4]!=1) printf("FAIL police: road arguments\n"); r[0]=!(cg.sea&&p[0]>cg.pos[0]+50); p[0]+=5; p[2]=7; if(r[0]) memcpy(MEM+SC_ARGS+16,p,16); } break; case 0x6cd0200: r[0]=!cg.engine; break; case 0x6cd0400: cg.starts++; if(a[2]!=1||a[3]!=1||a[4]) printf("FAIL engine: arguments\n"); cg.engine=0; break;
       case 0x6c50ad0: cg.straights++; cg.sdrv=a[0]; { float q[4]; memcpy(q,a+4,16); cg.sx=q[0]; cg.sy=q[1]; } cg.sv=bf(a[6]); if(bf(a[7])!=2.f||a[8]||a[9]||a[2]!=0xCC) printf("FAIL straight: arguments\n"); break;
+      case TV_CAVE: if(memcmp(MEM+TV_CAVE,TV_CODE,sizeof TV_CODE)||a[0]!=TV_ADD||a[1]!=0x30000ull||a[3]!=SC_ARGS+32) printf("FAIL tv: arguments\n"); snprintf(tv_text,sizeof tv_text,"%.16s/%d",(char*)MEM+a[3],(int)a[2]); tv_n++; r[0]=5; break;
       case EY_CAVE: if(memcmp(MEM+EY_CAVE,EY_MEMORY_CODE,sizeof EY_MEMORY_CODE)||a[0]!=0x800005000ull||a[1]!=EY_SIZE) printf("FAIL own: malloc arguments\n"); r[0]=0xc100000; break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
@@ -988,6 +990,7 @@ int main(void){
     memset(&cg,0,sizeof cg); cg.car=0xCA; cg.seat=0x3E; cg.parts=1; cg.pos[0]=1000; cg.run=1; cg.part_at=D+0x40; pthread_t th; pthread_create(&th,NULL,game_thread,NULL);
     #define DRV(ms) do{ for(unsigned long e=T+(ms);T<e;) calls_tick(77,0,T+=200); }while(0)
     #define ASKED(f) ({ int n=0; for(int i=0;i<cg.n;i++) n+=cg.fn[i]==(f); n; })
+    g_tv=0;
     DRV(2000); CHECK(!cg.n && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && all_byte(MEM+SC_CAVE,sizeof SC_CODE,0) && U64(SC_PAD_SLOT)==0x123456789aull, "cars: nothing in the game before a button is pressed");
     g_va_ask=1; DRV(200); CHECK(!memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5) && !memcmp(MEM+SC_CAVE,SC_CODE,sizeof SC_CODE), "armour: the way in is there");
     CHECK(cg.slot[0]==0xB8F23806 && cg.slot[1]==0x814A5969 && cg.slot[2]==0x06F8B9A9 && cg.tank==1 && cg.fires==1 && !strcmp(g_va_say,"on 3 3"), "armour: glass, tyres, body and tank");
@@ -1176,6 +1179,13 @@ int main(void){
           cg.speed=50; { int bad=0; for(int k=0;k<96;k+=2){ ONIT(k); DRV(400); bad+=ad.mode!=AD_RACE||ad.own!=2; } CHECK(!bad && !cg.autos, "own: a race: round and round"); }
           U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off"); U64(RC_ROUTES)=0; }
         cg.speed=20; g_ad_ask=0; g_kmh_asked=0; DRV(800); CHECK(g_kmh==-1, "speed: not asked for: none"); g_kmh_asked=T; DRV(800); CHECK(g_kmh==72, "speed: 20 m/s is 72 km/h"); DRV(5000); CHECK(g_kmh==-1, "speed: the page is closed: no more calls");
+        { static const uint8_t is[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x18,0x49,0x89,0xd4,0x41,0x89,0xf5,0x48,0x89,0xfb}; uint64_t d=0x30000;
+          int was=ad.mode; ad.mode=AD_OFF; tv_n=0; g_tv=1; DRV(3000); CHECK(!tv_n, "tv: 1 = only while Auto Drive drives");
+          g_tv=2; memset(&tv,0,sizeof tv); DRV(3000); CHECK(!tv_n && tv.in==-1, "tv: a game that has something else there is left alone");
+          memcpy(MEM+TV_ADD,is,sizeof is); MEM[TV_CAVE+4]=9; memset(&tv,0,sizeof tv); DRV(3000); CHECK(!tv_n && tv.in==-1 && MEM[TV_CAVE+4]==9, "tv: another mod in its place is left alone"); MEM[TV_CAVE+4]=0;
+          memset(&tv,0,sizeof tv); DRV(3000); CHECK(!tv_n, "tv: no subtitles yet: nothing asked");
+          memcpy(MEM+TV_DATA,&d,8); DRV(5000); CHECK(tv_n>=4 && tv_n<=5 && !strcmp(tv_text,"72 km/h/1000"), "tv: 72 km/h, a new line every second for a second");
+          tv_n=0; cg.car=0; DRV(3000); CHECK(!tv_n, "tv: on foot: none"); cg.car=0xCA; g_tv=0; DRV(3000); CHECK(!tv_n, "tv: off"); ad.mode=was; }
         own_set("a","1 2"); own_set("hands","3"); own_set("a","4"); { char x[20]; CHECK(own_get("a",x,20)&&!strcmp(x,"4")&&own_get("hands",x,20)&&!strcmp(x,"3")&&!own_get("han",x,20), "own: what it learned is kept"); }
         cg.pos[0]=1000; cg.pos[1]=500; cg.speed=20; g_ad_ask=1; DRV(1400); SEE(1); g_ad_ask=3; DRV(400);
         memset(&sc,0,sizeof sc); memset(&ey,0,sizeof ey); g_ad_ask=1; n=ow_starts; cg.fn[0]=0; DRV(1400); SEE(1); DRV(400); CHECK(sc.in==1 && ey.in==1 && ey.b==0xc100000 && ow_starts==n+1 && ad.mode==AD_WAY, "own: the ELF anew while the old one's way is in: takes it over");
