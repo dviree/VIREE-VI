@@ -26,10 +26,10 @@ static const struct { uint64_t id; const char *name; } TF[TF_N] = {
 
 static struct { uint32_t pid, fn[TF_N]; int in; } tf;
 static char g_tv_say[96] = "";       /* for the web page */
-static volatile int g_tv_ask;        /* web page: 1 = skip the trip, 2 .. 5 = the hotel's choice 0 .. 3 */
+static volatile int g_tv_ask;        /* web page: 1 = skip the trip, 2 .. 5 = the hotel's choice 0 .. 3, 6 = back from it */
 enum { TV_NONE, TV_DARK, TV_LOAD, TV_REST, TV_END };
 static struct {
-    uint32_t pid; int step, car, dark, held, scene, focus, moved, road, was; /* was: Auto Drive drove when it was asked for */
+    uint32_t pid; int step, car, dark, held, scene, focus, moved, road, home, was; /* was: Auto Drive drove when it was asked for */
     unsigned long at, next, since; struct ent who; float from[4], to[4], head, back, secs;
     const char *say; char name[64];
 } tv;
@@ -217,7 +217,7 @@ static const struct hotel {
       { { -476.02f, 1231.23f, 8.05f, 2.3f } }, 1, { -483.22f, 1222.09f, 3.83f, 2.191f }, { -476.02f, 1231.23f, 8.05f, 5.4416f }, { -465.72f, 1231.95f, 3.48f, 4.680f }, { { 0 } }, 0, 0, 0 },
     { "The Y Hotel", "Lobby", "Gym", { { 1960.37f, 1573.00f, 4.54f, 6.1f }, { 1893.18f, 1600.34f, 5.48f, 4.5f }, { 1995.89f, 1580.97f, 4.54f, 1.6f } }, 3,
       { { 1999.44f, 1585.73f, 25.72f, 3.2f }, { 1902.62f, 1593.14f, 10.71f, 5.635f }, { 1903.51f, 1582.33f, 10.71f, 1.864f } }, 3,
-      { 1960.37f, 1568.60f, 4.54f, 3.329f }, { 2000.33f, 1587.72f, 25.72f, 5.853f }, { 1905.50f, 1582.65f, 10.71f, 4.521f }, { { 0 } }, 0, 0, 0x6 },
+      { 1960.37f, 1568.60f, 4.54f, 3.329f }, { 1999.44f, 1585.73f, 25.72f, .058f } /* outside its door, facing it. The source's own, 2 m further, is behind a shut door: stuck (the console, v2.0.80) */, { 1905.50f, 1582.65f, 10.71f, 4.521f }, { { 0 } }, 0, 0, 0x6 },
     { "Pegassi Residences", "Lobby", NULL,
       { { -27.55f, -939.14f, 9.67f, 5.1f }, { -26.77f, -941.51f, 9.67f, 5.288f }, { -22.24f, -956.90f, 9.67f, 5.151f }, { -30.29f, -930.51f, 9.67f, 5.057f }, { -30.49f, -930.50f, 3.72f, 5.105f },
         { -27.67f, -939.13f, 3.72f, 4.923f }, { -26.94f, -941.38f, 3.72f, 4.902f }, { -22.06f, -956.96f, 3.72f, 4.824f }, { -12.90f, -924.93f, 14.67f, 5.352f }, { -12.82f, -924.82f, 18.67f, 5.134f },
@@ -231,7 +231,25 @@ static struct {
     unsigned long next, quiet, stairs; struct ent me; float pos[4], head;
     const char *what[4]; struct spot to[4];
 } ht;
-static void ht_landed(void) { ht.primed = 0; ht.next = 0; }
+/* the last hotel trip: the way back when the place turns out to be a trap (the console, v2.0.80: stuck in the room), and where the player ended up */
+static struct { uint32_t pid; int back, looks; unsigned long next; struct ent me; float from[4], head, to[4]; } lt;
+static void ht_landed(void) {
+    ht.primed = 0; ht.next = 0;
+    if (tv.say) return;
+    lt.pid = tv.pid; lt.back = tv.home ? 0 : 1; lt.looks = 3; lt.next = tv.since; lt.me = tv.who; lt.head = tv.back;
+    memcpy(lt.from, tv.from, 16); memcpy(lt.to, tv.to, 16);
+}
+static void lt_look(unsigned long now) { /* three times: does the player stand where they were put? */
+    uint64_t r[2];
+    float p[4], z = 0.f;
+    if (!lt.looks || lt.pid != sc.pid || (long)(now - lt.next) < 0) return;
+    lt.next = now + 4000ul;
+    if (sc_ent(SC_POS, lt.me, 0, r)) return;
+    lt.looks--;
+    memcpy(p, r, 16);
+    int floor_ = tv_has(TF_GROUND) && tv_ground(p, 1.f, 3.f, &z);
+    logmsg("INFO", "travel: now at %.2f %.2f %.2f, put at %.2f %.2f %.2f; floor %s %.2f", (double)p[0], (double)p[1], (double)p[2], (double)lt.to[0], (double)lt.to[1], (double)lt.to[2], floor_ ? "at" : "not seen", (double)z);
+}
 static void ht_drop(void) {
     if (!ht.on) return;
     ht.on = 0;
@@ -274,6 +292,20 @@ static void ht_go(int q, unsigned long now) {
     tv.who = ht.me; tv.back = ht.head;
     tv.to[0] = ht.to[q].x; tv.to[1] = ht.to[q].y; tv.to[2] = ht.to[q].z; tv.head = ht.to[q].h;
     snprintf(tv.name, sizeof tv.name, "%s, %s", HT[ht.on - 1].name, ht.what[q]);
+    ht_drop();
+    tv_begin(now);
+}
+static void ht_home(uint32_t pid, uint64_t base, unsigned long now) { /* back to the door the trip began at */
+    uint64_t r[2];
+    if (tv.step) return;
+    if (!lt.back || lt.pid != pid) { tv_told("WARN", "there is no trip to go back from"); return; }
+    if (sc_open(pid, base) || sc_call(SC_ME, (uint64_t[10]){ 0 }, r)) { tv_told("WARN", "the game is paused"); return; }
+    if (r[0] != lt.me.a || r[1] != lt.me.b || sc_ent(SC_VEH, lt.me, 0, r) || r[0]) { tv_told("WARN", "only on foot, as the one who went there"); return; }
+    if (sc_ent(SC_POS, lt.me, 0, r)) return;
+    memset(&tv, 0, sizeof tv);
+    memcpy(tv.from, r, 16); memcpy(tv.to, lt.from, 16);
+    tv.who = lt.me; tv.back = ht.head; tv.head = lt.head; tv.home = 1;
+    snprintf(tv.name, sizeof tv.name, "back");
     ht_drop();
     tv_begin(now);
 }
@@ -371,7 +403,9 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (tv.pid && tv.pid != pid) { memset(&tv, 0, sizeof tv); g_tv_say[0] = 0; }
     g_tv_ask = 0;
     if (a == 1) tv_skip(pid, base, now);
+    else if (a == 6) ht_home(pid, base, now);
     else if (a > 1) ht_go(a - 2, now);
+    if (!tv.step) lt_look(now);
     if (!tv.step && ad.mode == AD_WAY && (pd_down() & PD_DOWN)) { /* the first press only says so, as in AutoDriveUnlocked */
         if (pressed && now - pressed < 8000ul) { pressed = 0; tv_skip(pid, base, now); }
         else { pressed = now; notify_raw("VIREE VI | Skip Trip: press D-pad Down once more"); }

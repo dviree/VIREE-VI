@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.82
+
+- **Run indoors**: the console's log says that the game's flags hold, so that part does what the original does; it was still a walk. Now also what VISE's menu does (letilav0, MIT): indoors the player's highest pace is set to a sprint, outside it is let go.
+- **Hotel fast travel**: it works on a console (v2.0.80), but at The Y Hotel the player got stuck: the original puts you 2 m inside the room, behind its shut door. Now outside the door, facing it. A button on the page Bil takes you back to the door the trip began at, and the log says where the player stands afterwards.
+
 ## v2.0.81
 
 - **Driving helps** (page Bil, Körhjälp), after better-driving (mirrox1337, sephirods; MIT), with its numbers and defaults: steady launches, steady cornering, motorcycles too, more help in the rain, engine power x1.25 / x1.5 / x2, sturdy vehicle, tyres that never burst, seat belt. The switches go through the game's own script functions every 3 s. Steadying and power need every frame and use the own driver's way into the game; the push is worked out from the frame before. Left out: the speed limit hold, the sport gearbox and its own autodrive.
