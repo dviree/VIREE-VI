@@ -29,8 +29,8 @@ static char g_tv_say[96] = "";       /* for the web page */
 static volatile int g_tv_ask;        /* web page: 1 = skip the trip, 2 .. 5 = the hotel's choice 0 .. 3, 6 = back from it */
 enum { TV_NONE, TV_DARK, TV_LOAD, TV_REST, TV_END };
 static struct {
-    uint32_t pid; int step, car, dark, held, moved, wait, home, was, alt; /* was: Auto Drive drove when it was asked for */
-    unsigned long at, next, since; struct ent who; float from[4], to[4], first[4], head, back, secs; /* alt: places tried beside the first one */
+    uint32_t pid; int step, car, dark, held, moved, wait, home, was, alt, plain; /* was: Auto Drive drove when it was asked for */
+    unsigned long at, next, since; struct ent who; float from[4], to[4], first[4], head, back, secs; /* plain: the game took the height as it was given; alt: places tried beside the first one */
     const char *say; char name[64];
 } tv;
 
@@ -53,10 +53,13 @@ static int tv_has(int f) { return tf.fn[f] != 0; }
 /* yes or no; one that is not there says no */
 static int tv_is(int f, const uint64_t a[10]) { uint64_t r[2]; return tv_has(f) && !sc_call(tf.fn[f], a, r) && (r[0] & 0xff); }
 static int tv_freeze(int on) { return sc_ent(tf.fn[TF_FREEZE], tv.who, (uint64_t)on, NULL); }
+/* Every height here is the middle of the body, and SET_ENTITY_COORDS takes that of the feet: it puts a person 1.03 m above what it is given. The console,
+ * v2.0.88: in The Y Hotel's corridor, 2.70 m high, that was the head in the ceiling, and twice the player hung there and could not move. */
+#define TV_FEET (-.9f)
 static int tv_place(const float p[3], float head, int car) {
     uint64_t w[2];
     int bad;
-    tv_vec(w, p, 0.f);
+    tv_vec(w, p, car || tv.plain ? 0.f : TV_FEET);
     if (car) bad = sc_call(tf.fn[TF_PLACE], (uint64_t[10]){ tv.who.a, tv.who.b, w[0], w[1], 0, 0, 0, 0 }, NULL);
     else bad = sc_call(tf.fn[TF_COORDS], (uint64_t[10]){ tv.who.a, tv.who.b, w[0], w[1], 0, 0, 0, 0, sc_f(-1.f) }, NULL);
     return bad | sc_ent(tf.fn[TF_HEAD], tv.who, sc_f(head), NULL);
@@ -140,8 +143,8 @@ static int tv_back(void) {
     if (tv.dark) { if (sc_call(tf.fn[TF_REVOKE], (uint64_t[10]){ TV_FADE_ID, TV_FADE_MS, 21 }, NULL)) return -1; tv.dark = 0; }
     return 0;
 }
-/* On foot: does the player stand inside something? The console, v2.0.88, The Y Hotel: put into the room's shut door, 1 m too high, the "floor" over
- * the middle of the body, and nothing moved any more. 1 = yes, 0 = no, -1 = no answer */
+/* On foot: does the player stand inside something? The console, v2.0.88, The Y Hotel: hung in the ceiling, the "floor" over the
+ * middle of the body, and nothing moved any more. 1 = yes, 0 = no, -1 = no answer */
 static int tv_inside(struct ent me, const float to[4], float p[4]) {
     uint64_t r[2];
     float z;
@@ -180,6 +183,19 @@ static void tv_tick(unsigned long now) {
         }
         tv.at = now; tv.step = TV_LOAD;
     } else if (tv.step == TV_LOAD && !tv.car) { /* let go on the floor while it is still dark */
+        if (!tv.plain) { /* not that high up in this game after all: never under the floor */
+            uint64_t r[2];
+            float p[4];
+            if (sc_ent(SC_POS, tv.who, 0, r)) return;
+            memcpy(p, r, 16);
+            if (p[2] < tv.to[2] - .4f) {
+                logmsg("WARN", "travel: put at %.2f, stands at %.2f: the height as it is", (double)tv.to[2], (double)p[2]);
+                tv.plain = 1;
+                tv_place(tv.to, tv.head, 0);
+                tv.at = now;
+                return;
+            }
+        }
         if (t < 1000ul || (t < 6000ul && tv_has(TF_GROUND) && !tv_ground(tv.to, 1.f, 3.f, &z))) return;
         if (t >= 6000ul) logmsg("WARN", "travel: no floor seen there: let go anyway");
         if (tv_freeze(0)) return;
@@ -256,7 +272,7 @@ static const struct hotel {
       { { -476.02f, 1231.23f, 8.05f, 2.3f } }, 1, { -483.22f, 1222.09f, 3.83f, 2.191f }, { -476.02f, 1231.23f, 8.05f, 5.4416f }, { -465.72f, 1231.95f, 3.48f, 4.680f }, { { 0 } }, 0, 0, 0 },
     { "The Y Hotel", "Lobby", "Gym", { { 1960.37f, 1573.00f, 4.54f, 6.1f }, { 1893.18f, 1600.34f, 5.48f, 4.5f }, { 1995.89f, 1580.97f, 4.54f, 1.6f } }, 3,
       { { 1999.44f, 1585.73f, 25.72f, 3.2f }, { 1902.62f, 1593.14f, 10.71f, 5.635f }, { 1903.51f, 1582.33f, 10.71f, 1.864f } }, 3,
-      { 1960.37f, 1568.60f, 4.54f, 3.329f }, { 1999.50f, 1584.73f, 25.72f, .058f } /* 1 m outside its door, facing it. At the door itself (1585.73) one can end up in the door when it is shut (v2.0.88's log); the source's own, 2 m past it, is behind it: stuck (v2.0.80) */, { 1905.50f, 1582.65f, 10.71f, 4.521f }, { { 0 } }, 0, 0, 0x6 },
+      { 1960.37f, 1568.60f, 4.54f, 3.329f }, { 1999.44f, 1585.73f, 25.72f, .058f } /* outside its door, facing it. The source's own, 2 m further, is behind a shut door: stuck (the console, v2.0.80) */, { 1905.50f, 1582.65f, 10.71f, 4.521f }, { { 0 } }, 0, 0, 0x6 },
     { "Pegassi Residences", "Lobby", NULL,
       { { -27.55f, -939.14f, 9.67f, 5.1f }, { -26.77f, -941.51f, 9.67f, 5.288f }, { -22.24f, -956.90f, 9.67f, 5.151f }, { -30.29f, -930.51f, 9.67f, 5.057f }, { -30.49f, -930.50f, 3.72f, 5.105f },
         { -27.67f, -939.13f, 3.72f, 4.923f }, { -26.94f, -941.38f, 3.72f, 4.902f }, { -22.06f, -956.96f, 3.72f, 4.824f }, { -12.90f, -924.93f, 14.67f, 5.352f }, { -12.82f, -924.82f, 18.67f, 5.134f },
