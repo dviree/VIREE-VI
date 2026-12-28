@@ -136,7 +136,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 <section id="p-log" class="hide">
   <div class="card">
     <h2>Logg</h2>
-    <div class="bar" style="margin:0 0 10px"><button class="btn sec" onclick="loadLog()">Uppdatera</button></div>
+    <div class="bar" style="margin:0 0 10px"><button class="btn sec" onclick="loadLog()">Uppdatera</button><button class="btn sec" onclick="tile()">Lägg appen i Media på PS5:an</button></div>
     <pre id="log"></pre>
   </div>
 </section>
@@ -146,7 +146,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 const $=id=>document.getElementById(id);
 const WX={leonida_weather_fix:'Väderfix (Leonida): släpper väder som fastnat, årstid efter storyn',weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',heavy_thunder:'Kraftigare åskregn (Leonida)',rain_fix:'Regnfix (Leonida: regndagar regnar på riktigt)',weather_snow:'Snö',snow_intensity:'Snömängd'};
-const LBL={manifesticks:'Manifesticks i butikerna, 5 dollar (kräver Remove Regional Censorship)',coke_baggie:'Coke Baggie fungerar (kräver Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
+const LBL={manifesticks:'Manifesticks i butikerna, 5 dollar (kräver Remove Regional Censorship)',coke_baggie:'Coke Baggie fungerar (kräver Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 42069)',
  refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
 const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed'];
@@ -225,6 +225,7 @@ async function upload(){const fs=[...$('files').files];if(!fs.length)return toas
   try{await api(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(fs[i].name)}`,{method:'POST',body:fs[i]})}
   catch(e){toast('Fel: '+e.message);$('up').textContent='';return}}
  $('up').textContent=`${fs.length} uppladdade`;$('files').value='';songs();rc('start')}
+async function tile(){toast('Installerar, tar några sekunder');try{toast(await (await api('/api/tile',{method:'POST'})).text())}catch(e){toast('Fel: '+e.message)}loadLog()}
 async function loadLog(){const t=await (await api('/api/log')).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
 loadCfg();status();songs();setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
 </script>

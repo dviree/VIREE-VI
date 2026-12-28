@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **The VIREE VI app in the PS5's Media tab** is installed again when an earlier try failed; the web UI's Log page (Logg) has a button for it too.
 - **The web UI moved to port 42069** (Dump Forge uses 8095 too): `http://<PS5 IP>:42069/`. Make a phone bookmark again.
 - **Vehicle armour**: bulletproof glass, tyre armour, body armour and a protected tank on the vehicle you sit in.
 - **Auto Drive**: to the waypoint or around the city. Calm, fast, aggressive or off-road, 30 to 200 km/h. The left stick, L2 or R2 takes over.
