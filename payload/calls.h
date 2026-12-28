@@ -179,6 +179,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[9
 #define AD_MAX_KMH 432
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_PUSH_KMH 30
+#define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
 #define AD_CAP 130.f
 #define AD_CRASH 23.f
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
@@ -189,6 +190,7 @@ static struct {
     float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
     unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
+    int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_push or ad_round */
     int near; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
 } ad;
 
@@ -292,6 +294,7 @@ static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
 static uint64_t ln_obj(struct ent e);
 static void gw_look(struct ent me, struct ent car, unsigned long now); /* give_way.h */
 static void gw_engine(struct ent car);
+static int gw_behind(struct ent car, uint32_t ms);
 static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
 static int ad_race(int want) {
     int bad = 0;
@@ -428,7 +431,36 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
 }
 
 /* round a queue: no braking for cars, the oncoming lane and the verge too, slowly */
+static uint64_t ln_task(struct ent car, uint64_t *ai);
+/* a car in the way and no crash: 1 and 4 make it wait there, about 9 s, before it goes round (0x000NULL/vicehook, docs/DRIVING.md:
+ * without them it went round at once). People keep their own bit. 0 = nothing to take away, or no answer */
+static int ad_round(unsigned long now) {
+    uint64_t ai, t = ln_task(ad.car, &ai);
+    uint32_t w = ad.flags;
+    ad.rounded = 1;
+    if (t && rd(sc.pid, t + 0x140, &w, 4)) w = ad.flags;
+    if (!(w & 5) || sc_ent(SC_DSTYLE, ad.me, w & ~5u, NULL)) return 0;
+    ad.push = 1; ad.pushed = now; ad.style = w;
+    sc_ent(SC_DSPEED, ad.me, sc_f(AD_ROUND_KMH / 3.6f), NULL);
+    logmsg("INFO", "autodrive: something in the way: round it (style 0x%08x to 0x%08x)", w, w & ~5u);
+    return 1;
+}
+/* back up, but not into a car. 0 = one stands there */
+static int ad_back(uint32_t ms, unsigned long now) {
+    if (gw_behind(ad.car, ms)) {
+        if (!ad.blocked) logmsg("INFO", "autodrive: a car close behind: does not back up");
+        ad.blocked = 1;
+        return 0;
+    }
+    ad.blocked = 0;
+    if (ad.ap > 0) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; } /* else the car's own task drives on, or is taken for lost */
+    sc_call(SC_TEMP, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, 3, ms }, NULL); /* 3 = back up */
+    ad.backing = 1;
+    ad.until = now + ms;
+    return 1;
+}
 static void ad_push(unsigned long now) {
+    ad.style = ad.flags;
     if (!ad.push) logmsg("INFO", "autodrive: a queue: round it");
     ad.push = 1;
     ad.pushed = now;
@@ -493,7 +525,7 @@ static void ad_tick(unsigned long now) {
     if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = ad.queue = 0; ad_task(); if (ad.squeezed) ad_push(now); } return; }
     if (ad.push && now - ad.pushed >= 5000ul) { /* past it, or not: brakes for cars again */
         ad.push = 0;
-        sc_ent(SC_DSTYLE, me, ad.flags, NULL);
+        sc_ent(SC_DSTYLE, me, ad.style, NULL);
         sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
     }
     if (v > 5.f) ad.squeezed = 0;
@@ -503,27 +535,26 @@ static void ad_tick(unsigned long now) {
         if (!ad.push && now - ad.queue >= 400ul) { ad_push(now); ad.queue = now; }
         else if (ad.push && now - ad.queue >= 2000ul && ad.squeezed < 3) { /* too close behind: 3 = back up for room */
             ad.squeezed++;
-            sc_call(SC_TEMP, (uint64_t[10]){ me.a, me.b, car.a, car.b, 3, 1200 }, NULL);
-            ad.backing = 1;
-            ad.until = now + 1200ul;
-            return;
+            if (ad_back(1200, now)) return;
         }
     }
-    if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = ad.near = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
+    if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = ad.near = ad.rounded = ad.blocked = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
     if (!ad.still) { ad.still = now; if (ad.brk && now - ad.brk < 2500ul) ad.near = 1; }
     int haste = AD_AP(ad.type) || ad.type == 2 || ad.type == 6; /* these do not wait at red lights */
-    if (now - ad.still < (ad.hit ? 800ul : ad.near ? 2500ul : haste ? 4000ul : ad.type ? 8000ul : 25000ul)) return;
+    unsigned long stood = now - ad.still;
+    if (haste && ad.type != 2 && !ad.hit && !ad.push && !ad.rounded && stood >= 800ul && now - ad.since > 3000ul && ad_round(now)) return;
+    if (ad.push && ad.type != 2 && !ad.hit && now - ad.pushed < 3000ul) return; /* it gets the time to go round */
+    if (stood < (ad.blocked ? 2500ul : ad.hit ? 800ul : ad.near ? 2500ul : haste ? 4000ul : ad.type ? 8000ul : 25000ul)) return;
     if (ad.hit || ad.near) gw_engine(ad.car);
     if (++ad.tries > (ad.hit || ad.near ? 12 : haste ? 10 : 5)) { ad_end("WARN", "off, the car does not get anywhere"); return; }
     logmsg("INFO", "autodrive: stands still%s, try %d", ad.hit ? " after a crash" : ad.near ? " after braking hard" : "", ad.tries);
     ad.still = 0;
-    if (ad.type && (ad.hit || ad.near || ad.tries > 1)) { /* 3 = back up, further each time */
-        uint32_t ms = !ad.hit && !ad.near ? 1500 : ad.tries > 3 ? 2800 : 600 + 600 * (uint32_t)ad.tries;
-        if (ad.ap > 0) { sc_ent(SC_VCLEAR, car, 0, NULL); ad.ap = 0; } /* else the car's own task drives on, or is taken for lost */
-        sc_call(SC_TEMP, (uint64_t[10]){ me.a, me.b, car.a, car.b, 3, ms }, NULL);
-        ad.backing = 1;
-        ad.until = now + ms;
-    } else ad_task();
+    ad.rounded = 0; /* after this: round it again first */
+    if (ad.type && (ad.hit || ad.near || ad.tries > 1)) { /* further each time */
+        if (ad_back(!ad.hit && !ad.near ? 1500 : ad.tries > 3 ? 2800 : 600 + 600 * (uint32_t)ad.tries, now)) return;
+        if (haste && ad.type != 2 && ad_round(now)) return;
+    }
+    ad_task();
 }
 
 /* ---- the game's own driver ----
