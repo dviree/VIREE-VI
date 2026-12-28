@@ -148,19 +148,23 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
 /* ---- Auto Drive ----
  * The types' bits, as GTA V has them: 1 stop for cars ahead, 2 for people, 4 swerve round cars, 8 round standing cars,
  * 128 stop at red lights, 256 leave the road to get round, 512 use the oncoming lane, 2097152 closed roads too.
- * Kerosene's aggressive (1074528293 = GTA V's "rushed") has bit 1 and so queued behind the cars at a red light (the
- * user, v2.0.37): fast's bits instead, with 8, 256, 512 and 2097152. */
+ * Without bit 1 the driver only swerves and never brakes: it hit every car (the user, v2.0.38). With it, Kerosene's
+ * aggressive queued at red lights (v2.0.37). So all brake for cars and people, only calm for the lights themselves, and aggressive
+ * squeezes past a queue without bit 1, slowly (ad.push). */
+#define AD_BRAKE 1u
+#define AD_ROUND (786468u | 2 | 8 | 16) /* 2: people too, always */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[4] = {
-    { "calm", "calm", 786603u, 0.f }, { "fast", "fast", 786468u, .5f },
-    { "aggressive", "aggressive", 786468u | 8 | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", 786468u | 256 | 512 | 2097152 | 4194304, 1.f } };
+    { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
+    { "aggressive", "aggressive", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f } };
 #define AD_GPS 0x4000000u
+#define AD_PUSH_KMH 30
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed */
 static struct {
-    uint32_t pid, type; int mode, slow, straight, tries, backing, pad, clear; /* clear: the game still has to let the task go */
+    uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
     float to[4], best, mark;
-    unsigned long next, since, still, moved, until;
+    unsigned long next, since, still, moved, until, pushed;
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 4; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -199,6 +203,7 @@ static int ad_task(void) {
     uint32_t t = ad.type, f = AD[t].flags;
     uint64_t v = sc_f(ad_speed());
     int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
+    ad.push = 0;
     bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL);
     bad |= sc_ent(SC_AGGR, ad.me, sc_f(AD[t].aggr), NULL);
     if (gps) f |= AD_GPS;
@@ -209,6 +214,7 @@ static int ad_task(void) {
         memcpy(p, ad.to, 16);
         bad |= sc_call(SC_COORD, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, p[0], p[1], v, 1, 0, f }, NULL);
     }
+    ad.flags = f;
     bad |= sc_ent(SC_DSTYLE, ad.me, f, NULL);
     bad |= sc_ent(SC_DSPEED, ad.me, v, NULL);
     logmsg(bad ? "WARN" : "OK", "autodrive: %s, %s, %.0f km/h%s", ad.mode == AD_AROUND ? "around" : gps ? "along the GPS route" : "straight to the waypoint",
@@ -304,11 +310,22 @@ static void ad_tick(unsigned long now) {
             ad_task();
             return;
         }
-        if (!ad.slow && left < 80.f && g_ad_kmh > 40) { ad.slow = 1; sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
+        if (!ad.slow && left < 80.f && g_ad_kmh > 40) { ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
     if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = 0; ad_task(); } return; }
+    if (ad.push && now - ad.pushed >= 5000ul) { /* past it, or not: brakes for cars again */
+        ad.push = 0;
+        sc_ent(SC_DSTYLE, me, ad.flags, NULL);
+        sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
+    }
     if (v >= .5f) { ad.still = 0; if (v > 5.f) ad.tries = 0; return; }
     if (!ad.still) ad.still = now;
+    if (ad.type == 2 && !ad.push && now - ad.still >= 1600ul) { /* a queue: round it, slowly */
+        ad.push = 1;
+        ad.pushed = now;
+        sc_ent(SC_DSTYLE, me, ad.flags & ~AD_BRAKE, NULL);
+        sc_ent(SC_DSPEED, me, sc_f(AD_PUSH_KMH / 3.6f), NULL);
+    }
     if (now - ad.still < (ad.type ? 8000ul : 25000ul)) return;
     if (++ad.tries > 5) { ad_end("WARN", "off, the car does not get anywhere"); return; }
     logmsg("INFO", "autodrive: stands still, try %d", ad.tries);
