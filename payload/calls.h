@@ -1,0 +1,334 @@
+/* Vehicle Armour and Auto Drive (newer game update), after Kerosene by ACDevkit (MIT): asks the game's own script
+ * functions through asm/calls.s. Nothing goes into the game before the first button is pressed on the web page. */
+#include "calls_code.h"
+
+enum { SC_ME = 0x06b98eb0, SC_VEH = 0x06a10cc0, SC_SEAT = 0x06cb8560, SC_POS = 0x06a7eb20, SC_SPEED = 0x06a7da40,
+       SC_FIT = 0x06caf590, SC_REMOVE = 0x06cbc280, SC_PART = 0x06cd3cc0, SC_TANK = 0x06cc29d0, SC_FIRES = 0x06cc0580,
+       SC_WANDER = 0x06c4edc0, SC_COORD = 0x06c50a50, SC_DSPEED = 0x06c501f0, SC_DSTYLE = 0x06c515f0, SC_ABILITY = 0x06b5bbd0,
+       SC_AGGR = 0x06b6fd80, SC_WAY = 0x06c2fe30, SC_WAYPOS = 0x06c31530, SC_CLEAR = 0x06c38560, SC_TEMP = 0x06c4c7c0,
+       SC_PARTS = 0 };
+#define SC_CATALOGUE 0x0cb80940u /* list of vehicle parts: +0x14 count, +0x18 their places as u32 from SC_DATA */
+#define SC_DATA 0x0e59a1c0u
+#ifndef SC_WAIT
+#define SC_WAIT 400              /* ms for one answer: scripts stand still while the game is paused */
+#endif
+
+struct ent { uint64_t a, b; };
+static struct { uint32_t pid; uint64_t base; int in, lost; } sc; /* in: 1, -1 = not possible in this game */
+
+static uint64_t sc_f(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
+static uint16_t sc_state(void) { uint16_t s = 0xffff; rd(sc.pid, sc.base + SC_CTL, &s, 2); return s; }
+
+static int sc_open(uint32_t pid, uint64_t base) {
+    if (sc.pid != pid) { memset(&sc, 0, sizeof sc); sc.pid = pid; sc.base = base; }
+    if (sc.in) return sc.in > 0 ? 0 : -1;
+    uint8_t cur[sizeof SC_CODE], b[48];
+    int had = lx_hooks(pid, base, SC_HOOKS, 1) == 1;
+    sc.in = -1;
+    if (!had) {
+        int bad = rd(pid, base + SC_CAVE, cur, sizeof cur) || (memcmp(cur, SC_CODE, sizeof cur) && !all_byte(cur, sizeof cur, 0) && !all_byte(cur, sizeof cur, 0xcc));
+        if (!bad && memcmp(cur, SC_CODE, sizeof cur))
+            bad = rd(pid, base + SC_CTL, b, 16) || !all_byte(b, 16, 0) || rd(pid, base + SC_TAIL, b, 16) || !all_byte(b, 16, 0) ||
+                  rd(pid, base + SC_ARGS, b, 48) || !all_byte(b, 48, 0);
+        if (bad) { logmsg("WARN", "script calls: the place is used by another mod: left alone"); return -1; }
+    }
+    sc.in = lx_put(pid, base, "script calls", SC_CAVE, SC_CODE, sizeof SC_CODE, 0, NULL, 0, SC_HOOKS, 1);
+    return sc.in > 0 ? 0 : -1;
+}
+
+/* One call. 0 = done, the answer in r; -1 = no answer. a = 10 argument words: +00 .. +28, then +30 +38 +40 +48 (32 bits) */
+static int sc_call(uint32_t fn, const uint64_t a[10], uint64_t r[2]) {
+    uint32_t t[4] = { (uint32_t)a[6], (uint32_t)a[7], (uint32_t)a[8], (uint32_t)a[9] };
+    uint16_t s = sc_state();
+    if (s == 2 || s == 0xffff) { sc.lost++; return -1; } /* the one before still runs */
+    s = 1;
+    if (wr(sc.pid, sc.base + SC_ARGS, a, 48) || wr(sc.pid, sc.base + SC_TAIL, t, 16) || wr(sc.pid, sc.base + SC_CTL + 4, &fn, 4) ||
+        wr(sc.pid, sc.base + SC_CTL, &s, 2)) return -1;
+    for (int i = 0; i < SC_WAIT && (s = sc_state()) != 3; i++) usleep(1000);
+    if (s == 1) { /* nobody took it: taken back */
+        s = 0;
+        wr(sc.pid, sc.base + SC_CTL, &s, 2);
+        usleep(2000);
+        s = sc_state();
+        if (s == 2) usleep(20000);
+        s = sc_state();
+    }
+    if (s != 3) { sc.lost++; return -1; }
+    sc.lost = 0;
+    s = 0;
+    wr(sc.pid, sc.base + SC_CTL, &s, 2);
+    return r ? rd(sc.pid, sc.base + SC_ARGS, r, 16) : 0;
+}
+static int sc_ent(uint32_t fn, struct ent e, uint64_t arg, uint64_t r[2]) { return sc_call(fn, (uint64_t[10]){ e.a, e.b, arg }, r); }
+
+/* The player and the vehicle they are in. 0 = in one */
+static int sc_car(struct ent *me, struct ent *car) {
+    uint64_t r[2];
+    if (sc_call(SC_ME, (uint64_t[10]){ 0 }, r)) return -1;
+    if (!r[0]) return 1;
+    me->a = r[0]; me->b = r[1];
+    if (sc_ent(SC_VEH, *me, 0, r)) return -1;
+    car->a = r[0]; car->b = r[1];
+    return !r[0];
+}
+static int sc_drives(struct ent me, struct ent car) {
+    uint64_t r[2];
+    if (sc_ent(SC_SEAT, car, 0xffffffffu, r)) return -1;
+    return r[0] == me.a && r[1] == me.b;
+}
+
+/* ---- Vehicle Armour ---- */
+static const struct { uint32_t slot, item; const char *name; } VA[3] = {
+    { 0xBF7DCC43u, 0xB8F23806u, "bulletproof glass" }, { 0xC496B855u, 0x814A5969u, "tyre armour" }, { 0x76694229u, 0x06F8B9A9u, "body armour" } };
+static char g_va_say[96] = "", g_ad_say[96] = "";   /* for the web page */
+static volatile int g_va_ask;                       /* web page: 1 = on, 2 = off */
+
+/* the part's record in the game's list, 0 = not there */
+static uint64_t va_part(uint32_t item) {
+    uint64_t list = 0, data = 0, arr = 0;
+    uint32_t n = 0, id;
+    uint32_t at[512];
+    uint8_t sorted[2] = { 0, 0 };
+    if (rd(sc.pid, sc.base + SC_CATALOGUE, &list, 8) || !list || rd(sc.pid, sc.base + SC_DATA, &data, 8) ||
+        rd(sc.pid, list + 0x14, &n, 4) || !n || n > 65536 || rd(sc.pid, list + 0x18, &arr, 8) || !arr || rd(sc.pid, list + 0x20, sorted, 2)) return 0;
+    if (sorted[0] == 1 && sorted[1] == 1) { /* the way the game itself looks */
+        for (uint32_t lo = 0, hi = n; lo < hi;) {
+            uint32_t m = (lo + hi) / 2;
+            if (rd(sc.pid, arr + m * 4ull, at, 4) || !at[0] || rd(sc.pid, data + at[0] + 0x1c, &id, 4)) return 0;
+            if (id == item) return data + at[0];
+            if (item < id) hi = m; else lo = m + 1;
+        }
+        return 0;
+    }
+    for (uint32_t i = 0; i < n; i += 512) {
+        uint32_t k = n - i < 512 ? n - i : 512;
+        if (rd(sc.pid, arr + i * 4ull, at, k * 4)) return 0;
+        for (uint32_t j = 0; j < k; j++) if (at[j] && !rd(sc.pid, data + at[j] + 0x1c, &id, 4) && id == item) return data + at[j];
+    }
+    return 0;
+}
+
+static void va_do(uint32_t pid, uint64_t base, int on) {
+    struct ent me, car;
+    uint64_t r[2];
+    int ok = 0, seen = 0, c;
+    const char *why = NULL;
+    if (sc_open(pid, base)) why = "another mod is in the way";
+    else if ((c = sc_car(&me, &car))) why = c < 0 ? "the game is paused" : "get in a vehicle first";
+    else if (sc_ent(SC_PARTS, car, 0, r)) why = "the game is paused";
+    else if (!r[0]) why = "this vehicle has no parts";
+    for (int i = 0; !why && i < 3; i++) {
+        if (!on) { if (i && !sc_ent(SC_REMOVE, car, VA[i].item, NULL)) ok++; continue; } /* the glass stays, as in Kerosene */
+        uint64_t p = va_part(VA[i].item);
+        uint8_t own = 1, yes = 1;
+        if (!p || rd(pid, p + 0x19, &own, 1)) { logmsg("WARN", "armour: %s is not in the game's part list", VA[i].name); continue; }
+        /* 1 = the function takes it. Set for this one call only */
+        if (own != 1 && wr(pid, p + 0x19, &yes, 1)) continue;
+        int bad = sc_ent(SC_FIT, car, VA[i].item, NULL);
+        if (own != 1) wr(pid, p + 0x19, &own, 1);
+        if (bad) { why = "the game is paused"; break; }
+        ok++;
+        r[0] = 0;
+        int is = !sc_ent(SC_PART, car, VA[i].slot, r) && (uint32_t)r[0] == VA[i].item;
+        seen += is;
+        logmsg(is ? "OK" : "INFO", "armour: %s %s (slot 0x%x%s)", VA[i].name, is ? "is on" : "asked for, the slot does not show it", (uint32_t)r[0], own == 1 ? "" : ", not a shop part for the game");
+    }
+    if (!why && ok) { sc_ent(SC_TANK, car, on, NULL); sc_ent(SC_FIRES, car, on, NULL); }
+    if (why) snprintf(g_va_say, sizeof g_va_say, "%s", why);
+    else if (!on) snprintf(g_va_say, sizeof g_va_say, "off");
+    else snprintf(g_va_say, sizeof g_va_say, "on %d %d", seen, ok);
+    logmsg(why || !ok ? "WARN" : "OK", "armour: %s: %s", on ? "on" : "off", g_va_say);
+    notify_raw("VIREE VI | Vehicle armour%s%s", why ? ": " : on && ok ? " fitted" : on ? ": the parts are not in this game" : " removed", why ? why : "");
+}
+
+/* ---- Auto Drive ---- */
+static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[4] = {
+    { "calm", "calm", 786603u, 0.f }, { "fast", "fast", 786468u, .5f },
+    { "aggressive", "aggressive", 1074528293u | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", 786468u | 256 | 512 | 2097152 | 4194304, 1.f } };
+#define AD_GPS 0x4000000u
+enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
+static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed */
+static struct {
+    uint32_t pid, type; int mode, slow, straight, tries, backing, pad;
+    struct ent me, car;
+    float to[4], best, mark;
+    unsigned long next, since, still, moved, until;
+} ad;
+
+static int ad_type(const char *s) { for (int i = 0; i < 4; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
+static const char *ad_key(uint32_t t) { return AD[t & 3].key; }
+
+/* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */
+static void ad_pad(int on) {
+    uint64_t cur = 0, ours = sc.base + SC_PADR, own = 0;
+    if (rd(sc.pid, sc.base + SC_PAD_SLOT, &cur, 8)) return;
+    if (on && cur != ours && cur && !(cur >> 47)) {
+        if (!wr(sc.pid, sc.base + SC_CTL + 8, &cur, 8) && !wr(sc.pid, sc.base + SC_PAD_SLOT, &ours, 8)) ad.pad = 1;
+    } else if (on) ad.pad = cur == ours;
+    else if (cur == ours && !rd(sc.pid, sc.base + SC_CTL + 8, &own, 8) && own) { wr(sc.pid, sc.base + SC_PAD_SLOT, &own, 8); ad.pad = 0; }
+    if (on && !ad.pad) logmsg("WARN", "autodrive: the controller cannot be read: stop it on the web page");
+}
+static int ad_touched(int clear) {
+    uint16_t v = 0;
+    if (clear) return wr(sc.pid, sc.base + SC_CTL + 2, &v, 2);
+    return ad.pad && !rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) && v;
+}
+static void ad_say(const char *lvl, const char *s) {
+    snprintf(g_ad_say, sizeof g_ad_say, "%s", s);
+    logmsg(lvl, "autodrive: %s", s);
+    notify_raw("VIREE VI | Auto Drive: %s", s);
+}
+static float ad_speed(void) { return (float)(ad.slow && g_ad_kmh > 40 ? 40 : g_ad_kmh) / 3.6f; }
+
+static void ad_end(const char *lvl, const char *why) {
+    if (ad.mode != AD_OFF) sc_ent(SC_CLEAR, ad.me, 0, NULL);
+    ad_pad(0);
+    ad.mode = AD_OFF;
+    ad_say(lvl, why);
+}
+
+static int ad_task(void) {
+    uint32_t t = ad.type, f = AD[t].flags;
+    uint64_t v = sc_f(ad_speed());
+    int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
+    bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL);
+    bad |= sc_ent(SC_AGGR, ad.me, sc_f(AD[t].aggr), NULL);
+    if (gps) f |= AD_GPS;
+    if (gps || ad.mode == AD_AROUND)
+        bad |= sc_call(SC_WANDER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, v, f, (uint64_t)gps }, NULL);
+    else {
+        uint64_t p[2];
+        memcpy(p, ad.to, 16);
+        bad |= sc_call(SC_COORD, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, p[0], p[1], v, 1, 0, f }, NULL);
+    }
+    bad |= sc_ent(SC_DSTYLE, ad.me, f, NULL);
+    bad |= sc_ent(SC_DSPEED, ad.me, v, NULL);
+    logmsg(bad ? "WARN" : "OK", "autodrive: %s, %s, %.0f km/h%s", ad.mode == AD_AROUND ? "around" : gps ? "along the GPS route" : "straight to the waypoint",
+           AD[t].name, (double)ad_speed() * 3.6, bad ? ": not every call was answered" : "");
+    return bad ? -1 : 0;
+}
+
+static int ad_way(float p[4]) { /* 1 = there is a waypoint, 0 = none, -1 = no answer */
+    uint64_t r[2];
+    if (sc_call(SC_WAY, (uint64_t[10]){ 0 }, r)) return -1;
+    if (!(uint32_t)r[0]) return 0;
+    if (sc_call(SC_WAYPOS, (uint64_t[10]){ 0 }, r)) return -1;
+    memcpy(p, r, 16);
+    p[3] = 0;
+    return __builtin_isfinite(p[0]) && __builtin_isfinite(p[1]) && __builtin_isfinite(p[2]);
+}
+static float ad_dist(const float a[4], const float b[4]) {
+    float d = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
+    __asm__("sqrtss %0, %0" : "+x"(d));
+    return d;
+}
+static void ad_target(const float to[4], const float at[4]) {
+    memcpy(ad.to, to, 16);
+    ad.slow = ad.straight = ad.tries = 0;
+    ad.best = ad.mark = ad_dist(to, at);
+    ad.moved = 0;
+}
+
+static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
+    float to[4] = { 0 }, at[4];
+    uint64_t r[2];
+    int c;
+    if (sc_open(pid, base)) { ad_say("WARN", "another mod is in the way"); return; }
+    if (ad.mode != AD_OFF) sc_ent(SC_CLEAR, ad.me, 0, NULL);
+    int pad = ad.pad;
+    memset(&ad, 0, sizeof ad);
+    ad.pid = pid; ad.type = g_ad_type; ad.pad = pad;
+    if ((c = sc_car(&ad.me, &ad.car))) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "get in a car first"); return; }
+    if ((c = sc_drives(ad.me, ad.car)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "sit in the driver's seat first"); return; }
+    if (mode == AD_WAY && (c = ad_way(to)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "put a waypoint on the map first"); return; }
+    if (sc_ent(SC_POS, ad.car, 0, r)) { ad_pad(0); ad_say("WARN", "the game is paused"); return; }
+    memcpy(at, r, 16);
+    if (mode == AD_WAY && ad_dist(at, to) < 15.f) { ad_pad(0); ad_say("INFO", "you are already there"); return; }
+    ad_target(to, at);
+    ad.mode = mode;
+    ad.since = now;
+    ad_pad(1);
+    if (ad_task()) { ad_end("WARN", "the game did not answer"); return; }
+    ad_touched(1);
+    ad_say("OK", mode == AD_WAY ? "on the way" : "cruising");
+}
+
+static void ad_tick(unsigned long now) {
+    struct ent me, car;
+    uint64_t r[2];
+    float at[4], to[4], v;
+    int c;
+    if (now - ad.since < 1200ul) ad_touched(1); /* the finger that was there when it started */
+    else if (ad.mode != AD_STOPPING && ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
+    if ((long)(now - ad.next) < 0) return;
+    ad.next = now + 400ul;
+    if ((c = sc_car(&me, &car)) < 0) return; /* paused */
+    if (c || memcmp(&me, &ad.me, 16) || memcmp(&car, &ad.car, 16)) { ad_end("OK", "off, you left the car"); return; }
+    if ((c = sc_drives(me, car)) < 0) return;
+    if (!c) { ad_end("OK", "off, you left the driver's seat"); return; }
+    if (sc_ent(SC_SPEED, car, 0, r)) return;
+    memcpy(&v, r, 4);
+    if (ad.mode == AD_STOPPING) { if (v < 1.f || (long)(now - ad.until) >= 0) ad_end("OK", "you are there"); return; }
+    if (sc_ent(SC_POS, car, 0, r)) return;
+    memcpy(at, r, 16);
+    if (ad.mode == AD_WAY) {
+        float left = ad_dist(at, ad.to);
+        int there = left < 15.f;
+        if ((c = ad_way(to)) < 0) return;
+        if (!c && left < 80.f) there = 1; /* the game takes the waypoint away when it is reached */
+        else if (!c) { ad_end("OK", "off, the waypoint is gone"); return; }
+        else if (ad_dist(to, ad.to) > 25.f) { ad_target(to, at); ad_task(); return; }
+        if (there) { /* 1 = brake */
+            sc_call(SC_TEMP, (uint64_t[10]){ me.a, me.b, car.a, car.b, 1, 3000 }, NULL);
+            ad.mode = AD_STOPPING;
+            ad.until = now + 4000ul;
+            return;
+        }
+        if (left < ad.best) ad.best = left;
+        if (left < ad.mark - 25.f) { ad.mark = left; ad.moved = 0; }
+        else if (v > 3.f) ad.moved += 400ul;
+        /* 45 s of driving without getting closer, or past the route's end: the other way, once */
+        if (!ad.straight && (ad.moved > 45000ul || (ad.best < 80.f && left > ad.best + 40.f))) {
+            if (ad.type == 3) { ad.type = 1; logmsg("INFO", "autodrive: off-road does not get through: by road"); ad.mark = ad.best = left; ad.moved = 0; }
+            else { ad.straight = 1; ad.mark = ad.best = left; ad.moved = 0; logmsg("INFO", "autodrive: the GPS route does not get closer"); }
+            ad_task();
+            return;
+        }
+        if (!ad.slow && left < 80.f && g_ad_kmh > 40) { ad.slow = 1; sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
+    }
+    if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = 0; ad_task(); } return; }
+    if (v >= .5f) { ad.still = 0; if (v > 5.f) ad.tries = 0; return; }
+    if (!ad.still) ad.still = now;
+    if (now - ad.still < (ad.type ? 8000ul : 25000ul)) return;
+    if (++ad.tries > 5) { ad_end("WARN", "off, the car does not get anywhere"); return; }
+    logmsg("INFO", "autodrive: stands still, try %d", ad.tries);
+    ad.still = 0;
+    if (ad.type && ad.tries > 1) { /* 3 = back up */
+        sc_call(SC_TEMP, (uint64_t[10]){ me.a, me.b, car.a, car.b, 3, 1500 }, NULL);
+        ad.backing = 1;
+        ad.until = now + 1500ul;
+    } else ad_task();
+}
+
+static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    int a;
+    if (ad.pid && ad.pid != pid) { memset(&ad, 0, sizeof ad); g_ad_say[0] = 0; }
+    if (sc.pid && sc.pid != pid) { memset(&sc, 0, sizeof sc); g_va_say[0] = 0; }
+    if (!B3) { g_va_ask = g_ad_ask = 0; return; }
+    if ((a = g_va_ask)) { g_va_ask = 0; va_do(pid, base, a == 1); }
+    if ((a = g_ad_ask)) {
+        g_ad_ask = 0;
+        if (a <= 2) ad_start(pid, base, a, now);
+        else if (ad.mode == AD_OFF || ad.mode == AD_STOPPING) ;
+        else if (a == 3) ad_end("OK", "off");
+        else { ad.type = g_ad_type; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
+    }
+    if (ad.mode != AD_OFF) ad_tick(now);
+}
+/* this ELF ends: the wheel and the controller back */
+static void calls_off(uint32_t pid, uint64_t base) {
+    if (sc.pid != pid || sc.in <= 0) return;
+    if (ad.mode != AD_OFF) ad_end("OK", "off");
+    lx_switch(pid, base, SC_HOOKS, 1, 0);
+    sc.in = 0;
+}

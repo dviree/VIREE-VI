@@ -112,6 +112,10 @@ static uint32_t g_focus; /* max_focus_save (focus.h): writes the level in the sa
 static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weather_fix (stuck.h) */
 /* extras.h: coke_baggie, manifesticks, heavy_thunder, on */
 static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
+/* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
+static uint32_t g_ad_type = 0, g_ad_kmh = 90;
+static int ad_type(const char *s);
+static const char *ad_key(uint32_t t);
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
@@ -168,6 +172,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
+    g_ad_type = 0; g_ad_kmh = 90;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -202,6 +207,8 @@ static int config_save(void) {
                "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
                "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
                "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_baggie, g_sticks, g_thunder);
+    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: calm, fast, aggressive or offroad\nautodrive_type=%s\n"
+               "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n\n", ad_key(g_ad_type), g_ad_kmh);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -233,7 +240,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 22, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 24, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -265,6 +272,8 @@ static int config_load(void) {
         else if (!strcmp(p, "manifesticks")) { g_sticks = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "heavy_thunder")) { g_thunder = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "autodrive_type")) { int t = ad_type(eq + 1); g_ad_type = t < 0 ? 0 : (uint32_t)t; missing--; }
+        else if (!strcmp(p, "autodrive_speed")) { g_ad_kmh = v < 30 ? 30 : v > 200 ? 200 : v; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
@@ -1255,6 +1264,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 #include "radio.h"
 #include "fg.h"
 #include "extras.h"
+#include "calls.h"
 #include "web.h"
 #include "tile.h"
 
@@ -1517,6 +1527,7 @@ int main(void) {
             ws_tick(pid, now);
             lx_tick(pid, base, region_on() ? 1 + g_region_rests : 0, now);
             relation_tick(pid, base, now);
+            calls_tick(pid, base, now);
         }
         if (pid) {
             guard_tick(now);
@@ -1527,6 +1538,7 @@ int main(void) {
     if (pid && sn.active) sn_off(pid, base);
     if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
     if (pid && fm.pid == pid) fm_off(pid, base);
+    if (pid) calls_off(pid, base);
     if (pid) { lx_off(pid, base); lx_try_end(); }
     if (rgw.armed) unlink(XP_REGION_TRY);
     if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */

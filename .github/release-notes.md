@@ -1,9 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Heavier thunder rain** (`heavy_thunder`) goes in as soon as it is on and no longer rests after a crash. If the game keeps closing in a thunderstorm, turn it off yourself.
+- **Vehicle armour**: bulletproof glass, tyre armour, body armour and a protected tank on the vehicle you sit in.
+- **Auto Drive**: to the waypoint or around the city. Calm, fast, aggressive or off-road, 30 to 200 km/h. The left stick, L2 or R2 takes over.
 
-Not confirmed on a console yet.
+Both are on the page **Bil** of the web UI (port 8095), for the newer game update. Nothing goes into the game before you press a button. Not confirmed on a console yet.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 
@@ -35,6 +36,7 @@ Use **one** of them, not both:
 | Close game fix | 1.0 | Eizovoid |
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Heavier thunder rain, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
+| Vehicle armour, Auto Drive (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | Water Sun Fix (ELF only, off by default) | | Diner0l ([GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix), GPL-3.0-or-later) |
 | Radio station in the car (ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)), built on ZiZc3's [VI-Patch](https://github.com/ZiZc3/VI-Patch) |
