@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.51
+
+**Auto Drive: new type Police, 6 stars**: drives with the style, speed and racing mode read from the police themselves. Press **Läs polisen**, get six stars, be chased for two minutes, press again; once is enough, it is kept.
+
 ## v2.0.50
 
 **Läs polisen**, a button on the page Bil: writes to the log how the cars around you drive and which of them are after you, for a police driving type later on. It only reads.
