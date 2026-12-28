@@ -89,7 +89,7 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 /* calls.h: the game's side */
 static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
-  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int engine, starts, nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
@@ -107,7 +107,7 @@ static void *game_thread(void *x){ (void)x;
       case SC_DSPEED: cg.cruise=bf(a[2]); break; case SC_DSTYLE: cg.style=(uint32_t)a[2]; break; case SC_AGGR: cg.aggr=bf(a[2]); break; case SC_ABILITY: cg.able=bf(a[2]); break;
       case SC_RACE: if(a[0]==cg.car||!a[2]) cg.racing=(int)a[2]; break; case SC_RACEMOD: cg.racemod=bf(a[2]); break;
       case SC_AUTO: cg.autos++; if((uint32_t)a[2]==2){ cg.pt2=cg.autos; cg.pt2f=(uint32_t)a[6]; cg.pt2v=bf(a[5]); } cg.amode=(uint32_t)a[2]; memcpy(cg.ato,a+3,16); cg.aspeed=bf(a[5]); cg.astyle=(uint32_t)a[6]; if(a[0]==cg.car&&!cg.apno){ U32(0xd2130d0)=0x3f9e2; U32(0xd213244)=U32(0xd213248)=cg.amode; } break;
-      case 0x6a81230: cg.nears++; if(a[2]!=MBASE+SC_ARGS+16) printf("FAIL nearby cars: out pointer\n"); U64(SC_ARGS+16)=1; break; case 0x6a80100: r[0]=cg.pop; break;
+      case 0x6a81230: cg.nears++; if(a[2]!=MBASE+SC_ARGS+16) printf("FAIL nearby cars: out pointer\n"); U64(SC_ARGS+16)=1; break; case 0x6a80100: r[0]=cg.pop; break; case 0x6cd0200: r[0]=!cg.engine; break; case 0x6cd0400: cg.starts++; if(a[2]!=1||a[3]!=1||a[4]) printf("FAIL engine: arguments\n"); cg.engine=0; break;
       case 0x6c50ad0: cg.straights++; cg.sdrv=a[0]; { float q[4]; memcpy(q,a+4,16); cg.sx=q[0]; cg.sy=q[1]; } cg.sv=bf(a[6]); if(bf(a[7])!=2.f||a[8]||a[9]||a[2]!=0xCC) printf("FAIL straight: arguments\n"); break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
@@ -959,6 +959,7 @@ int main(void){
     const uint32_t L=0xd000000, D=0xd100000; uint32_t ids[5]={0x06F8B9A9,0x11111111,0x814A5969,0xB8F23806,0xF0000000};
     U64(SC_CATALOGUE)=L; U64(SC_DATA)=D; U32(L+0x14)=5; U64(L+0x18)=L+0x100; MEM[L+0x20]=MEM[L+0x21]=1;
     for(int i=0;i<5;i++){ U32(L+0x100+i*4)=0x40+i*0x80; U32(D+0x40+i*0x80+0x1c)=ids[i]; MEM[D+0x40+i*0x80+0x19]=i!=3; }
+    { static const uint32_t ea[2]={0x6cd0200,0x6cd0400}; static const uint64_t ei[2]={0xd33613cfe552cf8aull,0x3465d18749b305ebull}; for(int i=0;i<2;i++){ memset(MEM+ea[i]-16,0xcc,0x100); memcpy(MEM+ea[i],"\x55\x48\x89\xe5",4); MEM[ea[i]+0x40]=0x48; MEM[ea[i]+0x41]=0xb9; U64(ea[i]+0x42)=ei[i]; } }
     memset(&cg,0,sizeof cg); cg.car=0xCA; cg.seat=0x3E; cg.parts=1; cg.pos[0]=1000; cg.run=1; cg.part_at=D+0x40; pthread_t th; pthread_create(&th,NULL,game_thread,NULL);
     #define DRV(ms) do{ for(unsigned long e=T+(ms);T<e;) calls_tick(77,0,T+=200); }while(0)
     #define ASKED(f) ({ int n=0; for(int i=0;i<cg.n;i++) n+=cg.fn[i]==(f); n; })
@@ -1024,7 +1025,7 @@ int main(void){
       F32(TK+0x1d4)=1e30f; DRV(1500); U32(MG+0x10)=99; DRV(1500); U64(AI+0x78)=0; DRV(1500); CHECK(g_tx_kmh==126, "driver: no task, or nonsense: ignored"); cg.car=0; DRV(1000); CHECK(!ln.on && !strcmp(g_ad_say,"learned"), "driver: out of the car: done");
       cg.car=0xCA; cg.seat=0x3E; cg.way=1; cg.pos[0]=1000; cg.to[0]=0; cg.speed=20; U64(AI+0x78)=MG; U32(MG+0x10)=1; cg.to[0]=0; cg.to[1]=7; cg.n=0; cg.wflags=0; g_ad_ask=1; DRV(400);
       CHECK(ad.mode==AD_WAY && ad.ap==1 && cg.amode==3 && cg.astyle==0xc0027u && cg.aspeed>34.9f && cg.aspeed<35.1f && cg.ato[0]==0.f && cg.ato[1]==7.f && !ASKED(SC_WANDER) && !ASKED(SC_AGGR) && !ASKED(SC_ABILITY), "driver: RydeMe's own driving, in a hurry");
-      DRV(3000); CHECK(ad.ap==2 && ad.pace==3 && cg.autos==1, "driver: seen in the car"); cg.to[0]=300; DRV(400); CHECK(cg.autos==2 && cg.ato[0]==300.f, "driver: another waypoint: the same task, another place"); cg.speed=0; DRV(6000); CHECK(ad.ap==2, "driver: waits in the traffic"); cg.speed=20;
+      DRV(3000); CHECK(ad.ap==2 && ad.pace==3 && cg.autos==1, "driver: seen in the car"); cg.to[0]=300; DRV(400); CHECK(cg.autos==2 && cg.ato[0]==300.f, "driver: another waypoint: the same task, another place"); for(int v=16;v>0;v-=4){ cg.speed=v; DRV(400); } cg.speed=0; DRV(6000); CHECK(ad.ap==2, "driver: waits in the traffic"); cg.speed=20;
       cg.pos[0]=370; DRV(400); CHECK(ad.slow && cg.autos==2 && cg.cruise<11.2f && cg.cruise>11.f, "driver: 40 km/h on the last stretch"); cg.vclear=0; cg.n=0; g_ad_ask=3; DRV(200); CHECK(cg.vclear==1 && ASKED(SC_CLEAR)==1 && ad.mode==AD_OFF, "driver: stopped: the car's own task goes too");
       cg.pos[0]=1000; cg.to[0]=0; g_ad_ask=1; DRV(2000); cg.vclear=0; cg.car=0; DRV(400); CHECK(ad.mode==AD_OFF && cg.vclear==1, "driver: out of the car: it does not drive on alone"); cg.car=0xCA;
       g_ad_ask=1; DRV(2000); cg.vclear=0; cg.paused=1; g_ad_ask=3; DRV(400); CHECK(ad.clear && !cg.vclear, "driver: stopped in a pause"); cg.paused=0; DRV(800); CHECK(!ad.clear && cg.vclear==1, "driver: and let go after it");
@@ -1070,6 +1071,9 @@ int main(void){
       AGAIN(0,10); CHECK(gw.on==1,"traffic: asked"); ov=10; cg.speed=0; GO(6000); CHECK(!gw.on && cg.wanders==1, "traffic: not passed in time: back"); cg.speed=25;
       AGAIN(0,10); cg.paused=1; g_ad_ask=3; GO(1000); CHECK(gw.on==1, "traffic: stopped in a pause: still to be sent back"); cg.paused=0; GO(1600); CHECK(!gw.on && cg.wanders==1, "traffic: and sent back after it");
       g_ad_ask=3; GO(1000); g_way=1; cg.straights=0; my=0; oy=60; T+=20000; GO(3000); CHECK(!cg.straights, "traffic: your own driving: only when chosen"); g_way=2; my=0; oy=60; T+=20000; GO(3400); CHECK(cg.straights>=1, "traffic: your own driving"); cg.car=0; GO(4000); CHECK(!gw.on, "traffic: out of the car: back"); cg.car=0xCA;
+      { int w=g_way; g_way=0; g_ad_ask=3; GO(1000); U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.way=1; cg.pos[0]=1000; cg.to[0]=cg.to[1]=0; cg.speed=30; cg.temp=0; g_ad_type=7; g_ad_ask=1; DRV(3000); CHECK(ad.ap==2 && !ad.hit, "crash: drives");
+      cg.autos=0; cg.vclear=0; cg.engine=1; cg.speed=0; DRV(1600); CHECK(ad.hit && ad.backing && cg.temp==3 && cg.vclear==1 && cg.starts==1, "crash: backs up within 1.6 s, the engine on again"); DRV(1400); CHECK(!ad.hit==0 && cg.autos>=2 && cg.amode==3, "crash: and drives on the same way"); cg.speed=20; DRV(3000); CHECK(ad.ap==2 && !ad.hit && !ad.tries, "crash: over");
+      cg.temp=0; for(int v=16;v>0;v-=4){ cg.speed=v; DRV(400); } cg.speed=0; DRV(6000); CHECK(!cg.temp && !ad.hit, "crash: an ordinary stop is none: waits"); cg.speed=30; DRV(800); cg.speed=0; DRV(30000); CHECK(ad.mode==AD_WAY, "crash: keeps trying"); DRV(60000); CHECK(ad.mode==AD_OFF, "crash: but not for ever"); cg.speed=20; g_way=w; U64(0xd211078)=0; }
       config_save(); g_way=0; config_load(); CHECK(g_way==2, "traffic: kept in config.txt"); g_way=kw; g_ad_type=kt; config_save(); GO(1000); cg.speed=20; U64(AI+0x100+8)=0; U64(AI+0x178)=0; }
     #define STOPPING() do{ cg.way=1; cg.speed=20; cg.to[0]=0; cg.pos[0]=1000; g_ad_ask=1; DRV(2000); cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING, "autodrive: brakes"); cg.n=0; }while(0)
     STOPPING(); *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && strstr(g_ad_say,"you are driving"), "autodrive: a stick or trigger takes over while it brakes");

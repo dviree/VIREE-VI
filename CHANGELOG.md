@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.55
+
+**Auto Drive after a crash**: backs up and drives on after about a second instead of eight, further back each time, and starts the engine again when the crash stopped it. Every type but calm.
+
 ## v2.0.54
 
 **The traffic makes way**: ordinary cars ahead move aside while Auto Drive drives (every type but calm), or also when you drive yourself; they go back into the traffic when you have passed. Page Bil, **Trafiken väjer**. After Make Way (nilszh) and SirenMod (Doffo-1), both MIT, and PartnerDrive (kazby).
