@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.71
+
+- **Own driver**: until the steering test is done the car does 60 km/h at most, as in AutoDriveUnlocked. Without that it was too fast for the test all the time, and the game's driver drove, in races too. It is needed once; after it there is no limit. Races are not slowed down for it.
+- Not confirmed on a console yet.
+
 ## v2.0.70
 
 - **The traffic makes way**: the v2.0.69 log still showed none asked, now with the ids at hand. Which cars are asked was narrower than in Make Way (nilszh), which this is built on; the limits are Make Way's now: 9 m to each side, from 6 m behind, all that go roughly your way or towards you, faster ones too. Which way a car points is read from the car itself. The log counts every reason why one is not asked, all the time.

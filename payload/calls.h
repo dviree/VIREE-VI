@@ -181,6 +181,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
+#define AD_TEST_KMH 60 /* AutoDriveUnlocked's kTestSpeed: until the steering test is done, once per console; not in a race */
 #define AD_PUSH_KMH 30
 #define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
 #define AD_CAP 130.f
@@ -227,6 +228,7 @@ static void ad_say(const char *lvl, const char *s) {
 static float ad_speed(void) {
     float k = (float)(ad.type ? AD_MAX_KMH : g_ad_kmh); /* no limit but calm's (the user, v2.0.69): the car, the bends and the traffic set the speed */
     if (ad.type == 2 && ad.cap < k) k = ad.cap;
+    if (ad.test && ad.mode != AD_RACE && k > AD_TEST_KMH) k = AD_TEST_KMH;
     k = (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
     return ad.hold > 0.f && ad.hold < k ? ad.hold : k;
 }
