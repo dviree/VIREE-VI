@@ -48,6 +48,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- 2026-12-28 v2.0.39: the user on v2.0.38: "krockar ju bara med alla bilar", "och kör på folk". Bits 1 and 2 in every type; aggressive drops it for 5 s at 30 km/h when it has stood still for 1.6 s (ad.push). Ask how it drives now.
 - 2026-12-28 v2.0.38: the user: aggressive does not run red lights. Kerosene's flags had bit 1 (stop for cars ahead); taken out, bit 8 (round standing cars) in. Ask whether it runs red now; the flags' meaning is GTA V's, not proven here.
 - 2026-12-28 console log of v2.0.37: tile installed (rc 0), web UI on 4206 (42069 was busy on this console), armour 3 of 3, Auto Drive drove and gave the wheel back. Waiting for the user's word on the Media app, the armour against bullets, and whether they want armour in the game's own mod shops.
 - 2026-12-28 v2.0.37: web UI on port 4206 (the user's last word on the port). Fixes from GPT's review of payload/calls.h: braking can be interrupted, a stop during a pause is repeated (ad.clear), armour tells unanswered calls.

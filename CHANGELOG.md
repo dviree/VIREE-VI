@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.39
+
+**Auto Drive brakes for cars and people** in every type. In v2.0.38 aggressive only swerved and hit what was in its way; fast and off-road never braked either. Only calm waits at red lights; aggressive squeezes past a queue at 30 km/h and then goes on at its own speed. Not confirmed on a console yet.
+
 ## v2.0.38
 
 **Auto Drive, aggressive**: no longer waits behind the cars at a red light. The type taken from Kerosene told the driver to stop for cars ahead; it now goes round them, uses the oncoming lane and runs red lights. Not confirmed on a console yet.
