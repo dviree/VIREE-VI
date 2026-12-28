@@ -4,6 +4,7 @@ What each release said when it came out.
 
 ## v2.0.77
 
+- **Auto Drive, aggressive**: Kerosene's own again (v0.14.0), to the bit: aggression 1.0, the oncoming lane and dirt tracks at all times, at most 200 km/h, 40 for the last 80 m. What we had put on top is gone: the racing setup, the speed that climbs from 130, slowing for bends, squeezing past queues. It has no "brake for people" bit.
 - **Racing**: until the steering test is done the game's driver drives as in "Speed it up (Jason)", not the aggressive way. "Egen förare" was the same then and is gone from the list; who had it chosen has Racing now.
 
 ## v2.0.76
