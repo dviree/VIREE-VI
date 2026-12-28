@@ -177,12 +177,9 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_PARTNER 7
 #define AD_PT_USUAL 0x04199003u
 #define AD_PT_FLAGS 0x44180014u
-#define AD_PT_KMH 288
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
-#define AD_TEST_KMH 80
-#define AD_TEST_MS 40000ul /* no longer than this is a trip slowed down for the test; it still comes when the car is slow enough */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_PUSH_KMH 30
 #define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
@@ -198,8 +195,7 @@ static struct {
     unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat, hit, brk;
     int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_push or ad_round */
     const char *why; /* what to say when it has stopped; NULL = you are there */
-    int wants, own, test, gave; /* wants: type own; own: 1 = it runs, 2 = it has the car; test: it needs a straight road at AD_TEST_KMH, until `tested`; gave: it gave up on this trip */
-    unsigned long tested;
+    int wants, own, test, gave; /* wants: type own; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
     int near; /* hit: when it crashed, 0 = it drives again; queue: slow since; squeezed: times it backed up for room */
 } ad;
 
@@ -229,9 +225,8 @@ static void ad_say(const char *lvl, const char *s) {
     notify_raw("VIREE VI | Auto Drive: %s", s);
 }
 static float ad_speed(void) {
-    float k = (float)(ad.type == 4 ? g_tx_kmh : ad.type == 6 ? g_pl_kmh : ad.type == AD_PARTNER ? AD_PT_KMH : ad.type == AD_MAX ? AD_MAX_KMH : g_ad_kmh);
+    float k = (float)(ad.type ? AD_MAX_KMH : g_ad_kmh); /* no limit but calm's (the user, v2.0.69): the car, the bends and the traffic set the speed */
     if (ad.type == 2 && ad.cap < k) k = ad.cap;
-    if (ad.test && k > AD_TEST_KMH) k = AD_TEST_KMH;
     k = (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
     return ad.hold > 0.f && ad.hold < k ? ad.hold : k;
 }
@@ -276,9 +271,9 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
         ad.open = 0;
         if (ad.type == 2) ad.cap = cap * .7f < 60.f ? 60.f : cap * .7f;
         logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
-    } else if (ad.type == 2 && !ad.push && cap < (float)g_ad_kmh && v * 3.6f >= cap * .8f) {
+    } else if (ad.type == 2 && !ad.push && cap < (float)AD_MAX_KMH && v * 3.6f >= cap * .8f) {
         ad.open += (unsigned long)(dt * 1000.f);
-        if (ad.open >= 1200ul) { ad.open = 0; ad.cap = cap + 25.f < (float)g_ad_kmh ? cap + 25.f : (float)g_ad_kmh; }
+        if (ad.open >= 1200ul) { ad.open = 0; ad.cap = cap + 25.f < (float)AD_MAX_KMH ? cap + 25.f : (float)AD_MAX_KMH; }
     } else ad.open = 0;
     if (ad.type && !AD_AP(ad.type) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
     if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
@@ -563,9 +558,9 @@ static void ad_tick(unsigned long now) {
             return;
         }
         /* the faster, the earlier; the autopilot keeps its task and its way in, and only gets another speed */
-        float near = AD_AP(ad.type) ? 22.f + v * v / 9.f : 80.f;
+        float near = ad.type ? 22.f + v * v / 9.f : 80.f;
         near = near < 80.f ? 80.f : near > (v > 80.f ? 400.f : 240.f) ? (v > 80.f ? 400.f : 240.f) : near;
-        if (!ad.slow && left < near && (AD_AP(ad.type) || ad.type == 6 || g_ad_kmh > 40)) { ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
+        if (!ad.slow && left < near && (ad.type || g_ad_kmh > 40)) { ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
     if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = ad.queue = 0; ad_task(); if (ad.squeezed) ad_push(now); } return; }
     if (ad.push && now - ad.pushed >= 5000ul) { /* past it, or not: brakes for cars again */
@@ -891,24 +886,22 @@ static void pl_look(unsigned long now) {
 #include "race.h"
 #include "eyes.h"
 static int rc_moved(void) { return rc.moved; }
-/* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2), and on the TV. -1 = none */
+/* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
 static volatile unsigned long g_kmh_asked;
-#include "tv.h"
 static void sp_look(uint32_t pid, uint64_t base, unsigned long now) {
     static unsigned long next;
     struct ent me, car;
     uint64_t r[2];
     float v;
-    int web = g_kmh_asked && now - g_kmh_asked <= 4000ul && sc.in > 0, on = g_tv == 2 || (g_tv == 1 && ad.mode != AD_OFF);
-    if (!web && !on) { g_kmh = -1; return; }
+    int web = g_kmh_asked && now - g_kmh_asked <= 4000ul && sc.in > 0;
+    if (!web) { g_kmh = -1; return; }
     if ((long)(now - next) < 0 && next - now < 5000ul) return;
-    next = now + (on ? 1000ul : 600ul);
+    next = now + 600ul;
     if (sc_open(pid, base)) return;
     if (sc_car(&me, &car) || sc_ent(SC_SPEED, car, 0, r)) { g_kmh = -1; next = now + 1500ul; return; }
     memcpy(&v, r, 4);
     g_kmh = v >= 0.f && v < 300.f ? (int)(v * 3.6f + .5f) : -1;
-    if (on && g_kmh >= 0) tv_show(g_kmh, 1000u);
 }
 static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int a;

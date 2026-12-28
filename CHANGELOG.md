@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.69
+
+- **The car's speed on the TV** (the subtitle line) is gone. The page Bil still shows the speed.
+- **Auto Drive, no speed limit**: every type but Lugn asks the game for 432 km/h, more than the cars do (it was 90 to 288 depending on the type). It still slows down for bends and before the goal. Aggressive starts at 130 and goes up as the road lets it.
+- **Own driver**: nothing holds the car back while the steering test is waited for, and the test can be done at up to 150 km/h.
+- Not confirmed on a console yet.
+
 ## v2.0.68
 
 - **The traffic makes way**: a log from the console showed up to 72 cars around, some of them ahead, and none asked. The ids of the cars were looked for in the wrong place; they are in the list that the game makes when asked for the cars around (layout after VISE by letilav0, MIT). The log now says how many had no id or no driver.

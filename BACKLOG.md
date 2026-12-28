@@ -1,7 +1,6 @@
 # BACKLOG
 
 ## >RESUME HERE
-0. **Speed on the TV**: released in v2.0.67, waits for the user: seen, flicker, subtitles off?
 0. **"Varför väjer inte trafiken" (2026-12-28)**: v2.0.68 takes the ids from the game's own list; waits for the log line "traffic: ... so far N asked, N made room".
 0. **Own driver (v2.0.66; v2.0.65 died at the start, v2.0.64 could not start) waits for its first console log** (lines "own driver", "way N"). Then: more speed in races (the driver sees at most ~210 m ahead). v2.0.63: is a race faster with the game's driver? Asked: shorten SNAPSHOT.md and this file (offered 2026-12-28). v2.0.66 log seen: steering test cut short each time (frames 136-200 ms), fixed in v2.0.68: wait for "way 1 ... the longest N ms".
 0. **Vehicle armour + Auto Drive**: the console log of v2.0.37 shows every call answered: armour on 3 of 3 slots, Auto Drive aggressive (GPS) and off-road at 200 km/h, take-over by stick or trigger, no crash up to its last line (about 7 min). The user has not said yet how it looks in the game. Finding a part took 4 s once (the list is searched one by one): could be kept. Unverified: whether the armour stops bullets on PS5, the TEMP_ACTION numbers 1 (brake) and 3 (back up), off-road through cities. The user expects armour in the game's own mod shops ("armour ska ju vara för mod shops eller hur"): NOT done, the shops' item lists for cars are unknown; the byte +0x19 in the part record says whether the game's fit function takes a part. Not built: boats, aircraft, a controller combo to start.
