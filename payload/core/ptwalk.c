@@ -18,6 +18,7 @@
  * Because this file is GPL-3.0, the whole rdr2-60fps payload is distributed
  * under GPL-3.0 (see LICENSE).
  */
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/types.h>
@@ -42,6 +43,18 @@ static volatile uint64_t g_ptw_gt = 0x5E7C0DE5E7C0DE71ULL;
 static int      g_ptw_state    = 0;  /* 0 = untried, 1 = ok, -1 = failed */
 static uint64_t g_ptw_dmap     = 0;
 static uint64_t g_ptw_pmap_off = 0;
+
+static pthread_mutex_t g_kmem;
+static pthread_once_t  g_kmem_once = PTHREAD_ONCE_INIT;
+static void kmem_make(void) {
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&g_kmem, &a);
+    pthread_mutexattr_destroy(&a);
+}
+void kmem_lock(void) { pthread_once(&g_kmem_once, kmem_make); pthread_mutex_lock(&g_kmem); }
+void kmem_unlock(void) { pthread_mutex_unlock(&g_kmem); }
 
 static uint64_t ptw_vtophys(uint64_t dmap, uint64_t cr3, uint64_t va) {
     uint64_t table = cr3 & PTW_PHYS_MASK;
@@ -218,7 +231,7 @@ static int ptw_resolve_span(uint64_t cr3, uint64_t cur_va, uint64_t rem,
     return PTWALK_OK;
 }
 
-int ptwalk_read(uint32_t pid, uint64_t va, void *out, uint64_t len) {
+static int ptw_do_read(uint32_t pid, uint64_t va, void *out, uint64_t len) {
     if ((int32_t)pid <= 0 || !out || len == 0 || va + len < va)
         return PTWALK_RESOLVE_FAILED;
 
@@ -228,12 +241,12 @@ int ptwalk_read(uint32_t pid, uint64_t va, void *out, uint64_t len) {
     return ptwalk_read_in(cr3, va, out, len);
 }
 
-uint64_t ptwalk_space(uint32_t pid) {
+static uint64_t ptw_do_space(uint32_t pid) {
     uint64_t cr3 = 0;
     return (int32_t)pid > 0 && ptw_get_cr3(pid, &cr3) == PTWALK_OK ? cr3 : 0;
 }
 
-int ptwalk_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
+static int ptw_do_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
     if (!cr3 || !out || len == 0 || va + len < va || ptw_discover() != 1)
         return PTWALK_RESOLVE_FAILED;
     uint8_t *dst  = (uint8_t *)out;
@@ -253,7 +266,7 @@ int ptwalk_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
  * comes, and far over 64 KB it is a kernel panic (Leonida Enhanced Edition 0b256c9). A 2 MB page cuts nothing. */
 #define PTW_WRITE_MOST 0x1000ULL
 
-int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
+static int ptw_do_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
     if ((int32_t)pid <= 0 || !src || len == 0 || va + len < va)
         return PTWALK_RESOLVE_FAILED;
 
@@ -277,4 +290,32 @@ int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
         done += n;
     }
     return PTWALK_OK;
+}
+
+int ptwalk_read(uint32_t pid, uint64_t va, void *out, uint64_t len) {
+    kmem_lock();
+    int r = ptw_do_read(pid, va, out, len);
+    kmem_unlock();
+    return r;
+}
+
+uint64_t ptwalk_space(uint32_t pid) {
+    kmem_lock();
+    uint64_t r = ptw_do_space(pid);
+    kmem_unlock();
+    return r;
+}
+
+int ptwalk_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
+    kmem_lock();
+    int r = ptw_do_read_in(cr3, va, out, len);
+    kmem_unlock();
+    return r;
+}
+
+int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
+    kmem_lock();
+    int r = ptw_do_write(pid, va, src, len);
+    kmem_unlock();
+    return r;
 }

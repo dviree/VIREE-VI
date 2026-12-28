@@ -74,8 +74,10 @@ static int tile_setup(int again) {
     typedef int (*install_fn)(const char *, const char *, void *);
     install_fn fn = NULL;
     uint32_t h = 0;
+    kmem_lock();
     if (!kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &h))
         fn = (install_fn)kernel_dynlib_resolve(-1, h, "Wudg3Xe3heE"); /* sceAppInstUtilAppInstallTitleDir */
+    kmem_unlock();
     rc = fn ? fn(XP_TILE_ID, "/user/app/", NULL) : sceAppInstUtilAppInstallAll(NULL);
     logmsg(rc ? "WARN" : "OK", "tile: VIREE VI tile %s (rc 0x%08x, %s, old one 0x%08x)", rc ? "NOT installed" : "installed in the Media tab", rc,
            fn ? "title dir" : "install all", un_rc);

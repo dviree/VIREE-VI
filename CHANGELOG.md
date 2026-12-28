@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.66
+
+- **Own driver**: Auto Drive could die right after its start. The own driver has a thread of its own, and the console's memory can only be reached by one at a time: the two mixed up each other's reads and writes. They wait for each other now. Do not use the type "Egen förare" in v2.0.65.
+
 ## v2.0.65
 
 - **Own driver**: it could not start beside FGNG, which uses the place in the game that it was put in. Its code is a third of the size now and sits in two gaps nobody uses.

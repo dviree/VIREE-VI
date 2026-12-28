@@ -1,6 +1,6 @@
 /* core/ptwalk.c on made-up page tables with 4 KB and 2 MB pages: a write lands where the tables say and nowhere else, and no
  * kernel_copyin is longer than 4 KB (a longer one can hang the console or take it down).
- * gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o /tmp/xp_ptw && /tmp/xp_ptw */
+ * gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o /tmp/xp_ptw -lpthread && /tmp/xp_ptw */
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -20,8 +20,11 @@ static uint8_t *at(uint64_t k, size_t n) {
     if (k >= VMS && k - VMS + n <= sizeof vms) return vms + (k - VMS);
     return 0;
 }
-int kernel_copyout(intptr_t k, void *u, size_t n) { uint8_t *p = at((uint64_t)k, n); if (!p) return -1; memcpy(u, p, n); return 0; }
-int kernel_copyin(const void *u, intptr_t k, size_t n) { uint8_t *p = at((uint64_t)k, n); writes++; if (n > longest) longest = n; if (!p) return -1; memcpy(p, u, n); return 0; }
+/* one address for all, as in the SDK: two at once take each other's */
+static volatile uint64_t pipe_at;
+static uint64_t through(uint64_t k) { pipe_at = k; for (volatile int i = 0; i < 40; i++) {} return pipe_at; }
+int kernel_copyout(intptr_t k, void *u, size_t n) { uint8_t *p = at(through((uint64_t)k), n); if (!p) return -1; memcpy(u, p, n); return 0; }
+int kernel_copyin(const void *u, intptr_t k, size_t n) { uint8_t *p = at(through((uint64_t)k), n); writes++; if (n > longest) longest = n; if (!p) return -1; memcpy(p, u, n); return 0; }
 intptr_t kernel_get_proc(pid_t p) { (void)p; return (intptr_t)VMS; }
 #include "ptwalk.c"
 static void map(uint64_t va, uint64_t pa, int sh) {
@@ -44,6 +47,15 @@ static int run(uint64_t va, uint64_t pa, size_t n, int swap) {
     free(b); free(was); free(r);
     return ok;
 }
+#include <pthread.h>
+static void *both(void *x) { /* each its own words, written and read back; with the space's look in between */
+    uint64_t bad = 0, w = (uint64_t)(uintptr_t)x, v = 0;
+    for (uint64_t i = 1; i < 40000; i++) {
+        uint64_t n = i << 8 | w, a = 0x10f4c00000ull + w * 0x1000 + i % 64 * 8;
+        bad += ptwalk_write(4, a, &n, 8) != PTWALK_OK || ptwalk_read(4, a, &v, 8) != PTWALK_OK || v != n || ptwalk_space(4) != 0x1000 || ptwalk_read_in(0x1000, a, &v, 8) || v != n;
+    }
+    return (void *)(uintptr_t)bad;
+}
 int main(void) {
     ram = calloc(1, RAM);
     *(uint64_t *)(vms + KERNEL_OFFSET_PROC_P_VMSPACE) = VMS;
@@ -58,6 +70,12 @@ int main(void) {
     CHECK(run(0x10f4c00ff8ull, 0x600ff8, 0x1000, 0) && writes == 1, "ptwalk: 4 KB stays one write");
     CHECK(run(0x200178020ull, 0x200000, 0x10000, 1), "ptwalk: 4 KB pages, swapped in pairs");
     CHECK(ptwalk_write(4, 0x10f5000000ull, vms, 8) != PTWALK_OK && ptwalk_write(4, 0x5000, vms, 8) != PTWALK_OK, "ptwalk: nothing mapped: nothing written");
+    pthread_t th[3];
+    void *bad, *all = 0;
+    for (uintptr_t i = 0; i < 3; i++) pthread_create(th + i, 0, both, (void *)(i + 1));
+    for (int i = 0; i < 3; i++) { pthread_join(th[i], &bad); all = (void *)((uintptr_t)all + (uintptr_t)bad); }
+    printf("     %lu mixed up\n", (unsigned long)(uintptr_t)all);
+    CHECK(!all, "ptwalk: three threads at once do not mix up each other's");
     printf("FAILS: %d\n", fails);
     return !!fails;
 }

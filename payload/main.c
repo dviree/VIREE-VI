@@ -17,6 +17,7 @@
 #include "core/ps5_sys.h"
 #include "core/logrot.h"
 #include "core/proc_io.h"
+#include "core/ptwalk.h"
 #include "patches.h"
 #include "patches_b3.h"
 
@@ -606,12 +607,14 @@ static int xp_kill(uint32_t pid, int sig) {
 static int xp_malloc_of(uint32_t pid, uint64_t *fn) {
     static const char *const libs[] = { "libSceLibcInternal.sprx", "libc.prx", "libSceLibcInternal.prx" };
     *fn = 0;
+    kmem_lock();
     for (int i = 0; i < 3 && !*fn; i++) {
         uint32_t h = 0;
         if (kernel_dynlib_handle((pid_t)pid, libs[i], &h) || !h) continue;
         *fn = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "malloc");
         if ((int64_t)*fn < 0x10000) *fn = 0;
     }
+    kmem_unlock();
     return *fn ? 0 : -1;
 }
 #else
