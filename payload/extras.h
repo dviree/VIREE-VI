@@ -212,7 +212,7 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
         }
         if ((g_baggie || g_sticks) && hidden && !lx.needs_said) {
             lx.needs_said = 1;
-            logmsg("WARN", "coke_baggie, manifesticks: wait: %s", region > 1 ? "remove_regional_censorship rests after a failed start: switch it off, save, and on again" : region ? "start the game again with VIREE VI running first" : "needs remove_regional_censorship=1");
+            logmsg("WARN", "coke_baggie, manifesticks: wait: %s", region ? "start the game again with VIREE VI running first" : "needs remove_regional_censorship=1");
             notify_raw("VIREE VI | Coke Baggie and Manifesticks are hidden this time: do not save over a game that has some");
         }
         if ((!g_baggie || !hidden) && lx_may(0, g_baggie, lx.bg, now) && !lx.bg) {

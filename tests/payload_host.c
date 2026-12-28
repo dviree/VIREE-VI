@@ -1023,13 +1023,9 @@ int main(void){
     P32(WX_B)=0; P64(WX_B+0x38)=0; P32(LX_REGION)=0; free(shot);
     { FILE *f=fopen(XP_CONFIG_PATH,"a"); fputs("no_yellow_tint=1\n",f); fclose(f); config_load(); char b[256]; int k=0; f=fopen(XP_CONFIG_PATH,"r"); while(fgets(b,sizeof b,f)) k+=!!strstr(b,"yellow"); fclose(f); CHECK(!k, "config: the old no_yellow_tint key is taken out"); } memset(MEM+ST_RS,0,0xa0); g_answer=0;
     /* the region patch at the start, and its guard */
-    int g=group_index("remove_regional_censorship"), was=g_on[g]; g_on[g]=1; unlink(XP_REGION_TRY); g_region_rests=0; memset(&rgw,0,sizeof rgw);
+    int g=group_index("remove_regional_censorship"), was=g_on[g]; g_on[g]=1;
     CHECK(!xp3_late("remove_regional_censorship")&&xp3_late("first_person"), "region patch: goes in at the start");
-    region_watch(5,1000); CHECK(!access(XP_REGION_TRY,F_OK), "region guard: armed"); region_watch(5,62000);
-    CHECK(access(XP_REGION_TRY,F_OK)&&!region_watch(0,63000)&&!region_watch(0,67000)&&!g_region_rests, "region guard: a good start");
-    region_watch(6,70000); region_watch(0,80000); CHECK(region_watch(0,84000)==1&&g_region_rests&&xp3_late("remove_regional_censorship"), "region guard: gone after 10 s: rests");
-    g_region_rests=0; region_look(); CHECK(g_region_rests, "region guard: still rests at the next start of this ELF");
-    g_on[g]=0; region_look(); g_on[g]=1; region_look(); CHECK(!g_region_rests, "region guard: off and on again: tried again");
+    CHECK(!xp3_late("remove_regional_censorship"), "region: in at the start, whatever happened before");
     g_on[g]=was; g_wx_lock=0; g_fg_on=had_fg; g_build=keep_b; g_snow_live=keep_snow; config_defaults(); }
   { /* ---- calls.h: Vehicle Armour and Auto Drive. A thread plays the game: it takes a call as asm/calls.s does ---- */
     unsigned long T=5000000; int kb=g_build; g_build=3; memset(MEM+SC_CAVE,0,sizeof SC_CODE); memset(MEM+SC_CTL,0,16); memset(MEM+SC_TAIL,0,16); memset(MEM+SC_ARGS,0,48);

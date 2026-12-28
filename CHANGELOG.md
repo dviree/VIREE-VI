@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.46
+
+**Remove Regional Censorship** no longer turns itself off. Its guard took a game closed within 40 seconds, or a newer copy of this ELF, for a crash; it is gone.
+
 ## v2.0.45
 
 **Auto Drive**: hard braking no longer counts as a crash, which made aggressive slow down for nothing. The console's log shows RydeMe's own driving in the player's car, with the hurried pace.
