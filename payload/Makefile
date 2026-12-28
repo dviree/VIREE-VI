@@ -11,11 +11,14 @@ endif
 ELF := VIREE_VI.elf
 # Version shown in the notification and config: the release tag without "v" (set by CI).
 XP_VERSION ?= dev
+ifeq ($(XP_VERSION),dev)
+XP_VERSION := 2.0.84-lod
+endif
 CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(patsubst v%,%,$(XP_VERSION))"'
 LIBS := -lSceSystemService -lSceUserService -lSceAppInstUtil
 SRCS := main.c core/ps5_sys.c core/ptwalk.c
 OBJS := $(SRCS:.c=.o) own/driver.o
-HDRS := patches.h patches_b3.h fg.h radio.h station.h station_code.h web.h web_ui.h tile.h snow.h rain.h extras.h sticks.h leonida_code.h stuck.h focus.h water_sun.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
+HDRS := ped_lod.h patches.h patches_b3.h fg.h radio.h station.h station_code.h web.h web_ui.h tile.h snow.h rain.h extras.h sticks.h leonida_code.h stuck.h focus.h water_sun.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
 
 OWN_HDRS := own.h own/gps_line.h own/pilot.h own/side_road.h
 

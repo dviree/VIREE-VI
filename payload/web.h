@@ -218,7 +218,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, spr = (int)g_sprint, hot = (int)g_hotel, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, lod = (int)g_ped_lod, spr = (int)g_sprint, hot = (int)g_hotel, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -230,6 +230,7 @@ static void web_patches(int fd) {
             *eq++ = 0;
             if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
             else if (!strcmp(line, "leonida_weather_fix")) stuck = atoi(eq) != 0;
+            else if (!strcmp(line, "npc_lod")) lod = atoi(eq) == 1;
             else if (!strcmp(line, "sprint_indoors")) spr = atoi(eq) != 0;
             else if (!strcmp(line, "hotel_travel")) hot = atoi(eq) != 0;
             else if (!strcmp(line, "max_focus_save")) foc = atoi(eq) != 0;
@@ -274,6 +275,10 @@ static void web_patches(int fd) {
                           !thu ? "off" : old ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : "");
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
                           !stk ? "" : old ? "build" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
+    int lr = run && pld.pid == (uint32_t)g_st_pid;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"npc_lod\":[\"%s\",\"%s\",\"\"],",
+        !lod ? (lr && pld.active ? "wait" : "off") : old || (lr && pld.checked<0) ? "skip" : lr && pld.active ? "on" : "wait",
+        !lod ? "lod_back" : old ? "build" : lr && pld.checked<0 ? "code" : "lod_scan");
     int sir = run && si.pid == (uint32_t)g_st_pid;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"sprint_indoors\":[\"%s\",\"%s\",\"\"],", !spr ? "off" : old || (sir && si.in < 0) ? "skip" : sir && si.said ? "on" : "wait",
                           !spr ? "" : old ? "build" : sir && si.in < 0 ? "code" : "");
