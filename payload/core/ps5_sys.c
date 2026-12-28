@@ -266,7 +266,10 @@ int lock_instance(const char *proc_name, uint16_t lock_port, int *replaced) {
 
 int proc_read(uint32_t pid, uint64_t addr, uint8_t *out, uint32_t len) {
 #ifndef HOST_TEST
-    return mdbg_copyout((pid_t)pid, (intptr_t)addr, out, len) ? -1 : 0;
+    kmem_lock();
+    int bad = mdbg_copyout((pid_t)pid, (intptr_t)addr, out, len);
+    kmem_unlock();
+    return bad ? -1 : 0;
 #else
     (void)pid; (void)addr; (void)out; (void)len;
     return -1;
@@ -275,10 +278,14 @@ int proc_read(uint32_t pid, uint64_t addr, uint8_t *out, uint32_t len) {
 
 int proc_write(uint32_t pid, uint64_t addr, const uint8_t *data, uint32_t len) {
 #ifndef HOST_TEST
-    if (!mdbg_copyin((pid_t)pid, data, (intptr_t)addr, len))
-        return 0;
-    if ((kernel_get_fw_version() & 0xffff0000u) >= 0x08400000u) {
-        int rc = ptwalk_write(pid, addr, data, len);
+    int rc = PTWALK_OK;
+    kmem_lock();
+    int bad = mdbg_copyin((pid_t)pid, data, (intptr_t)addr, len);
+    int walk = bad && (kernel_get_fw_version() & 0xffff0000u) >= 0x08400000u;
+    if (walk) rc = ptwalk_write(pid, addr, data, len);
+    kmem_unlock();
+    if (!bad) return 0;
+    if (walk) {
         if (rc == PTWALK_OK)
             return 0;
         logmsg("WARN", "DMAP write failed (rc %d)", rc);
@@ -292,7 +299,10 @@ int proc_write(uint32_t pid, uint64_t addr, const uint8_t *data, uint32_t len) {
 
 int proc_write_rw(uint32_t pid, uint64_t addr, const void *data, uint32_t len) {
 #ifndef HOST_TEST
-    return mdbg_copyin((pid_t)pid, data, (intptr_t)addr, len) ? -1 : 0;
+    kmem_lock();
+    int bad = mdbg_copyin((pid_t)pid, data, (intptr_t)addr, len);
+    kmem_unlock();
+    return bad ? -1 : 0;
 #else
     (void)pid; (void)addr; (void)data; (void)len;
     return -1;
@@ -316,9 +326,9 @@ int eboot_base(uint32_t pid, uint64_t *base) {
 #ifndef HOST_TEST
     uint32_t handle;
     intptr_t b;
-    if (kernel_dynlib_handle((pid_t)pid, "eboot.bin", &handle))
-        return -1;
-    b = kernel_dynlib_mapbase_addr((pid_t)pid, handle);
+    kmem_lock();
+    b = kernel_dynlib_handle((pid_t)pid, "eboot.bin", &handle) ? 0 : kernel_dynlib_mapbase_addr((pid_t)pid, handle);
+    kmem_unlock();
     if (b <= 0)
         return -1;
     *base = (uint64_t)b;

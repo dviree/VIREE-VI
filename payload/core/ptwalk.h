@@ -3,6 +3,12 @@
 #pragma once
 #include <stdint.h>
 
+/* One thread at a time: the SDK's kernel_* and mdbg_* all go through one pipe, and mdbg_* lends this process other rights for a
+ * moment. Two at once mix up each other's address and data (v2.0.65, the own driver's thread). Around every one of them; the same
+ * thread may take it again. */
+void kmem_lock(void);
+void kmem_unlock(void);
+
 #define PTWALK_OK              0
 #define PTWALK_RESOLVE_FAILED  1
 #define PTWALK_COPY_FAILED     2
