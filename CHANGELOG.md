@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.42
+
+**Auto Drive, like the game's own driver** (was "Speed it up"): works without learning first, with what was read on the console; the game fits the speed to the road. Fast, aggressive and off-road got the two bits every driver of the game has. The learning button now also looks for what "speed it up" changes in the driver's task. Not confirmed on a console yet.
+
 ## v2.0.41
 
 **Auto Drive, "Speed it up"**: a new type that drives like the game's own driver. Press *Lär av spelets förare* on the page **Bil**, ride along (the other of the two, or a taxi) and ask for more speed: the ELF reads the driving style, speed and aggressiveness from the driver's task and keeps the fastest. **Aggressive** goes round a queue at once, and backs up for room when it stands too close; it starts at 130 km/h instead of 90 and reaches the speed you picked much sooner. Every type but calm **slows down in bends** and speeds up again when the road is straight. Not confirmed on a console yet.
