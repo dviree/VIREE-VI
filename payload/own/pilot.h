@@ -292,6 +292,7 @@ struct Plan {
 class Planner {
 public:
     Weights w;
+    double every = 0.1;          // s since the plan before this one: what is counted in plans here is meant for ten a second
     double grip = 9, brake = 5;  // m/s2: with those the last plan was made
 
     // `knownFor`: m ahead that have been looked at. `oncoming`: from so many m left of the line on, others come towards the car. `stopIn`: m until it should
@@ -320,11 +321,11 @@ public:
         for (const double to : gaps(road, me))
             for (const double hard : kHard) consider(&best, line, road, me, knownFor, oncoming, to, hard);
         if (std::fabs(best.to - last_) > 1.5 && keep.ok) {
-            asked_ = std::fabs(best.to - other_) < 1.5 ? asked_ + 1 : 1, other_ = best.to;
-            if (asked_ < (std::fabs(me.d - last_) > 1 ? 5 : 3) && best.cost > keep.cost - 100) best = keep;
+            asked_ = std::fabs(best.to - other_) < 1.5 ? asked_ + every / 0.1 : every / 0.1, other_ = best.to;
+            if (asked_ + 0.01 < (std::fabs(me.d - last_) > 1 ? 5 : 3) && best.cost > keep.cost - 100) best = keep;
             else since_ = 0;
         } else asked_ = 0;
-        since_++;
+        since_ += every / 0.1;
         last_ = best.to, had_ = true;
         marks_[0] = line.at(std::min(best.s[8] + 4, line.length() - 4), last_), marks_[1] = line.at(std::min(best.s[16] + 8, line.length() - 4), last_);
         return best;
@@ -353,8 +354,8 @@ private:
     std::vector<Other> near_;
     double last_ = 0, late_ = 6;
     double other_ = 0;           // where it would rather go
-    int asked_ = 0;              // and for how many plans running
-    int since_ = 99;             // plans since it last changed its mind
+    double asked_ = 0;           // and for how many plans running
+    double since_ = 99;             // plans since it last changed its mind
     Vec marks_[2];
     bool had_ = false;
 

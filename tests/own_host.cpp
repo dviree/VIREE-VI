@@ -99,8 +99,9 @@ static void step(double dt) {
     } else {
         const double v = std::fabs(w.v), grip = 13 / std::max(v, 1.), wants = std::clamp(w.steer * pilot::Hands::turnsBy(v) * car.turning(v) * w.v, -grip, grip);
         w.turns += (wants - w.turns) * std::min(1., dt / 0.12);
-        double a = w.gas * 6.5 * (1 - v / 62) - (w.v > 0.1 ? 13 * std::max(w.brake, w.hand) : w.v < -0.1 ? w.brake * 3 * (w.v > -7) : w.brake * 3) - 0.02 * w.v;
-        w.v += a * dt;
+        // Less than no gas backs up, and the brakes stop it either way, as in the source's own test drive.
+        const double pushes = w.gas >= 0 ? w.gas * 6.5 * (1 - v / 62) : w.v > -7 ? 4 * w.gas : 0, stops = (13 * std::max(w.brake, w.hand) + 0.02 * v) * dt;
+        w.v += pushes * dt, w.v = w.gas == 0 && std::fabs(w.v) < stops ? 0 : w.v - std::copysign(std::min(stops, std::fabs(w.v)), w.v);
         if (w.hand > 0.5 && std::fabs(w.v) < 0.5) w.v = 0;
     }
     w.nose += w.turns * dt, w.course = w.nose;
@@ -284,6 +285,16 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     go("a race, round and round", 150);
     CHECK(w.gone > 2 * w.length() && !w.walls && !w.bad, "a race: waits for the start, and goes round without a stop where it began");
     CHECK(w.top > 38, "a race: fast");
+    }
+    PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
+    g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+    road({{800, 0}, {120, 0.5}, {600, 0}}), w.s = 60;
+    for (int i = 0; i < 4; i++) w.cars.push_back({68 + i * 7., 0, 0.01, false});
+    for (int i = 0; i < 3; i++) w.cars.push_back({64 + i * 9., 3.7, 1, false});
+    const Vec at = w.point(w.s, 0); w.x = at.x, w.y = at.y;
+    go("close behind a queue, and the other lane creeps on", 45);
+    CHECK(w.far > 700 && !w.hits && !w.walls && !w.bad, "gets out of a queue and past it");
+    CHECK(g_thinks < 500, "it does not wait for what the other roads are like");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

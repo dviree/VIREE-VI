@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #define main xp_main
+#define XP_LOG_PATH "/tmp/xp_host_viree_vi.log"
 #ifndef XP_CONFIG_PATH
 #define SC_WAIT 3000000 /* usleep is a no-op here */
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
@@ -617,6 +618,13 @@ int main(void){
     CHECK(strstr(out,"200 OK") && strstr(out,"<!DOCTYPE html>") && strstr(out,"Custom radio"), "web: page served");
     HTTP("GET /icon-180.png HTTP/1.1\r\n\r\n", out);
     CHECK(strstr(out,"image/png") && strstr(out,"\r\n\r\n\x89PNG"), "web: home screen icon served");
+    { char pv[256]; xp_log_prev_path(XP_LOG_PATH, pv, sizeof pv); FILE *f=fopen(XP_LOG_PATH,"w"), *g=fopen(pv,"w"); int had=f&&g;
+      if(f){ for(int i=0;i<6000;i++) fprintf(f,"line %05d of this run\n",i); fclose(f); } if(g){ fprintf(g,"the old one\n"); fclose(g); }
+      HTTP("GET /api/log HTTP/1.1\r\n\r\n", out); size_t few=strlen(out);
+      CHECK(had && few<33500 && strstr(out,"line 05999") && !strstr(out,"line 00000") && !strstr(out,"the old one"), "web: the end of the log");
+      HTTP("GET /api/log?all=1 HTTP/1.1\r\n\r\n", out);
+      CHECK(strlen(out)>120000 && strstr(out,"\r\n\r\n== the run before ==\nthe old one\n\n== this run ==\nline ") && strstr(out,"line 05999"), "web: all of the logs, for the copy button");
+      remove(pv); remove(XP_LOG_PATH); }
     HTTP("GET /manifest.json HTTP/1.1\r\n\r\n", out);
     CHECK(strstr(out,"\"display\":\"standalone\""), "web: manifest served");
     HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);

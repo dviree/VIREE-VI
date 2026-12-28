@@ -38,7 +38,9 @@
 #define XP_TITLE       "PPSA38500"
 #define XP_DATA_DIR    "/data/viree_vi"
 #define XP_OLD_DIR     "/data/gtavi_xml" /* the name up to v2.0.1 */
+#ifndef XP_LOG_PATH
 #define XP_LOG_PATH    XP_DATA_DIR "/viree_vi.log"
+#endif
 #ifndef XP_CONFIG_PATH
 #define XP_CONFIG_PATH XP_DATA_DIR "/config.txt"
 #endif

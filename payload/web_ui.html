@@ -141,7 +141,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 <section id="p-log" class="hide">
   <div class="card">
     <h2>Logg</h2>
-    <div class="bar" style="margin:0 0 10px"><button class="btn sec" onclick="loadLog()">Uppdatera</button><button class="btn sec" onclick="tile()">Lägg appen i Media på PS5:an</button></div>
+    <div class="bar" style="margin:0 0 10px"><button class="btn sec" onclick="loadLog()">Uppdatera</button><button class="btn" id="copylog" onclick="copyLog()">Kopiera alla loggar</button><button class="btn sec" onclick="tile()">Lägg appen i Media på PS5:an</button></div>
     <pre id="log"></pre>
   </div>
 </section>
@@ -231,6 +231,10 @@ async function upload(){const fs=[...$('files').files];if(!fs.length)return toas
   catch(e){toast('Fel: '+e.message);$('up').textContent='';return}}
  $('up').textContent=`${fs.length} uppladdade`;$('files').value='';songs();rc('start')}
 async function tile(){toast('Installerar, tar några sekunder');try{toast(await (await api('/api/tile',{method:'POST'})).text())}catch(e){toast('Fel: '+e.message)}loadLog()}
+// Over http the browser only copies while it handles the tap: so the log is fetched without letting go of it.
+function copyLog(){let t='';try{const x=new XMLHttpRequest();x.open('GET','/api/log?all=1',false);x.send();if(x.status!=200)throw 0;t=x.responseText}catch(e){return toast('Når inte PS5:an')}
+const a=document.createElement('textarea');a.value=t;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;font-size:16px;opacity:0';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,t.length);
+let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();toast(ok?'Kopierat: '+Math.max(1,Math.round(t.length/1024))+' kB. Klistra in i chatten':'Webbläsaren kopierade inte')}
 async function loadLog(){const t=await (await api('/api/log')).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
 loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'–':v+' km/h'}catch(e){$('kmh').textContent='–'}},700);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
 </script>
