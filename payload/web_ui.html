@@ -106,10 +106,12 @@ ul.songs li b{color:var(--acc);font-weight:600}
   <div class="card">
     <h2>Auto Drive</h2>
     <div class="row"><label>Körtyp<small id="adt"></small></label>
-      <select id="ad_type" onchange="adset()"><option value="calm">Lugn</option><option value="fast">Snabb</option><option value="aggressive">Aggressiv</option><option value="offroad">Terräng</option></select></div>
+      <select id="ad_type" onchange="adset()"><option value="calm">Lugn</option><option value="fast">Snabb</option><option value="aggressive">Aggressiv</option><option value="offroad">Terräng</option><option value="driver">Speed it up</option></select></div>
     <div class="row"><label>Fart<small id="ads"></small></label><input type="range" id="ad_speed" min="30" max="200" step="10" style="width:150px" oninput="adtxt()" onchange="adset()"></div>
     <div class="bar"><button class="btn" onclick="car('way')">Kör till markören</button><button class="btn sec" onclick="car('around')">Kör runt</button><button class="btn sec" onclick="car('stop')">Stopp</button></div>
+    <div class="bar"><button class="btn sec" id="adlearn" onclick="car('learn')">Lär av spelets förare</button></div>
     <div class="dim" id="adsay" style="margin-top:10px"></div>
+    <div class="dim" id="adl" style="margin-top:8px"></div>
     <div class="dim" style="margin-top:8px">Sitt på förarplatsen. Till markören: sätt den på kartan först. Rör vänster spak, L2 eller R2 för att ta över.</div>
   </div>
   <div class="card">
@@ -149,7 +151,7 @@ const WX={leonida_weather_fix:'Väderfix (Leonida): släpper väder som fastnat,
 const LBL={manifesticks:'Manifesticks i butikerna, 5 dollar (kräver Remove Regional Censorship)',coke_baggie:'Coke Baggie fungerar (kräver Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 4206)',
  refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
-const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed'];
+const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed','driver_style','driver_speed','driver_aggressiveness'];
 let cfg=[],playing=false;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
@@ -183,8 +185,8 @@ function render(){
  const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
  $('rhint').textContent=so?'Välj stationen VIREE VI på radiohjulet i bilen.':'Sätt spelets egen radio på Off när din musik spelar.';
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
-const ADT={calm:'Följer trafikreglerna',fast:'Kör om, kör rött när det är fritt',aggressive:'Kör rött och förbi köer. Ökar från 90 när vägen är fri',offroad:'Rakt mot målet, över fält'};
-const CARW={'the game is paused':'Spelet svarar inte: stäng pausmenyn och tryck igen','another mod is in the way':'En annan mod är i vägen','get in a vehicle first':'Sätt dig i en bil först','get in a car first':'Sätt dig i en bil först',
+const ADT={calm:'Följer trafikreglerna',fast:'Kör om, kör rött när det är fritt',aggressive:'Kör rött och förbi köer. Upp till vald fart när vägen är fri',offroad:'Rakt mot målet, över fält',driver:'Kör som RydeMe eller Jason, med deras fart'};
+const CARW={'learning':'Lär: åk med, säg speed it up två gånger','learned':'✓ Inlärt: välj körtypen Speed it up','nothing learned':'Hittade inget att lära av','learn from a driver first':'Tryck på Lär av spelets förare först, och åk med','the game is paused':'Spelet svarar inte: stäng pausmenyn och tryck igen','another mod is in the way':'En annan mod är i vägen','get in a vehicle first':'Sätt dig i en bil först','get in a car first':'Sätt dig i en bil först',
  'not all of it, press again':'Spelet svarade inte på allt: tryck igen',
  'this vehicle has no parts':'Det här fordonet har inga delar','off':'Av',"sit in the driver's seat first":'Sätt dig på förarplatsen först','put a waypoint on the map first':'Sätt en markör på kartan först','you are already there':'Du är redan framme',
  'on the way':'Kör till markören','cruising':'Kör runt','off, you are driving':'Av: du tog över','off, you left the car':'Av: du lämnade bilen',"off, you left the driver's seat":'Av: du lämnade förarplatsen','you are there':'Framme','off, the waypoint is gone':'Av: markören är borta',
@@ -214,6 +216,7 @@ async function status(){try{const s=await (await api('/api/status')).json();
  if(m){playing=m[1]=='playing';$('title').textContent=m[6]||'–';$('rstate').textContent=(playing?'Spelar':'Pausad')+' · låt '+m[2]+' av '+m[3]+(m[5]=='car'?' · bara i bil':'')}
  else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'Spelaren är inte igång (startar när spelet går)':'Inga låtar uppladdade'):'Radio av'}
  const va=/^on (\d) (\d)$/.exec(s.armour||'');$('vasay').textContent=va?(va[1]=='3'?'✓ Pansrad':va[2]>'0'?'Delarna är beställda, '+va[1]+' av 3 syns på bilen':'✕ Delarna finns inte i spelets lista'):s.armour=='off'?'Pansaret är borttaget':CARW[s.armour]||'';
+ $('adlearn').textContent=s.learning?'Klar, sluta lära':'Lär av spelets förare';$('adl').textContent=s.learned?'Inlärt från spelets förare: '+s.learned+' km/h. Farten ovan gäller inte för Speed it up.':'Speed it up: tryck på Lär, sätt dig som passagerare hos Jason, Lucia eller RydeMe och be om mer fart.';
  $('adsay').textContent=(s.driving?'✓ ':'')+(CARW[s.drive]||s.drive||'');
  const T={off:'Din musik blir stationen VIREE VI, sist på radiohjulet',waiting:'Väntar på spelets stationer',ready:'✓ Klar: välj VIREE VI, sist på radiohjulet',playing:'✓ Spelar i bilradion',nomusic:'Ingen musik än: ladda upp låtar nedan'};
  $('ststate').textContent=T[s.station]||'✕ Gick inte, musiken spelas som vanligt: '+s.station;

@@ -201,9 +201,9 @@ static void web_status(int fd) {
     json_str(t, sizeof(t), rs);
     k = (size_t)snprintf(js, sizeof(js),
                          "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
-                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"drive\":\"%s\",\"driving\":%d}",
+                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"drive\":\"%s\",\"driving\":%d,\"learning\":%d,\"learned\":%u}",
                          XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
-                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF);
+                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF, g_st_pid && ln.on, g_tx_flags ? g_tx_kmh : 0);
     web_reply(fd, 200, "application/json", js, k);
 }
 
@@ -411,7 +411,7 @@ static void web_radio(int fd, const char *q) {
     web_text(fd, 200, "ok");
 }
 
-/* c = armour, unarmour, way, around, stop, set; type and speed go with way, around and set */
+/* c = armour, unarmour, way, around, stop, set, learn; type and speed go with way, around and set */
 static void web_car(int fd, const char *q) {
     char c[16], v[32];
     int t;
@@ -432,6 +432,7 @@ static void web_car(int fd, const char *q) {
     else if (!strcmp(c, "way")) g_ad_ask = 1;
     else if (!strcmp(c, "around")) g_ad_ask = 2;
     else if (!strcmp(c, "stop")) g_ad_ask = 3;
+    else if (!strcmp(c, "learn")) g_ad_ask = 5;
     else if (!strcmp(c, "set")) { if (ad.mode != AD_OFF) g_ad_ask = 4; }
     else { web_text(fd, 400, "bad command"); return; }
     web_text(fd, 200, "ok");
