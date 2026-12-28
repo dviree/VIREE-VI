@@ -18,6 +18,7 @@ static const struct { uint64_t id; const char *name; } TF[TF_N] = {
 #define TV_LOW 0xC6A2C4F2u
 #define TV_FADE_ID 0x0AD5C1Fu
 #define TV_FADE_MS 600u
+#define PD_R3 0x4u
 #define PD_UP 0x10u
 #define PD_RIGHT 0x20u
 #define PD_DOWN 0x40u
@@ -398,7 +399,6 @@ static void fp_tick(unsigned long now) {
 }
 /* everything here; 1 = a trip is on: nothing else is to be asked for now */
 static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
-    static unsigned long pressed;
     int a = g_tv_ask;
     if (tv.pid && tv.pid != pid) { memset(&tv, 0, sizeof tv); g_tv_say[0] = 0; }
     g_tv_ask = 0;
@@ -406,10 +406,7 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     else if (a == 6) ht_home(pid, base, now);
     else if (a > 1) ht_go(a - 2, now);
     if (!tv.step) lt_look(now);
-    if (!tv.step && ad.mode == AD_WAY && (pd_down() & PD_DOWN)) { /* the first press only says so, as in AutoDriveUnlocked */
-        if (pressed && now - pressed < 8000ul) { pressed = 0; tv_skip(pid, base, now); }
-        else { pressed = now; notify_raw("VIREE VI | Skip Trip: press D-pad Down once more"); }
-    }
+    if (!tv.step && ad.mode == AD_WAY && (pd_down() & (PD_LEFT | PD_R3)) == (PD_LEFT | PD_R3)) tv_skip(pid, base, now);
     if (tv.step) { tv_tick(now); return 1; }
     ht_tick(pid, base, now);
     if (tv.step) return 1;
