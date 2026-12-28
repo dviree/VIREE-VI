@@ -99,6 +99,7 @@ static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weathe
 static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
 static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
+static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the player's own driving too */
 static uint32_t g_pl_flags = 0, g_pl_kmh = 0, g_pl_race = 0; /* the police, 0 = not read yet */
 static int ad_type(const char *s);
 static const char *ad_key(uint32_t t);
@@ -157,7 +158,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; g_pl_flags = g_pl_kmh = g_pl_race = 0;
+    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; g_pl_flags = g_pl_kmh = g_pl_race = 0; g_way = 1;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -195,7 +196,7 @@ static int config_save(void) {
     fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: calm, fast, aggressive, offroad, driver, follow, police, partner or max\nautodrive_type=%s\n"
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
-               "police_style=%u\npolice_speed=%u\npolice_race=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race);
+               "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -222,7 +223,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 28, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 29, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -257,6 +258,7 @@ static int config_load(void) {
         else if (!strcmp(p, "autodrive_type")) { int t = ad_type(eq + 1); g_ad_type = t < 0 ? 0 : (uint32_t)t; missing--; }
         else if (!strcmp(p, "autodrive_speed")) { g_ad_kmh = v < 30 ? 30 : v > 200 ? 200 : v; missing--; }
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
+        else if (!strcmp(p, "give_way")) { g_way = v > 2 ? 2 : v; missing--; }
         else if (!strcmp(p, "police_style")) { g_pl_flags = v & ~0x40000000u; missing--; }
         else if (!strcmp(p, "police_speed")) { g_pl_kmh = v < 54 ? 54 : v > 250 ? 250 : v; missing--; }
         else if (!strcmp(p, "police_race")) { g_pl_race = v ? 1 : 0; missing--; }

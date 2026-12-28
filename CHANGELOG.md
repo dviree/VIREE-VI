@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.54
+
+**The traffic makes way**: ordinary cars ahead move aside while Auto Drive drives (every type but calm), or also when you drive yourself; they go back into the traffic when you have passed. Page Bil, **Trafiken väjer**. After Make Way (nilszh) and SirenMod (Doffo-1), both MIT, and PartnerDrive (kazby).
+
 ## v2.0.53
 
 **Auto Drive: new type Speed it up (Jason) 432 km/h**: the same driving as Speed it up (Jason), asked for 432 instead of 288 km/h, to compare the two.
