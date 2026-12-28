@@ -1,0 +1,125 @@
+/* rubber.h - the others in a race get no help (newer game update). The idea is No Rubberbanding's (GPL-3: nothing of its code is here).
+ * The game's scripts hold on to who drives ahead or behind: a switch for all, more power, a higher top speed, and a car that is
+ * left far behind is put back near you. In a race the switch is turned off, and the cars of the race get their usual power and top
+ * speed. Your own car and the ordinary traffic are left alone.
+ */
+#define NR_ON 0x0c922140u    /* the switch: _RACE_SET_GLOBAL_RUBBER_BANDING sets it, _RACE_CLEAR_... takes it away */
+#define NR_CLEAR 0x06cf0d10u
+#define NR_MAX 0x06cc9aa0u   /* SET_VEHICLE_MAX_SPEED: m/s, 0 = none */
+#define NR_TOP 0x06cbf030u   /* MODIFY_VEHICLE_TOP_SPEED: percent more */
+#define NR_POWER 0x06cd4af0u /* SET_VEHICLE_CHEAT_POWER_INCREASE: 1 = as built */
+#define NR_EST 0x06cd0b60u   /* GET_VEHICLE_ESTIMATED_MAX_SPEED */
+#define NR_WARP 0x06cc52b0u  /* REMOVE_VEHICLE_STUCK_CHECK */
+#define NR_LAW 0x06cc4a70u   /* is it a car of the law */
+#define NR_N 32
+static struct {
+    uint32_t pid;
+    int in, on, n, turn, cars, off, mute;
+    unsigned long next, race;
+    struct { uint64_t obj; struct ent e; int state; float max; unsigned long again; } c[NR_N]; /* state: 0 new, 1 held, -1 not one of them */
+} nr;
+
+/* is there a race? Read only: nothing is asked of the game outside of one */
+static int nr_race(uint32_t pid, uint64_t base, uint8_t *on) {
+    uint64_t m = 0, s = 0;
+    int32_t n = 0;
+    uint8_t kind = 0;
+    *on = 0;
+    if (rd(pid, base + NR_ON, on, 1)) return 0;
+    if (*on == 1) return 1;
+    *on = 0;
+    if (rd(pid, base + RC_ROUTES, &m, 8) || !m || rd(pid, m + 0x30, &s, 8) || !s) return 0;
+    s += RC_SLOT;
+    return !rd(pid, s + 0x10, &n, 4) && n > 1 && n <= RC_MOST && !rd(pid, s + RC_KIND, &kind, 1) && kind == 3;
+}
+static int nr_open(void) {
+    if (nr.in) return nr.in;
+    nr.in = sc_is(NR_CLEAR, 0x16b, 0xfddb022b453e91adull) && sc_is(NR_MAX, 0xbe, 0xd264ee6c33562751ull) && sc_is(NR_TOP, 0xe4, 0x8b353295ca526c73ull) &&
+            sc_is(NR_POWER, 0x123, 0xad41e5e73182066bull) && sc_is(NR_WARP, 0x471, 0x52d51748927c61ddull) && sc_is(NR_LAW, 0x157, 0x1a222320871fded3ull) ? 1 : -1;
+    logmsg(nr.in > 0 ? "OK" : "WARN", nr.in > 0 ? "fair races: the others get no help" : "fair races: a function is not where it was: the game does as it likes");
+    return nr.in;
+}
+/* -1 = the game does not answer now */
+static int nr_hold(int i, struct ent me, unsigned long now) {
+    uint64_t r[2];
+    float v;
+    if (!nr.c[i].state) {
+        if (gw_known(nr.c[i].obj, &nr.c[i].e)) { nr.mute++; nr.c[i].again = now + 3000ul; return 0; }
+        if (sc_ent(SC_SEAT, nr.c[i].e, 0xffffffffu, r)) return -1;
+        if (!r[0]) { nr.c[i].again = now + 5000ul; return 0; }
+        if (r[0] == me.a) { nr.c[i].state = -1; return 0; }
+        if (sc_ent(NR_LAW, nr.c[i].e, 0, r)) return -1;
+        if ((uint32_t)r[0] & 1) { nr.c[i].state = -1; return 0; }
+        if (sc_ent(NR_EST, nr.c[i].e, 0, r)) return -1;
+        memcpy(&v, r, 4);
+        nr.c[i].max = v >= 12.f && v < 200.f ? v * 1.05f : 0.f;
+        if (sc_ent(NR_WARP, nr.c[i].e, 0, NULL)) return -1;
+        if (nr.c[i].max > 0.f && sc_ent(NR_MAX, nr.c[i].e, sc_f(nr.c[i].max), NULL)) return -1;
+        nr.c[i].state = 1;
+        if (nr.cars++ < 16) logmsg("OK", "fair races: car %d of the race: %.0f km/h at most", nr.cars, (double)nr.c[i].max * 3.6);
+    }
+    nr.c[i].again = now + 3000ul;
+    if (sc_ent(NR_TOP, nr.c[i].e, sc_f(0.f), NULL) || sc_ent(NR_POWER, nr.c[i].e, sc_f(1.f), NULL)) return -1;
+    return 0;
+}
+static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    uint8_t on;
+    uint32_t id, pop;
+    uint64_t s = 0, v[2], b[2], mine;
+    struct ent me, car;
+    float at[3], p[3];
+    if (nr.pid != pid) { memset(&nr, 0, sizeof nr); nr.pid = pid; }
+    if ((long)(now - nr.next) < 0 && nr.next - now < 5000ul) return;
+    nr.next = now + 500ul;
+    if (nr.in < 0) return;
+    if (g_fair && nr_race(pid, base, &on)) nr.race = now;
+    else {
+        if (!nr.on || (g_fair && now - nr.race < 5000ul)) return; /* between two courses */
+        if (sc_open(pid, base)) return;
+        for (int i = 0; i < nr.n; i++) if (nr.c[i].state > 0) { /* its own again, one in each look */
+            if (nr.c[i].max > 0.f && ln_obj(nr.c[i].e) == nr.c[i].obj && sc_ent(NR_MAX, nr.c[i].e, sc_f(0.f), NULL)) return;
+            nr.c[i].state = -1;
+            return;
+        }
+        logmsg("INFO", "fair races: over: %d cars held, the help for all turned off %d times, %d times without an id", nr.cars, nr.off, nr.mute);
+        nr.on = nr.n = nr.cars = nr.off = nr.mute = 0;
+        return;
+    }
+    if (sc_open(pid, base) || nr_open() < 0) return;
+    int c = sc_car(&me, &car);
+    if (c < 0) nr.next = now + 1500ul; /* paused */
+    if (c) return;
+    nr.on = 1;
+    if (on) {
+        if (sc_call(NR_CLEAR, (uint64_t[10]){ 0 }, NULL)) return;
+        if (!nr.off++) logmsg("OK", "fair races: the game's help for the others was on: turned off");
+    }
+    mine = ln_obj(car);
+    if (gw_place(mine, &id, at) || rd(sc.pid, sc.base + 0x0dbf7fe0, &s, 8) || !s || rd(sc.pid, s + 0x2c0, v, 16) || !v[0] || v[1] < 0x80 || v[1] > 0x10000) return;
+    for (int i = 0; i < 400; i++) { /* the cars that have a driver's block; new ones into the list */
+        int k = 0;
+        if (rd(sc.pid, v[0] + i * v[1], b, 16) || !b[1] || b[1] == mine) continue;
+        for (; k < nr.n && nr.c[k].obj != b[1]; k++) ;
+        if (k < nr.n || rd(sc.pid, b[1] + 0xe8, &pop, 4) || (pop & 0x380000) != 0x180000 || gw_place(b[1], &id, p)) continue; /* of a script, as a race's cars are */
+        if (gw_len(p[0] - at[0], p[1] - at[1]) > 450.f) continue;
+        for (k = 0; k < nr.n; k++) if (nr.c[k].state > 0 ? ln_obj(nr.c[k].e) != nr.c[k].obj : nr.n == NR_N && nr.c[k].state < 0) break; /* a place that is free again */
+        if (k == NR_N) break;
+        memset(&nr.c[k], 0, sizeof nr.c[k]);
+        nr.c[k].obj = b[1];
+        if (k == nr.n) nr.n++;
+    }
+    for (int i = 0; i < nr.n; i++) { /* one in each look: a call takes a frame of the game */
+        int k = (nr.turn + i) % nr.n;
+        if (nr.c[k].state < 0 || (nr.c[k].again && (long)(now - nr.c[k].again) < 0)) continue;
+        if (nr.c[k].state > 0 && ln_obj(nr.c[k].e) != nr.c[k].obj) { nr.c[k].state = -1; nr.c[k].obj = 0; continue; }
+        nr.turn = k + 1;
+        nr_hold(k, me, now);
+        return;
+    }
+}
+/* this ELF ends */
+static void nr_off(uint32_t pid) {
+    if (nr.pid != pid || !nr.on) return;
+    for (int i = 0; i < nr.n; i++) if (nr.c[i].state > 0 && nr.c[i].max > 0.f && ln_obj(nr.c[i].e) == nr.c[i].obj && sc_ent(NR_MAX, nr.c[i].e, sc_f(0.f), NULL)) break;
+    memset(&nr, 0, sizeof nr);
+}

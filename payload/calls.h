@@ -890,6 +890,7 @@ static void pl_look(unsigned long now) {
 #include "give_way.h"
 #include "flee.h"
 #include "race.h"
+#include "rubber.h"
 #include "eyes.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
@@ -934,6 +935,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else { ow_off(); ad.gave = 0; ad_set(g_ad_type); ad.cap = AD_CAP; ad.open = 0; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
     }
     sp_look(pid, base, now);
+    nr_tick(pid, base, now);
     if (ln.on) ln_look(now);
     if (pl.on) pl_look(now);
     if (ad.mode != AD_OFF) { if (gw.pid == pid && (!g_way || !ad.type)) gw_quiet(now); ad_tick(now); }
@@ -947,6 +949,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
 static void calls_off(uint32_t pid, uint64_t base) {
     if (sc.pid != pid || sc.in <= 0) return;
     if (ad.mode != AD_OFF) ad_end("OK", "off");
+    nr_off(pid);
     if (gw.pid == pid) { gw.next = 0; gw_quiet(1); memset(&gw, 0, sizeof gw); }
     ey_stop();
     ey_out(pid, base);
