@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.48
+
+**Auto Drive, aggressive**: the car and its driver are set to racing, with two of the game's own functions, as the game does with a companion who follows in a car of their own (found by distrlct1, kerosene-convoy). Off at a crawl, and as before when Auto Drive ends.
+
 ## v2.0.47
 
 **Nothing turns itself off any more** after a game that ended early: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and the radio station's note are removed. **Our own 120 Hz output is removed** (`refresh_hz`, old lines are taken out of config.txt).

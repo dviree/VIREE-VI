@@ -4,7 +4,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Nothing turns itself off any more**: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and Remove Regional Censorship are gone.
 - **Our own 120 Hz output is removed** (`refresh_hz`).
 - **Auto Drive, "Speed it up (RydeMe)"**: now RydeMe's own driving, in a hurry, straight from the game. Thanks to distrlct1 (kerosene-convoy) and letilav0 (VISE).
-- **Aggressive** no longer slows down after merely braking hard, goes round a queue at once and slows down in bends. Not confirmed on a console yet.
+- **Aggressive** now drives in the game's own racing mode, no longer slows down after merely braking hard, goes round a queue at once and slows down in bends. Not confirmed on a console yet.
 - The web UI is on port **4206**: `http://<PS5 IP>:4206/`.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
