@@ -119,7 +119,7 @@ static const char XP_WEB_HTML[] =
     "    <div class=\"dim\" id=\"adsay\" style=\"margin-top:10px\"></div>\n"
     "    <div class=\"dim\" id=\"tvsay\" style=\"margin-top:8px\"></div>\n"
     "    <div class=\"dim\" id=\"adl\" style=\"margin-top:8px\"></div>\n"
-    "    <div class=\"dim\" style=\"margin-top:8px\">Sitt p\303\245 f\303\266rarplatsen. Till mark\303\266ren: s\303\244tt den p\303\245 kartan f\303\266rst. R\303\266r v\303\244nster spak, L2 eller R2 f\303\266r att ta \303\266ver. Skip Trip flyttar bilen till v\303\244gen vid mark\303\266ren: knappen h\303\244r, eller styrkorset ner tv\303\245 g\303\245nger medan den k\303\266r dit.</div>\n"
+    "    <div class=\"dim\" style=\"margin-top:8px\">Sitt p\303\245 f\303\266rarplatsen. Till mark\303\266ren: s\303\244tt den p\303\245 kartan f\303\266rst. R\303\266r v\303\244nster spak, L2 eller R2 f\303\266r att ta \303\266ver. Skip Trip flyttar bilen till v\303\244gen vid mark\303\266ren: knappen h\303\244r, eller styrkorset v\303\244nster + R3 medan den k\303\266r dit.</div>\n"
     "  </div>\n"
     "  <div class=\"card\" id=\"hotel\" hidden>\n"
     "    <h2 id=\"hname\"></h2>\n"

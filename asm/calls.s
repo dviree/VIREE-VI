@@ -74,8 +74,8 @@ padr:   push rbx
         call qword ptr [rip + PADNEXT]
         test eax, eax
         jnz  2f
-        mov  ecx, dword ptr [rbx]       # the buttons: D-pad 0x10 .. 0x80, triangle 0x1000
-        and  ecx, 0x10f0
+        mov  ecx, dword ptr [rbx]       # the buttons: R3 4, D-pad 0x10 .. 0x80, triangle 0x1000
+        and  ecx, 0x10f4
         or   word ptr [rip + PADHIT], cx
         mov  ecx, dword ptr [rbx + 4]   # the left stick: 64 .. 191 is at rest
         sub  cx, 0x4040

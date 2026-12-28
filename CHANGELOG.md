@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.83
+
+- **Skip Trip** is on D-pad Left + R3 instead of D-pad Down twice, while Auto Drive drives to the waypoint. The button on the page Bil is still there.
+
 ## v2.0.82
 
 - **Run indoors**: the console's log says that the game's flags hold, so that part does what the original does; it was still a walk. Now also what VISE's menu does (letilav0, MIT): indoors the player's highest pace is set to a sprint, outside it is let go.
