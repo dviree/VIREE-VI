@@ -118,9 +118,9 @@ struct Frame {
     double dt = 0;
 } g_frame;
 bool g_hasNitrous = false, g_clearTasks = false;
-uint64_t g_keyShift = 32;         // the script's way to name a control: its number in the upper half, as the PC's
-
-uint64_t keyOf(uint32_t control) { return g_keyShift ? uint64_t(control) << 32 : control; }
+// How a script names a control: its number in the lower half (the game's own code turns the halves round for what works inside, 0x07bda160). A name that
+// the car doesn't know reads 0 and is told nothing, without a word: that was so up to v2.0.72, with the number in the upper half.
+uint64_t keyOf(uint32_t control) { return control; }
 
 struct Trip g_now;
 bool coords(const Vehicle&, Pos* at) { return *at = g_frame.at, true; }
@@ -313,9 +313,8 @@ private:
         held = way, car = v, boosted = false;
         if (way == kStraight) {
             for (const uint32_t c : controls) {
-                const uint64_t key = keyOf(c);
                 on[n].fn = kFindControls, on[n].flags = 1 | 4, on[n].a[0] = id, n++;  // a car that is gone has none: the next one is left out
-                on[n].fn = kTell, on[n].flags = 1, on[n].a[1] = key >> 32 | key << 32, on[n].a[2] = 100, on[n].a[3] = 1, n++;  // as SET_VEHICLE_CONTROL_INPUT_FLOAT calls it, but for 100 ms
+                on[n].fn = kTell, on[n].flags = 1, on[n].a[1] = uint64_t(c) << 32, on[n].a[2] = 100, on[n].a[3] = 1, n++;  // as SET_VEHICLE_CONTROL_INPUT_FLOAT calls it, but for 100 ms
             }
         } else {
             if (way == kTaken) on[n].fn = kOverride, on[n].a[0] = v.e[0], on[n].a[1] = v.e[1], on[n].a[2] = 1, n++;
@@ -1788,13 +1787,7 @@ void own_drive(const own_trip* t) {
         if (g_frames) log("own driver: %d frames in %.0f s, %.2f ms of the game's time for each, %.1f at most", g_frames, g_clock - began, g_loadSum / g_frames, g_heavy);
     };
     for (int i = 0; !frame(); i++) if (g_own_stop || i > 40) return over(OWN_GAVE_UP, "the game does not answer");
-    // How a control is named: the one that the car answers to.
-    if (!g_frame.reads) {
-        g_keyShift ^= 32;
-        for (int i = 0; i < 3 && !g_frame.reads; i++) frame();
-        if (!g_frame.reads) g_keyShift = 32;
-    }
-    log("own driver: the car says what its controls read: %s", !g_frame.reads ? "no" : g_keyShift ? "yes" : "yes, by their short names");
+    log("own driver: the car says what its controls read: %s", g_frame.reads ? "yes" : "no");
     {
         own_op o = {}, r = {};
         o.fn = kHasNitrous, o.a[0] = t->car[0], o.a[1] = t->car[1];

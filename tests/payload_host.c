@@ -1185,7 +1185,11 @@ int main(void){
           g_ad_ask=8; DRV(1400); SEE(1); cg.autos=0; DRV(6000); CHECK(ad.mode==AD_RACE && ad.own==2 && ow_trip.race==1 && ow_trip.slot==1 && !cg.autos, "own: a race: from the grid on");
           static float p[2560][4]; uint32_t sum=0, was; CHECK(own_route(1,p,2560,&sum)==100 && p[50][2]==9.f && (was=sum, own_route(1,p,2560,&sum)==100) && was==sum, "own: the course"); U32(SL+RC_SLOT+0x10)=99; own_route(1,p,2560,&sum); CHECK(sum!=was, "own: another course");
           cg.speed=50; { int bad=0; for(int k=0;k<96;k+=2){ ONIT(k); DRV(400); bad+=ad.mode!=AD_RACE||ad.own!=2; } CHECK(!bad && !cg.autos, "own: a race: round and round"); }
-          U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off"); U64(RC_ROUTES)=0; }
+          U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off");
+          { int way=cg.way; U32(SL+RC_SLOT+0x10)=100; ONIT(0); cg.speed=0; cg.way=0; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"put a waypoint"), "own: no mark: says so");
+            g_ad_type=AD_RACING; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_RACE, "racing: no mark, but in a race: along its course"); g_ad_ask=3; DRV(6000);
+            MEM[SL+RC_SLOT+RC_KIND]=1; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"put a waypoint"), "racing: a mission's route is no race"); g_ad_type=AD_OWN; cg.way=way; }
+          U64(RC_ROUTES)=0; }
         cg.speed=20; g_ad_ask=0; g_kmh_asked=0; DRV(800); CHECK(g_kmh==-1, "speed: not asked for: none"); g_kmh_asked=T; DRV(800); CHECK(g_kmh==72, "speed: 20 m/s is 72 km/h"); DRV(5000); CHECK(g_kmh==-1, "speed: the page is closed: no more calls");
         own_set("a","1 2"); own_set("hands","3"); own_set("a","4"); { char x[20]; CHECK(own_get("a",x,20)&&!strcmp(x,"4")&&own_get("hands",x,20)&&!strcmp(x,"3")&&!own_get("han",x,20), "own: what it learned is kept"); }
         cg.pos[0]=1000; cg.pos[1]=500; cg.speed=20; g_ad_ask=1; DRV(1400); SEE(1); g_ad_ask=3; DRV(400);

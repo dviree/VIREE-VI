@@ -21,7 +21,7 @@ static struct World {
     std::vector<double> at;          // m to each of its points
     std::vector<Other> cars;
     double hill = 0;
-    int accept = 1, flip = 1, shortKeys = 0; // which way of telling the car takes: 1 straight, 2 the script function
+    int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     bool race = false, back = false, held = false, twice = false;
     double t = 0, x = 0, y = 0, nose = 0, course = 0, v = 0, turns = 0, steer = 0, gas = 0, brake = 0, hand = 0, grid = 0;
     double pauseAt = 1e9, stopAt = 1e9;
@@ -61,7 +61,8 @@ static struct World {
     }
 } w;
 
-static uint32_t name(uint64_t key) { return uint32_t(w.shortKeys ? key : key >> 32); }
+// As the game has it: a script's name for a control has its number in the lower half, the function inside in the upper one. Any other: nothing happens
+static uint32_t name(uint64_t key) { return key >> 32 ? 0 : uint32_t(key); }
 static float asF(uint64_t v) { float f; uint32_t u = uint32_t(v); memcpy(&f, &u, 4); return f; }
 static void told(uint32_t c, double v) {
     if (c == 0x74D5E091) w.steer = v * w.flip; else if (c == 0xEA0151DC) w.gas = v; else if (c == 0x0E83633C) w.brake = v; else if (c == 0x281E61A5) w.hand = v; else w.bad++;
@@ -70,7 +71,7 @@ static void runHold(const std::vector<own_op>& l) {
     bool found = false;
     for (const own_op& o : l) {
         if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007 || o.flags != 5) w.bad++; found = true; }
-        else if (o.fn == 0x00780790) { if (!found || o.flags != 1 || o.a[2] != 100 || o.a[3] != 1) w.bad++; found = false; if (w.accept == 1) told(uint32_t(w.shortKeys ? o.a[1] >> 32 : o.a[1]), asF(o.a[4])); }
+        else if (o.fn == 0x00780790) { if (!found || o.flags != 1 || o.a[2] != 100 || o.a[3] != 1) w.bad++; found = false; if (w.accept == 1) told(uint32_t(o.a[1]) ? 0 : uint32_t(o.a[1] >> 32), asF(o.a[4])); }
         else if (o.fn == 0x07bda160) { if (o.a[0] != 0x3E || o.a[1] != 0x3F) w.bad++; if (w.accept == 2 && !o.a[4]) told(name(o.a[2]), asF(o.a[3])); }
         else if (o.fn && o.fn != 0x06cd4e20 && o.fn != 0x06cb0dc0 && o.fn != 0x07bda250) w.bad++;
     }
@@ -261,7 +262,7 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     CHECK(w.far > w.length() - 40 && !w.walls, "a pause does no harm");
     }
     PART {
-    g_file.clear(), road(town), w.accept = 2, w.shortKeys = 1, go("a game that takes the second way, and names its controls shortly", 300);
+    g_file.clear(), road(town), w.accept = 2, go("a game that takes the second way", 300);
     CHECK(g_file["hands"] == "2" && w.far > w.length() - 40 && !w.bad, "finds the second way");
     }
     PART {
