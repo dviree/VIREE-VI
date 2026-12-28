@@ -7,7 +7,7 @@ import base64, mmap, os, re, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from find_natives import IDS, parts
 
-MOST, LONGEST, DEEPEST = 1 << 20, 0x2000, 3      # bytes in all, of one function, calls deep
+MOST, LONGEST, DEEPEST = 3 << 19, 0x2000, 3      # bytes in all, of one function, calls deep
 
 
 def end(b, a):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find the game's script functions a Vehicle Armour patch needs in a decrypted eboot.bin. Only reads.
+"""Find the game's script functions Vehicle Armour and Auto Drive need in a decrypted eboot.bin. Only reads.
 
   python3 find_natives.py [eboot.bin | folder to look in]
 
@@ -9,7 +9,13 @@ what is there; a place in data with the relocations of the words around it."""
 import mmap, os, re, struct, sys
 IDS = {'part_fit': 0xF8D9720AB9633C40, 'part_remove': 0xBAF45734DD937C4E, 'part_get': 0x5F92584040AFFA8B,
        'veh_using': 0xE5D157829F6B52FE, 'in_any_veh': 0xE2DA35F466854298, 'player_ped': 0x6471F11FF69D8A77,
-       'can_burst': 0xCAEF901A142F5B16, 'tank_damage': 0x5DFFE3EBA86A0418, 'tank_fires': 0xE64FB50048F67954}
+       'can_burst': 0xCAEF901A142F5B16, 'tank_damage': 0x5DFFE3EBA86A0418, 'tank_fires': 0xE64FB50048F67954,
+       # Auto Drive
+       'drive_wander': 0x62CC82FFB7FEBD6A, 'drive_coord': 0x9A6288581D5D55D0, 'drive_speed': 0x82CE26F7A3647B42,
+       'drive_style': 0x827750982531E41C, 'drv_ability': 0xFBD03A3C4E6A0057, 'drv_aggr': 0x35EFB1C358CE09F7,
+       'way_active': 0x3954A11BDFD4E440, 'way_coords': 0x3C0878C4D64CF2F8, 'near_node': 0x34DBCCABDC3002B3,
+       'clear_tasks': 0xE9500D321E10C3ED, 'ent_coords': 0x6C660BB25792A0F9, 'ped_in_seat': 0x8F49AC9944BF22DD,
+       'ent_speed': 0x5ACC207E04945AEF, 'temp_action': 0x4CC61ED63BD62311}
 NEWER = ((0x04a84d03, '80bbd800000001'), (0x063cd689, 'c5f810054f842e07'))   # bytes only the newer update has there
 
 
