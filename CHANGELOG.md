@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.89
+
+- **Auto drive in the cinematic camera** (`cinematic_drive`, page Bil), asked for by the user. 1 (the default): R2 once more at the game's Speed 3 gives "Speed it up (Jason)", L2 goes back to the game's own, as Speed 4 of AutoDriveUnlocked 2.0 (EraSoftware, MIT) is added there. 2: it takes over as soon as the game's own starts. 0: off. A waypoint is needed. Holding the button stops it as in the game; when the camera is left Auto Drive drives on. Differs from AutoDriveUnlocked: the game's list on the screen still ends at 3, and its driver is the game's own hurried one.
+- **Hotel fast travel, The Y Hotel**: with the room's door shut the player could be put into the door itself and not move any more (the console's log, v2.0.88). The place is now 1 m from the door. After every hotel trip, still in the dark, it is checked that the player does not stand inside something; if so the next place is tried, and at last the door the trip began at.
+
 ## v2.0.88
 
 - **Skip Trip**: D-pad Left and R3 no longer have to be seen at the same moment, within 0.7 s of each other is enough. It also works while Auto Drive flees from the police; there the buttons did nothing, without a word (the console's log, v2.0.86). The log says so when only one of them was pressed.
