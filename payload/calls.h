@@ -159,10 +159,13 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  /* RydeMe's "hurry up" is 0x110003 (distrlct1/kerosene-convoy, a trace of the game's calls): without 128 and 16384. */
 #define AD_JOIN 0x40000000u
 #define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
-static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[5] = {
+static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[6] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
     { "aggressive", "aggressive", AD_ROUND | AD_BRAKE, .5f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
-    { "driver", "hurry up", 0, 0.f } }; /* what ln_look read: g_tx_flags, g_tx_kmh */
+    { "driver", "hurry up", 0, 0.f }, /* what ln_look read: g_tx_flags, g_tx_kmh */
+    /* the flags Jason and Lucia follow in a car of their own with (distrlct1/kerosene-convoy, a trace of TASK_VEHICLE_CHASE);
+     * as driving bits: 1, 2, 8, 16, 32, 64, 256, 512, 2048, 4096, 65536, 262144. Nobody is followed */
+    { "follow", "follow", 0x51b7bu, 0.f } };
 #define AD_GPS 0x4000000u
 #define AD_PUSH_KMH 30
 #define AD_CAP 130.f
@@ -177,8 +180,8 @@ static struct {
     unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed, ap, apmoved, aplost, race; float racewas; uint32_t pace; unsigned long apat; /* queue: slow since; squeezed: times it backed up for room */
 } ad;
 
-static int ad_type(const char *s) { for (int i = 0; i < 5; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
-static const char *ad_key(uint32_t t) { return AD[t < 5 ? t : 0].key; }
+static int ad_type(const char *s) { for (int i = 0; i < 6; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
+static const char *ad_key(uint32_t t) { return AD[t < 6 ? t : 0].key; }
 
 /* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */
 static void ad_pad(int on) {
@@ -269,8 +272,8 @@ static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
 }
 /* What the game gives a companion that follows in a car of its own (distrlct1/kerosene-convoy): the car "is racing" (a bit
  * in the vehicle, 0x20000), and from a crawl on only, as there. With it the driver's racing value, 0 to 1 (the ped block's
- * +0xb2c). For aggressive; both as they were at the end. The rest of that call, TASK_VEHICLE_CHASE and its 0x51b7b, needs
- * somebody to chase, and 0x51b7b is not a driving style: it goes to a field of its own in the task (+0x178).
+ * +0xb2c). For aggressive; both as they were at the end. The rest of that call, TASK_VEHICLE_CHASE, needs somebody to
+ * chase; its flags 0x51b7b are the type follow, which gets the car's bit only, as there.
  * ad.race: 1 = the car's bit, 2 = the driver's value */
 static uint64_t ln_obj(struct ent e);
 static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
@@ -338,8 +341,8 @@ static int ad_task(void) {
     }
     int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
     ad.push = 0;
-    if (t != 4) bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); /* the game's own driver has neither */
-    if (t != 4) bad |= sc_ent(SC_AGGR, ad.me, sc_f(AD[t].aggr), NULL);
+    if (t < 4) bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); /* the game's own driver has neither */
+    if (t < 4) bad |= sc_ent(SC_AGGR, ad.me, sc_f(AD[t].aggr), NULL);
     if (gps) f |= AD_GPS;
     if (gps || ad.mode == AD_AROUND)
         bad |= sc_call(SC_WANDER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, v, f, (uint64_t)gps }, NULL);
@@ -429,7 +432,7 @@ static void ad_tick(unsigned long now) {
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", "you are there"); return; }
-    ad_race(ad.type != 2 ? 0 : 2 | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)));
+    ad_race(ad.type != 2 && ad.type != 5 ? 0 : (ad.type == 2 ? 2 : 0) | (!ad.push && v >= (ad.race & 1 ? 4.f : 7.f)));
     ad_pace(me, v, now);
     if (ad.mode == AD_WAY) ad_ap_look(v, now);
     if (ad.type == 4 && !ad.dumped && now - ad.since > 15000ul && v > 3.f) { uint64_t ai, t = ln_task(car, &ai); ad.dumped = 1; if (t) ln_dump("ours", t, ai); }

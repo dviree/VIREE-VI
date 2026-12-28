@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.49
+
+**Auto Drive: new type Follow**: the driving flags and the racing mode Jason and Lucia have when they follow in a car of their own (found by distrlct1, kerosene-convoy). It drives your car to the waypoint or around; nobody is followed.
+
 ## v2.0.48
 
 **Auto Drive, aggressive**: the car and its driver are set to racing, with two of the game's own functions, as the game does with a companion who follows in a car of their own (found by distrlct1, kerosene-convoy). Off at a crawl, and as before when Auto Drive ends.
