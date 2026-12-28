@@ -12,7 +12,7 @@ ELF := VIREE_VI.elf
 # Version shown in the notification and config: the release tag without "v" (set by CI).
 XP_VERSION ?= dev
 ifeq ($(XP_VERSION),dev)
-XP_VERSION := 2.0.84-lod
+override XP_VERSION := 2.0.84-lod
 endif
 CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(patsubst v%,%,$(XP_VERSION))"'
 LIBS := -lSceSystemService -lSceUserService -lSceAppInstUtil
