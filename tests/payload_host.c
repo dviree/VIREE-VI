@@ -1053,7 +1053,7 @@ int main(void){
     CHECK(U64(SC_PAD_SLOT)==SC_PADR && U64(SC_CTL+8)==0x123456789aull, "autodrive: the controller is watched, the one before stays behind it");
     *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(400); CHECK(ad.mode==AD_WAY, "autodrive: a finger from before the start does not count");
     for(int i=0;i<4;i++) CHECK((AD[i].flags&3)==3 && !!(AD[i].flags&128)==(i==0) && (i==0||(AD[i].flags&12)==12), "autodrive: every type brakes for cars and people, only calm for red lights");
-    static const uint32_t want[4]={786603u,786468u|27,786468u|27,786468u|27|256|512|2097152|4194304};
+    static const uint32_t want[4]={786603u,786468u|65536|1048576|27,786468u|65536|1048576|27,786468u|65536|1048576|27|256|512|2097152|4194304};
     for(uint32_t t=1;t<4;t++){ cg.coord=0; g_ad_type=t; g_ad_kmh=60+t*10; g_ad_ask=4; DRV(200); float v=(60+t*10)/3.6f;
       CHECK(cg.style==(want[t]|(t<3?0x4000000u:0)) && cg.cruise==v && (t<3 ? !cg.coord : cg.coord==1 && cg.cflags==want[3] && cg.cspeed==v && cg.cto[0]==0.f), "autodrive: another type and speed while it drives"); }
     g_ad_type=0; g_ad_kmh=90; g_ad_ask=4; DRV(2000); cg.n=0; *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200);
@@ -1086,12 +1086,13 @@ int main(void){
       struct ent es[2]={ev,ep}; uint32_t ob[2]={VO,PO}; for(int i=0;i<2;i++){ uint32_t h=ln_hash(es[i]), t=TB+(h>>7&3)*0x190; int k=3+i; MEM[t+k]=h&127; U64(t+16+k*24)=es[i].a; U64(t+24+k*24)=es[i].b; U64(t+32+k*24)=IX+0x100+i*0x40; U64(IX+0x100+i*0x40+0x18)=ob[i]; }
       U32(VO+0x9c)=0x40002; U32(PO+0x9c)=0x60001; U32(0x0dbf7fc4)=1; U64(0x0dbf7fd0)=IX; U64(0x0dbf7fe0)=ST; *(uint16_t*)(MEM+IX+2*(2+0x2c))=1; U64(ST+0x2c0)=AI-0x100; U64(ST+0x2c8)=0x100;
       U32(0x0dc0927c)=1; U64(0x0dc09288)=IX+0x80; U64(0x0dc09298)=ST+0x400; *(uint16_t*)(MEM+IX+0x80+2*(1+0x47))=0; U64(ST+0x400+0x470)=PB; U64(ST+0x400+0x478)=0x1000; F32(PB+0xb20)=.9f; F32(PB+0xb24)=.25f;
-      U64(AI+0x78)=MG; U32(MG+0x10)=1; U64(MG+0x28)=TK; U32(TK+0x140)=0x40c0025; F32(TK+0x1d4)=15.f;
+      U64(AI+0x78)=MG; U32(MG+0x10)=1; U64(MG+0x28)=TK; U32(TK+0x140)=0x440c0025; F32(TK+0x1d4)=15.f;
       CHECK(ln_obj(ev)==VO && ln_obj(ep)==PO && !ln_obj((struct ent){0xCB,1}), "driver: an entity to its object");
       int kt=g_ad_type; g_ad_ask=3; DRV(800); g_ad_type=4; g_tx_flags=0; cg.n=0; g_ad_ask=1; DRV(200); CHECK(ad.mode==AD_OFF && !cg.n && strstr(g_ad_say,"learn from"), "driver: nothing learned yet: does not start");
       cg.car=0; g_ad_ask=5; DRV(2000); CHECK(ln.on && !ln.got, "driver: waits for the ride"); cg.car=0xCA; DRV(2000); CHECK(!ln.got, "driver: at the wheel yourself: nothing to learn"); cg.seat=0x51; cg.n=0; DRV(2000);
       CHECK(ln.got && g_tx_flags==0x40c0025 && g_tx_kmh==54 && g_tx_aggr==25 && !ASKED(SC_DSTYLE) && !ASKED(SC_DSPEED) && !ASKED(SC_CLEAR), "driver: read, and nothing changed");
-      F32(TK+0x1d4)=35.f; U32(TK+0x140)=0xc0027; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: speed it up"); F32(TK+0x1d4)=5.f; U32(TK+0x140)=0x3; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: the fastest stays");
+      F32(TK+0x1d4)=35.f; U32(TK+0x140)=0xc0027; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: speed it up"); { int l=ln.lines; cg.speed=20; DRV(6000); CHECK(ln.lines==l, "driver: nothing changed: nothing in the log"); F32(TK+0x200)=1.5f; for(int i=0;i<12;i++){ F32(TK+0x204)=i; DRV(600); } CHECK(ln.lines==l+1, "driver: one word changed for good: one line; one that always moves: none"); cg.speed=0; F32(TK+0x208)=3; DRV(6000); CHECK(ln.lines==l+1, "driver: nothing at a stop"); cg.speed=20; }
+      F32(TK+0x1d4)=5.f; U32(TK+0x140)=0x3; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: the fastest stays");
       F32(TK+0x1d4)=1e30f; DRV(1500); U32(MG+0x10)=99; DRV(1500); U64(AI+0x78)=0; DRV(1500); CHECK(g_tx_kmh==126, "driver: no task, or nonsense: ignored"); cg.car=0; DRV(1000); CHECK(!ln.on && !strcmp(g_ad_say,"learned"), "driver: out of the car: done");
       cg.car=0xCA; cg.seat=0x3E; cg.way=1; cg.pos[0]=1000; cg.to[0]=0; cg.speed=20; g_ad_ask=1; DRV(400); CHECK(ad.mode==AD_WAY && cg.style==(0xc0027u|0x4000000u) && cg.cruise>34.9f && cg.cruise<35.1f && cg.aggr==.25f, "driver: drives like that"); g_ad_ask=3; DRV(200);
       g_ad_ask=5; DRV(200); g_ad_ask=5; DRV(200); CHECK(!ln.on && !strcmp(g_ad_say,"nothing learned") && g_tx_kmh==126, "driver: pressed twice: off, what it knew stays"); g_ad_type=kt; }

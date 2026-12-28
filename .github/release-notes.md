@@ -1,8 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Auto Drive, "Speed it up"**: drives like the game's own driver. Press *Lär av spelets förare* (page **Bil**), ride along and ask for more speed; it reads how the driver drives.
-- **Aggressive** goes round a queue at once and reaches the speed you picked much sooner. It slows down in bends. Not confirmed on a console yet.
+- **Auto Drive, like the game's own driver**: a type that fits the speed to the road, as the game's taxi does. Nothing to learn first.
+- **Aggressive** goes round a queue at once and slows down in bends. Not confirmed on a console yet.
 - The web UI is on port **4206**: `http://<PS5 IP>:4206/`.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).

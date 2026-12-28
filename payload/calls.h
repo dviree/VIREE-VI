@@ -153,7 +153,11 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  * squeezes past a queue without bit 1, slowly (ad.push), and only then leaves the road or takes the oncoming lane: with
  * those bits all the time it hit everything (v2.0.39). Its speed starts at 130 and goes up on an open road (ad.cap). */
 #define AD_BRAKE 1u
-#define AD_ROUND (786468u | 2 | 8 | 16) /* 2: people too, always */
+/* The game's own driver (read on the console, v2.0.41) has 0x114083: 1, 2, 128, 16384 (the speed of the road, which is
+ * how it gets through bends) and two bits GTA V does not have, 65536 and 1048576; 1 << 30 only while it sets off. */
+#define AD_OWN 0x114083u
+#define AD_JOIN 0x40000000u
+#define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[5] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
     { "aggressive", "aggressive", AD_ROUND | AD_BRAKE, .5f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
@@ -168,7 +172,7 @@ static struct {
     struct ent me, car;
     float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
-    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int squeezed; /* queue: slow since; squeezed: times it backed up for room */
+    unsigned long bend, next, since, still, moved, until, pushed, seen, open, queue; int dumped, squeezed; /* queue: slow since; squeezed: times it backed up for room */
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 5; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -332,6 +336,8 @@ static void ad_push(unsigned long now) {
     sc_ent(SC_DSPEED, ad.me, sc_f(AD_PUSH_KMH / 3.6f), NULL);
 }
 
+static uint64_t ln_task(struct ent car, uint64_t *ai);
+static void ln_dump(const char *who, uint64_t task, uint64_t ai);
 static void ad_tick(unsigned long now) {
     struct ent me, car;
     uint64_t r[2];
@@ -351,6 +357,7 @@ static void ad_tick(unsigned long now) {
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", "you are there"); return; }
     ad_pace(me, v, now);
+    if (ad.type == 4 && !ad.dumped && now - ad.since > 15000ul && v > 3.f) { uint64_t ai, t = ln_task(car, &ai); ad.dumped = 1; if (t) ln_dump("ours", t, ai); }
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
     ad_bend(me, at, v, now);
@@ -417,7 +424,7 @@ static void ad_tick(unsigned long now) {
  * they are read (only read), and the fastest pair becomes the type "driver". */
 static void cfg_set(const char *key, const char *val); /* web.h */
 static struct {
-    int on, got; uint32_t pid, f, lf; float v, lv; /* f, v: the look before; lf, lv: last in the log */
+    int on, got, lines, looks; uint64_t task, ai; uint32_t pid, f, lf; float v, lv; /* f, v: the look before; lf, lv: last in the log */
     unsigned long next, until;
 } ln;
 
@@ -468,6 +475,62 @@ static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add,
     if (rd(sc.pid, t + 2ull * ((id & 0x1ffff) * m + add), &i, 2) || i == 0xffff || rd(sc.pid, s + size - 8, v, 16) || !v[0]) return 0;
     return v[0] + i * v[1];
 }
+/* "Speed it up" changed neither the style nor the speed (the console, v2.0.41). So: every word of the driver's task and of
+ * the car's own driving block that had been still for 3 s, changed, and is still again for 1.5 s goes to the log. */
+#define LN_W 256
+static struct { uint32_t v[2][LN_W], old[2][LN_W]; uint8_t still[2][LN_W], hot[2][LN_W]; } lw;
+static void ln_words(uint64_t task, uint64_t ai, float is) {
+    static uint32_t b[LN_W];
+    char s[230];
+    int same = task == ln.task && ai == ln.ai;
+    if (is < 3.f) return; /* at a stop everything is still */
+    if (!same) { memset(&lw, 0, sizeof lw); ln.task = task; ln.ai = ai; logmsg("INFO", "driver: a new task"); }
+    if (++ln.looks == 20 || ln.looks == 80 || ln.looks == 160) ln_dump("game", task, ai);
+    if (ln.looks % 10 == 0) logmsg("INFO", "driver: drives %.0f km/h", (double)is * 3.6);
+    for (int a = 0; a < 2; a++) {
+        int n = 0, any = 0;
+        if (rd(sc.pid, a ? ai : task, b, sizeof b)) continue;
+        for (int i = 0; i < LN_W; i++) {
+            if (!same) { lw.v[a][i] = b[i]; continue; }
+            if (b[i] != lw.v[a][i]) {
+                if (lw.still[a][i] >= 6) { lw.old[a][i] = lw.v[a][i]; lw.hot[a][i] = 1; }
+                else if (lw.still[a][i] < 3 && lw.hot[a][i]) lw.hot[a][i] = 0; /* it moves all the time */
+                lw.v[a][i] = b[i]; lw.still[a][i] = 0;
+                continue;
+            }
+            if (lw.still[a][i] < 200) lw.still[a][i]++;
+            if (lw.still[a][i] < 3 || !lw.hot[a][i]) continue;
+            lw.hot[a][i] = 0;
+            if (lw.old[a][i] == b[i] || n > 170) continue;
+            float o, w;
+            memcpy(&o, &lw.old[a][i], 4); memcpy(&w, &b[i], 4);
+            n += __builtin_isfinite(o) && __builtin_isfinite(w) && (o == 0.f || (o > -1e5f && o < 1e5f && (o > 1e-3f || o < -1e-3f))) && (w == 0.f || (w > -1e5f && w < 1e5f && (w > 1e-3f || w < -1e-3f)))
+                     ? snprintf(s + n, sizeof s - n, " +%x %.2f>%.2f", i * 4, (double)o, (double)w) : snprintf(s + n, sizeof s - n, " +%x %x>%x", i * 4, lw.old[a][i], b[i]);
+            any = 1;
+        }
+        if (any && ln.lines < 200) { ln.lines++; logmsg("INFO", "driver: %s%s", a ? "block" : "task", s); }
+    }
+}
+/* what drives a car now: its block and the task in it */
+static uint64_t ln_task(struct ent car, uint64_t *ai) {
+    uint64_t mgr = 0, task = 0;
+    int32_t i = -1;
+    *ai = ln_block(ln_obj(car), 0x40000, 0x0dbf7fc4, 0x2c, 0x2c8);
+    if (!*ai || rd(sc.pid, *ai + 0x78, &mgr, 8) || !mgr || rd(sc.pid, mgr + 0x10, &i, 4) || i < 0 || i > 15 || rd(sc.pid, mgr + 0x20 + 8 * i, &task, 8)) return 0;
+    return task;
+}
+/* the whole task and block, to hold the game's driver against ours */
+static void ln_dump(const char *who, uint64_t task, uint64_t ai) {
+    static uint32_t b[LN_W];
+    char s[230];
+    for (int a = 0; a < 2; a++) {
+        if (rd(sc.pid, a ? ai : task, b, sizeof b)) continue;
+        for (int i = 0, n = 0; i < LN_W; i++) {
+            if (b[i]) n += snprintf(s + n, sizeof s - n, " %x=%x", i * 4, b[i]);
+            if (n && (n > 200 || i == LN_W - 1)) { logmsg("INFO", "driver: dump %s %s%s", who, a ? "block" : "task", s); n = 0; }
+        }
+    }
+}
 static void ln_end(void) {
     ln.on = 0;
     ad_say(ln.got ? "OK" : "WARN", ln.got ? "learned" : "nothing learned");
@@ -482,8 +545,7 @@ static void ln_ask(uint32_t pid, uint64_t base, unsigned long now) {
 }
 static void ln_look(unsigned long now) {
     struct ent me, car, who;
-    uint64_t r[2], ai, mgr = 0, task = 0, p;
-    int32_t i = -1;
+    uint64_t r[2], ai = 0, task, p;
     uint32_t f = 0, k;
     float v = 0, was = 0, is = 0, drv[2] = { -1.f, -1.f };
     char s[24];
@@ -495,20 +557,19 @@ static void ln_look(unsigned long now) {
     if (c) { if (ln.got) ln_end(); return; } /* the ride is over, or has not begun */
     if (sc_ent(SC_SEAT, car, 0xffffffffu, r) || !r[0] || (r[0] == me.a && r[1] == me.b)) return;
     who.a = r[0]; who.b = r[1];
-    ai = ln_block(ln_obj(car), 0x40000, 0x0dbf7fc4, 0x2c, 0x2c8);
-    if (!ai || rd(sc.pid, ai + 0x78, &mgr, 8) || !mgr || rd(sc.pid, mgr + 0x10, &i, 4) || i < 0 || i > 15 || rd(sc.pid, mgr + 0x20 + 8 * i, &task, 8) || !task ||
-        rd(sc.pid, task + 0x140, &f, 4) || rd(sc.pid, task + 0x1d4, &v, 4)) f = 0;
+    if (!(task = ln_task(car, &ai)) || rd(sc.pid, task + 0x140, &f, 4) || rd(sc.pid, task + 0x1d4, &v, 4)) f = 0;
     if (!f || !__builtin_isfinite(v) || v < 3.f || v > 90.f) { ln.f = 0; return; }
+    if (!sc_ent(SC_SPEED, car, 0, r)) { memcpy(&is, r, 4); ln_words(task, ai, is); }
     c = f == ln.f && v == ln.v; /* twice the same: not a task on its way in or out */
     ln.f = f; ln.v = v;
     if (!c || (f == ln.lf && v == ln.lv)) return;
     was = ln.lv; ln.lf = f; ln.lv = v;
     if ((p = ln_block(ln_obj(who), 0x60000, 0x0dc0927c, 0x47, 0x478))) rd(sc.pid, p + 0xb20, drv, 8); /* ability, aggressiveness */
-    if (!sc_ent(SC_SPEED, car, 0, r)) memcpy(&is, r, 4);
     logmsg("OK", "autodrive: the game's driver: style 0x%08x, %.1f km/h (before %.1f), drives %.0f, ability %.2f, aggressiveness %.2f", f, (double)v * 3.6, (double)was * 3.6,
            (double)is * 3.6, (double)drv[0], (double)drv[1]);
     k = (uint32_t)(v * 3.6f + .5f);
-    if (ln.got && k <= g_tx_kmh) return;
+    f &= ~AD_JOIN;
+    if (ln.got && (k < g_tx_kmh || (k == g_tx_kmh && f == g_tx_flags))) return;
     ln.got = 1;
     g_tx_flags = f; g_tx_kmh = k;
     g_tx_aggr = drv[1] >= 0.f && drv[1] <= 1.f ? (uint32_t)(drv[1] * 100.f + .5f) : 50;
