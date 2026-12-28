@@ -16,6 +16,15 @@ IDS = {'part_fit': 0xF8D9720AB9633C40, 'part_remove': 0xBAF45734DD937C4E, 'part_
        'way_active': 0x3954A11BDFD4E440, 'way_coords': 0x3C0878C4D64CF2F8, 'near_node': 0x34DBCCABDC3002B3,
        'clear_tasks': 0xE9500D321E10C3ED, 'ent_coords': 0x6C660BB25792A0F9, 'ped_in_seat': 0x8F49AC9944BF22DD,
        'ent_speed': 0x5ACC207E04945AEF, 'temp_action': 0x4CC61ED63BD62311}
+# RydeMe's own driving ("hurry up"): names from letilav0/VISE, most of them its guesses; distrlct1/kerosene-convoy's trace
+AUTOPILOT = {'ap_to_coord': 0xB79C24D385DE0363, 'ap_mission_coord': 0x49303FCBD8C84B2C, 'ap_mission_ped': 0xA295A3E7493C5D63,
+             'ap_state': 0xC6FC12853E50A12C, 'ap_drive_flag': 0x56E97964CDFBF2A6, 'ap_is_active': 0xBCC93DCE29E0A883,
+             'ap_allow': 0x07E9C92EEC14D8A4, 'ap_get': 0xF15B520E5BC58EDA, 'ap_set': 0xBA00E44BE991C666,
+             'veh_cruise': 0xCA3844AB49934A59, 'max_cruise': 0x460F48B9BFB5A556, 'drv_racing': 0xF15B4D68212A50A5,
+             'is_racing': 0x8B9E8081D61EC556, 'clear_veh_tasks': 0x6C140CF048131153, 'clear_veh_now': 0x7283AAD6EBE439B3,
+             'stop_halt': 0x0225E7D183F9CCF4, 'smooth_steer': 0x8604DA1A956F997C, 'rnd_wander': 0x92D2F165D48A28BA,
+             'replan': 0xBC9EDC58F7E8F587, 'task_target': 0x4CA70A8B038A94FB, 'task_stuck': 0x3A8E5347150E48E1,
+             'transport_flag': 0xD9CCAFF54577E7DE, 'veh_chase': 0xFC9C4CACC3F7571C}
 NEWER = ((0x04a84d03, '80bbd800000001'), (0x063cd689, 'c5f810054f842e07'))   # bytes only the newer update has there
 
 
