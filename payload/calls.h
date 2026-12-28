@@ -712,6 +712,8 @@ static int pl_learn(void) {
     int b = -1;
     char s[16];
     for (int i = 0; i < pl.n; i++) if (pl.t[i].you >= 3 && pl.t[i].hi >= 15.f && (b < 0 || pl.t[i].you > pl.t[b].you)) b = i;
+    /* their task need not hold the player (the console, v2.0.56): then those who race, do not drive by the lights, and go fast */
+    if (b < 0) for (int i = 0; i < pl.n; i++) if (pl.t[i].race == 1 && !(pl.t[i].style & 0x80) && pl.t[i].seen >= 6 && pl.t[i].hi >= 40.f && (b < 0 || pl.t[i].seen > pl.t[b].seen)) b = i;
     if (b < 0) return 0;
     g_pl_flags = pl.t[b].style;
     g_pl_kmh = (uint32_t)(pl.t[b].hi * 3.6f + .5f);

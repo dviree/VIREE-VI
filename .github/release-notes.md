@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Auto Drive, type Police**: drives like the police that chased you (250 km/h), no reading needed first.
 - **Run indoors**: hotels, safe houses and shops (after Derksniff's mod, MIT).
 - **Auto Drive**: the traffic makes way (it never found the other cars before), and a car that braked just before a crash backs up and drives on.
 - **Auto update within minutes**: a new release is fetched and started by itself when no game runs (installed from our source in Payload Manager).

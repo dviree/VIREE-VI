@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.59
+
+**Auto Drive, type Police**: works without reading the police first: 250 km/h, their style and the racing bit, as read in a chase on the console. "Read the police" also finds them when their task does not hold the player.
+
 ## v2.0.58
 
 **Run indoors** (`sprint_indoors`, on; after Sprint Indoors & Hotel Fast Travel by Derksniff, MIT): run in hotels, safe houses and shops. Can be turned off on the web page while playing.

@@ -101,7 +101,9 @@ static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the player's own driving too */
-static uint32_t g_pl_flags = 0, g_pl_kmh = 0, g_pl_race = 0; /* the police, 0 = not read yet */
+/* the police after the player at 250 km/h: read on the console, v2.0.56 */
+#define PL_MEASURED() (g_pl_flags = 0x170214u, g_pl_kmh = 250, g_pl_race = 1)
+static uint32_t g_pl_flags = 0x170214u, g_pl_kmh = 250, g_pl_race = 1;
 static int ad_type(const char *s);
 static const char *ad_key(uint32_t t);
 /* auto update through Payload Manager */
@@ -159,7 +161,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; g_pl_flags = g_pl_kmh = g_pl_race = 0; g_way = 1; g_sprint = 1;
+    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_way = 1; g_sprint = 1;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -274,6 +276,7 @@ static int config_load(void) {
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
+    if (!g_pl_flags) PL_MEASURED(); /* a file from before it was known */
     /* a config from before leonida_weather_fix: Markov was on by default there and would keep the fix resting */
     if (!seen_wf && g_markov) { g_markov = 0; logmsg("INFO", "weather_markov=0: Leonida's weather fix is the default now (set it to 1 again if you want it)"); }
     /* up to v2.0.16 the ELF itself wrote radio_station=0 when the game ended early: on again, once */
