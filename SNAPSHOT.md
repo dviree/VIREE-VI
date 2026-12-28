@@ -48,6 +48,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- 2026-12-28 v2.0.37: web UI on port 4206 (the user's last word on the port). Fixes from GPT's review of payload/calls.h: braking can be interrupted, a stop during a pause is repeated (ad.clear), armour tells unanswered calls.
 - 2026-12-28 v2.0.36: the user has no VIREE VI app under Media; tile_setup never tried again after a failed install (every log said "already in place"). Now tile_installed.txt marks a taken install, plus a button on Logg. Not confirmed: ask for the `tile:` line.
 - 2026-12-28 v2.0.35: web UI on port 42069 (the user's pick; 8095 is Dump Forge's).
 - 2026-12-28 v2.0.34: vehicle armour and Auto Drive (page Bil in the web UI). Waiting for the user's word and log. The user also sent an OpenLeonidaMenu-based Auto Drive source (another tool's work, no ELF): only its base's controller import was of use.

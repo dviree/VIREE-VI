@@ -94,11 +94,11 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define U32(a) (*(uint32_t*)(MEM+(a)))
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 /* calls.h: the game's side */
-static struct { volatile int run, paused; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
+static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
   uint32_t slot[3], style, wflags, cflags, part_at; int wgps; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
-  while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(cg.paused||*st!=1||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
+  while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(cg.paused||*st!=1||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
     if(!__sync_bool_compare_and_swap(st,1,2)) continue;
     uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
     if(cg.n<4096) cg.fn[cg.n++]=f;
@@ -1066,6 +1066,18 @@ int main(void){
     cg.speed=0; g_ad_type=1; g_ad_ask=4; cg.temp=0; DRV(75000); CHECK(ad.mode==AD_OFF && cg.temp==3 && strstr(g_ad_say,"anywhere"), "autodrive: stuck: backs up, then gives up"); cg.speed=20;
     g_ad_ask=2; DRV(200); cg.car=0; DRV(400); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"left the car"), "autodrive: out of the car"); cg.car=0xCA;
     g_ad_ask=2; DRV(200); cg.paused=1; DRV(1000); CHECK(ad.mode==AD_AROUND && *(uint16_t*)(MEM+SC_CTL)==0, "autodrive: the game is paused: waits, no call is left behind"); cg.paused=0; DRV(1000); CHECK(ad.mode==AD_AROUND, "autodrive: and goes on");
+    /* dead = this one function gets no answer */
+    #define STOPPING() do{ cg.way=1; cg.speed=20; cg.to[0]=0; cg.pos[0]=1000; g_ad_ask=1; DRV(2000); cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING, "autodrive: brakes"); cg.n=0; }while(0)
+    STOPPING(); *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && strstr(g_ad_say,"you are driving"), "autodrive: a stick or trigger takes over while it brakes");
+    STOPPING(); g_ad_ask=3; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR)==1 && !strcmp(g_ad_say,"off"), "autodrive: the stop button works while it brakes");
+    STOPPING(); g_ad_ask=4; cg.style=0; DRV(200); CHECK(ad.mode==AD_STOPPING && !cg.style, "autodrive: another type while it brakes starts nothing");
+    cg.dead=SC_SPEED; DRV(4400); CHECK(ad.mode==AD_OFF && !ad.clear && ASKED(SC_CLEAR)==1, "autodrive: braking ends after 4 s without the speed"); cg.dead=0;
+    STOPPING(); cg.paused=1; DRV(4400); CHECK(ad.mode==AD_OFF && ad.clear && U64(SC_PAD_SLOT)==0x123456789aull, "autodrive: braking ends after 4 s with no answer at all");
+    cg.paused=0; DRV(800); CHECK(!ad.clear && ASKED(SC_CLEAR)==1, "autodrive: and the task is let go when the game answers again");
+    cg.pos[0]=1000; g_ad_ask=2; DRV(400); cg.paused=1; g_ad_ask=3; cg.n=0; DRV(1000); CHECK(ad.mode==AD_OFF && ad.clear, "autodrive: stopped while the game is paused"); cg.paused=0; DRV(800); CHECK(!ad.clear && ASKED(SC_CLEAR)==1, "autodrive: the car is let go after the pause"); DRV(2000); CHECK(ASKED(SC_CLEAR)==1, "autodrive: once");
+    { static const uint32_t f[3]={SC_REMOVE,SC_TANK,SC_FIRES}; for(int i=0;i<3;i++){ g_va_ask=1; DRV(200); CHECK(!strcmp(g_va_say,"on 3 3"), "armour: on"); cg.dead=f[i]; g_va_ask=2; DRV(200); CHECK(strstr(g_va_say,"not all"), "armour off: a call without an answer is not \"off\"");
+        cg.dead=0; g_va_ask=2; DRV(200); CHECK(!strcmp(g_va_say,"off") && !cg.slot[1] && !cg.slot[2] && !cg.tank && !cg.fires, "armour off: pressed again: off"); }
+      static const uint32_t o[3]={SC_FIT,SC_TANK,SC_FIRES}; for(int i=0;i<3;i++){ cg.dead=o[i]; g_va_ask=1; DRV(200); CHECK(strstr(g_va_say,"not all") && MEM[D+0x40+3*0x80+0x19]==0, "armour on: a call without an answer is told, the part list as it was"); cg.dead=0; } }
     calls_off(77,0); CHECK(ad.mode==AD_OFF && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && U64(SC_PAD_SLOT)==0x123456789aull, "cars: this ELF ends: the game's own code back");
     memset(&sc,0,sizeof sc); g_va_ask=1; DRV(200); CHECK(!strcmp(g_va_say,"on 3 3"), "cars: this ELF started again: in again"); calls_off(77,0);
     memset(&sc,0,sizeof sc); MEM[SC_CAVE+5]^=1; g_va_ask=1; cg.n=0; DRV(200); CHECK(!cg.n && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && strstr(g_va_say,"another mod"), "cars: the place is somebody else's: nothing written"); MEM[SC_CAVE+5]^=1;

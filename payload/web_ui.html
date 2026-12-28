@@ -146,7 +146,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 const $=id=>document.getElementById(id);
 const WX={leonida_weather_fix:'Väderfix (Leonida): släpper väder som fastnat, årstid efter storyn',weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',heavy_thunder:'Kraftigare åskregn (Leonida)',rain_fix:'Regnfix (Leonida: regndagar regnar på riktigt)',weather_snow:'Snö',snow_intensity:'Snömängd'};
-const LBL={manifesticks:'Manifesticks i butikerna, 5 dollar (kräver Remove Regional Censorship)',coke_baggie:'Coke Baggie fungerar (kräver Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 42069)',
+const LBL={manifesticks:'Manifesticks i butikerna, 5 dollar (kräver Remove Regional Censorship)',coke_baggie:'Coke Baggie fungerar (kräver Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 4206)',
  refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
 const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed'];
@@ -185,6 +185,7 @@ function render(){
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
 const ADT={calm:'Följer trafikreglerna',fast:'Kör om och struntar i rödljus',aggressive:'Så fort det går, även mot trafiken',offroad:'Rakt mot målet, över fält'};
 const CARW={'the game is paused':'Spelet svarar inte: stäng pausmenyn och tryck igen','another mod is in the way':'En annan mod är i vägen','get in a vehicle first':'Sätt dig i en bil först','get in a car first':'Sätt dig i en bil först',
+ 'not all of it, press again':'Spelet svarade inte på allt: tryck igen',
  'this vehicle has no parts':'Det här fordonet har inga delar','off':'Av',"sit in the driver's seat first":'Sätt dig på förarplatsen först','put a waypoint on the map first':'Sätt en markör på kartan först','you are already there':'Du är redan framme',
  'on the way':'Kör till markören','cruising':'Kör runt','off, you are driving':'Av: du tog över','off, you left the car':'Av: du lämnade bilen',"off, you left the driver's seat":'Av: du lämnade förarplatsen','you are there':'Framme','off, the waypoint is gone':'Av: markören är borta',
  'off, the car does not get anywhere':'Av: bilen kommer inte fram','the game did not answer':'Spelet svarade inte'};

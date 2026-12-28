@@ -2,6 +2,15 @@
 
 What each release said when it came out.
 
+## v2.0.37
+
+The web UI is on port **4206** now (was 42069). The tile on the PS5 follows by itself.
+
+Auto Drive and vehicle armour, from a review:
+- The left stick, L2, R2 and the stop button work while the car brakes at the waypoint too, and the braking ends after 4 seconds even when the game does not answer.
+- Stopped while the game is paused: the car is let go as soon as the game answers again. It drove on before.
+- Vehicle armour says when the game did not answer every call, instead of "off" or "on".
+
 ## v2.0.36
 
 The **VIREE VI app in the PS5's Media tab** is installed again when an earlier install failed: the ELF only looked whether its files were there and never tried again. The Log page has a button that installs it again.
