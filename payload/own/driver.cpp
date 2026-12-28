@@ -60,7 +60,7 @@ struct Trip {
     Vehicle vehicle, ped;
     Pos wp;
     double roadLeft = 0;
-    bool gpsLost = false, race = false;
+    bool gpsLost = false, race = false, over = false;  // over: not for people on foot
 };
 
 uint64_t bits(double value) { const float f = float(value); uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -1110,7 +1110,14 @@ private:
             double far2 = 0;
             Struck struck;
             if (!loadedGround(b.x, b.y, z + 3, &far2) || far2 < z - 4) far2 = z;
-if (look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1}, &struck) != Ray::Hit || !struck.upright) continue;
+            Ray ray = look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1}, &struck);
+            for (int k = 0; g_now.over && k < 4 && ray == Ray::Hit && struck.is == 3; k++) {  // past the people, to what stands behind them
+                const Pos on = struck.at;
+                const Entity who = struck.what;
+                struck = Struck();
+                ray = look(who, on, {b.x, b.y, far2 + kBumper + 0.1}, &struck);
+            }
+            if (ray != Ray::Hit || !struck.upright) continue;
             const double gone = std::fmax(std::hypot(struck.at.x - a.x, struck.at.y - a.y) - 0.4, 0);
             if (gone < least && car) *car = insideOther(struck.at) || (struck.is == 2);
             least = std::fmin(least, gone);
@@ -1522,7 +1529,7 @@ private:
             for (int side = 0; side < rays; side++) {  // so close to each other that no post is missed, as far as that matters yet
                 const Vec now = p + left * ((2. * side / (rays - 1) - 1) * (hands.car.width / 2 - 0.05));
                 Pos hit;
-                if (had && (side % 3 == 0 || side == rays - 1 || s < 70) && solidBetween(vehicle, {last[side].x, last[side].y, lastZ + kBumper}, {now.x, now.y, z + kBumper}, &hit, true)) {
+                if (had && (side % 3 == 0 || side == rays - 1 || s < 70) && solidBetween(vehicle, {last[side].x, last[side].y, lastZ + kBumper}, {now.x, now.y, z + kBumper}, &hit, !g_now.over)) {
                     meets->push_back({{hit.x, hit.y}, g_solidWas});
                 }
                 last[side] = now;
@@ -1854,7 +1861,7 @@ const char* own_why(void) { return g_why; }
 void own_drive(const own_trip* t) {
     g_why[0] = 0, g_own_state = OWN_IDLE;
     g_now = Trip(), g_now.vehicle.e[0] = t->car[0], g_now.vehicle.e[1] = t->car[1], g_now.ped.e[0] = t->me[0], g_now.ped.e[1] = t->me[1];
-    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0;
+    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0;
     g_controls = Controls(), g_controls.id = t->id;
     g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_seen.clear(), g_carCount = 0;
     g_frames = g_missed = 0, g_lastFrame = 0, g_heavy = g_loadSum = 0, g_hasExtra = g_clearTasks = false, g_hasNitrous = false;

@@ -9,7 +9,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Auto flash**: headlights and indicators flash at the car ahead. Not confirmed on a console yet.
 - **Fair races** (page Bil, Rättvisa lopp, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
 - **Own driver and Racing, the steering is corrected**: the car never did what our driver told it, so the game's driver drove, slowly. Now it drives on a console.
-- **Racing**: in a race no waypoint is needed any more.
+- **Racing**: no longer steers or brakes for people on foot. Not confirmed on a console yet. In a race no waypoint is needed any more.
 - **Auto Drive, new type "Racing"**: as fast as the car can, like Speed 4 of AutoDriveUnlocked 2.0 (EraSoftware, MIT): our own driver, in the traffic and in races. The first time it tests the steering on a straight, at 60 km/h at most; until then the game drives as in "Speed it up (Jason)". It drives on a console, up to 156 km/h; it can still get stuck. It no longer stands and thinks behind other cars: it gets out and overtakes. The log page has a button that copies all of the logs.
 - **Own driver**: Auto Drive could die right after its start (v2.0.65), and it could not start beside FGNG (v2.0.64). Do not use this type in v2.0.65.
 - **The traffic makes way**: it saw the cars ahead but never got hold of them, so none was ever asked. It now takes them from the game's own list, and asks the same cars as Make Way does: oncoming ones in their own lane, ones that change lanes and faster ones too. Not confirmed on a console yet.
