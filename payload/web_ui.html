@@ -183,7 +183,7 @@ function render(){
  const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
  $('rhint').textContent=so?'Välj stationen VIREE VI på radiohjulet i bilen.':'Sätt spelets egen radio på Off när din musik spelar.';
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
-const ADT={calm:'Följer trafikreglerna',fast:'Kör om och struntar i rödljus',aggressive:'Så fort det går, även mot trafiken',offroad:'Rakt mot målet, över fält'};
+const ADT={calm:'Följer trafikreglerna',fast:'Kör om och struntar i rödljus',aggressive:'Kör rött, runt köer och mot trafiken',offroad:'Rakt mot målet, över fält'};
 const CARW={'the game is paused':'Spelet svarar inte: stäng pausmenyn och tryck igen','another mod is in the way':'En annan mod är i vägen','get in a vehicle first':'Sätt dig i en bil först','get in a car first':'Sätt dig i en bil först',
  'not all of it, press again':'Spelet svarade inte på allt: tryck igen',
  'this vehicle has no parts':'Det här fordonet har inga delar','off':'Av',"sit in the driver's seat first":'Sätt dig på förarplatsen först','put a waypoint on the map first':'Sätt en markör på kartan först','you are already there':'Du är redan framme',

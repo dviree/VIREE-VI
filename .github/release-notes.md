@@ -1,13 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **The VIREE VI app in the PS5's Media tab** is installed again when an earlier try failed; the web UI's Log page (Logg) has a button for it too.
-- **The web UI moved to port 4206** (Dump Forge uses 8095 too): `http://<PS5 IP>:4206/`. Make a phone bookmark again.
-- Auto Drive: the stick, triggers and the stop button work while the car brakes too, and stopping while the game is paused takes effect.
-- **Vehicle armour**: bulletproof glass, tyre armour, body armour and a protected tank on the vehicle you sit in.
-- **Auto Drive**: to the waypoint or around the city. Calm, fast, aggressive or off-road, 30 to 200 km/h. The left stick, L2 or R2 takes over.
-
-Both are on the page **Bil** of the web UI (port 4206), for the newer game update. Nothing goes into the game before you press a button. Not confirmed on a console yet.
+- **Auto Drive, aggressive**: no longer waits behind the cars at a red light; it goes round them, uses the oncoming lane and runs red lights. Not confirmed on a console yet.
+- The web UI is on port **4206**: `http://<PS5 IP>:4206/`.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 

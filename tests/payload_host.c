@@ -1052,7 +1052,8 @@ int main(void){
     CHECK(ad.mode==AD_WAY && cg.wander[3]==0x3E && cg.wander[2]==0xCA && cg.wflags==(786603u|0x4000000u) && cg.wgps==1 && cg.wspeed==25.f && cg.style==(786603u|0x4000000u) && cg.cruise==25.f && cg.aggr==0.f && cg.able==1.f, "autodrive: calm, along the GPS route, 90 km/h");
     CHECK(U64(SC_PAD_SLOT)==SC_PADR && U64(SC_CTL+8)==0x123456789aull, "autodrive: the controller is watched, the one before stays behind it");
     *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(400); CHECK(ad.mode==AD_WAY, "autodrive: a finger from before the start does not count");
-    static const uint32_t want[4]={786603u,786468u,1074528293u|256|512|2097152,786468u|256|512|2097152|4194304};
+    CHECK(!(AD[1].flags&131) && !(AD[2].flags&131) && !(AD[3].flags&131) && (AD[2].flags&12)==12 && (AD[0].flags&129)==129, "autodrive: only calm stops for cars, people and red lights");
+    static const uint32_t want[4]={786603u,786468u,786468u|8|256|512|2097152,786468u|256|512|2097152|4194304};
     for(uint32_t t=1;t<4;t++){ cg.coord=0; g_ad_type=t; g_ad_kmh=60+t*10; g_ad_ask=4; DRV(200); float v=(60+t*10)/3.6f;
       CHECK(cg.style==(want[t]|(t<3?0x4000000u:0)) && cg.cruise==v && (t<3 ? !cg.coord : cg.coord==1 && cg.cflags==want[3] && cg.cspeed==v && cg.cto[0]==0.f), "autodrive: another type and speed while it drives"); }
     g_ad_type=0; g_ad_kmh=90; g_ad_ask=4; DRV(2000); cg.n=0; *(uint16_t*)(MEM+SC_CTL+2)=1; DRV(200);
