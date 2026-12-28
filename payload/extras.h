@@ -141,16 +141,17 @@ static void lx_rain_on(uint32_t pid, uint64_t base) {
 }
 
 /* One new part at a time, 15 s apart. While a part is new there is a file for it: still there at the next game start = the
- * game went down right after it, and that part rests until it is switched off and on (or a new version comes). */
+ * game went down right after it, and that part rests until it is switched off and on (or a new version comes).
+ * heavy_thunder has no such guard (user, 2026-12-28): it is in whenever it is on. */
 #ifndef LX_TRY
 #define LX_TRY XP_DATA_DIR "/%s-" XP_VERSION ".trying"
 #endif
 #define LX_NEW_MS 15000ul
-static const char *const LX_PARTS[4] = { "coke_baggie", "manifesticks", "heavy_thunder", "heavy_thunder_sky" };
+static const char *const LX_PARTS[2] = { "coke_baggie", "manifesticks" };
 static void lx_try_path(int i, char p[128]) { snprintf(p, 128, LX_TRY, LX_PARTS[i]); }
 static void lx_try_look(void) {
     char p[128];
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 2; i++) {
         lx_try_path(i, p);
         if (access(p, F_OK)) continue;
         lx.rest |= 1u << i;
@@ -233,7 +234,6 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
     }
 
     int storm = g_thunder && !g_snow_live && (g_markov || g_wx_lock) && wx.pid == pid && wx.res && wx.storm >= 0 && wx.applied == WXP_THUNDERSTORM ? wx.storm : -1;
-    if (storm < 0 ? g_thunder : !lx_may(3, g_thunder, 1, now)) storm = -1;
     lx_sky_off(pid, base, storm);
     if (storm >= 0 && !lx.sky_bad) {
         uint64_t types = 0, cur = 0;
@@ -242,7 +242,7 @@ static void lx_tick(uint32_t pid, uint64_t base, int region, unsigned long now) 
         if (r > 0 && !had) logmsg("OK", "heavy_thunder: thunderstorm: the tropical storm's rain under a closed sky (weather type %d)", storm);
         if (r < 0) { lx.sky_bad = 1; logmsg("WARN", "heavy_thunder: %s: the storm keeps its own sky", r == -2 ? "its place is used by another mod" : "the cloud records are not the expected ones"); }
     }
-    if (!lx_may(2, g_thunder, 1, now)) lx_rain_off(pid);
+    if (!g_thunder) lx_rain_off(pid);
     else if (!g_snow_live) {
         float lv = 0;
         if (lx.rain_at && (rd(pid, lx.rain_at, &lv, 4) || lv != lx.rain_ours)) lx.rain_at = 0; /* the game filled its table again */

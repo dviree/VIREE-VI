@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.33
+
+**Heavier thunder rain has no crash guard any more** (the maintainer's request): the rain and the closed sky go in as soon as `heavy_thunder` is on and never rest after a crash. If the game keeps closing in a thunderstorm, turn it off yourself. The Coke Baggie and the Manifesticks keep their guard.
+
 ## v2.0.32
 
 Max Focus stays enabled across quick game exits, including crashes. The web UI shows a pending search while character data is missing. Save backup and validation checks remain in place.

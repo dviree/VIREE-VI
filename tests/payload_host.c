@@ -933,7 +933,7 @@ int main(void){
     unsigned long T=100000; int had_fg=g_fg_on; g_fg_on=1; system("rm -f /tmp/xp_host_*.trying"); LXT(77,0,1,T); CHECK(ISO(BG_HOOKS)&&ISO(SK_HOOKS), "extras: nothing in the first 10 s");
     LXT(77,0,1,T+=11000);
     CHECK(ISO(BG_HOOKS)&&ISO(SK_HOOKS)&&lx.needs_said&&!g_asked, "items hidden (region patch came too late): baggie and sticks stay out");
-    P32(LX_REGION)=0x1010; for(int i=0;i<22;i++) LXT(77,0,1,T+=1000);
+    P32(LX_REGION)=0x1010; for(int i=0;i<8;i++) LXT(77,0,1,T+=1000);
     CHECK(ISI(BG_HOOKS)&&ISO(SK_HOOKS)&&!access("/tmp/xp_host_coke_baggie.trying",F_OK), "one at a time: the baggie is being tried, the sticks wait");
     for(int i=0;i<20;i++) LXT(77,0,1,T+=1000); CHECK(ISO(SK_HOOKS)&&!g_asked&&access("/tmp/xp_host_manifesticks.trying",F_OK), "manifesticks: no station yet: nothing asked, nothing tried");
     P64(ST_RS+8)=0x0a000000; for(int i=0;i<40;i++) LXT(77,0,1,T+=1000); CHECK(access("/tmp/xp_host_coke_baggie.trying",F_OK)&&access("/tmp/xp_host_manifesticks.trying",F_OK), "one at a time: all went well: no file is left");
@@ -978,6 +978,11 @@ int main(void){
       CHECK(in1&&ISO(BG_HOOKS)&&lx.rest==1u, "one at a time: gone right after a part went in: that part rests at the next start");
       g_baggie=0; LXT(89,0,1,T+=1000); g_baggie=1; for(int i=0;i<20;i++) LXT(89,0,1,T+=1000);
       CHECK(ISI(BG_HOOKS)&&access("/tmp/xp_host_coke_baggie.trying",F_OK), "one at a time: switched off and on: tried again"); g_baggie=0; g_thunder=1; lx.pid=77; for(int i=0;i<40;i++) LXT(77,0,1,T+=1000); lx_off(77,0); }
+    { /* no guard on the thunder: files of the old one change nothing, it is in at the first look, and it leaves no file */
+      fclose(fopen("/tmp/xp_host_heavy_thunder.trying","w")); fclose(fopen("/tmp/xp_host_heavy_thunder_sky.trying","w")); lx_off(77,0); memset(&lx,0,sizeof lx); wx.pid=77;
+      LXT(77,0,1,T); LXT(77,0,1,T+=11000); CHECK(!lx.rest&&P64(tt+56+0x28)==LX_SKY, "heavy_thunder: never rests: in at the first look");
+      unlink("/tmp/xp_host_heavy_thunder.trying"); unlink("/tmp/xp_host_heavy_thunder_sky.trying"); LXT(77,0,1,T+=1000);
+      CHECK(access("/tmp/xp_host_heavy_thunder.trying",F_OK)&&access("/tmp/xp_host_heavy_thunder_sky.trying",F_OK), "heavy_thunder: writes no guard file"); lx_off(77,0); lx.rain_said=0; }
     P32(rr+LX_MAPS)=5; LXT(77,0,1,T+=1000); CHECK(P64(tt+56+0x28)==rr+0x170&&lx.sky_bad, "heavy_thunder: unknown cloud records: nothing written");
     { /* no patch of ours for this game keeps anything in FGNG's block (all of the page but +0xf00 .. +0xf90) */
       int in=0; for(uint32_t i=0;i<XP3_GROUP_COUNT;i++) for(uint32_t j=0;j<XP3_GROUPS[i].count;j++){ const struct xp3_line *l=&XP3_GROUPS[i].lines[j]; if(l->rva<0x8ec9000||l->rva>=0x8ecc000) continue;
