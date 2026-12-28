@@ -81,6 +81,8 @@ static int rc_send(const float at[4], float v, unsigned long now) {
     if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away", (double)v * 3.6, rc.at, rc.n, i, (double)ad_dist(at, to));
     return ad_task();
 }
+/* a race with a course on the map now? */
+static int rc_there(void) { rc.n = 0; return rc_read() > 1 && rc.kind == 3; }
 static int rc_go(const float at[4], unsigned long now) {
     uint64_t r[2];
     float dir[2] = { 0.f, 1.f };

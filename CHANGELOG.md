@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.73
+
+- **Own driver and Racing, the steering**: two console logs showed that the car never did what our driver told it, so the game's driver drove, and slowly. The names of the wheel, gas and brakes were given to the game the wrong way round; it is corrected after the game's own code. The nitrous had the same fault.
+- **Racing**: "Kör till markören" in a race without a mark on the map drives along the race's course, instead of asking for a waypoint.
+- Not confirmed on a console yet.
+
 ## v2.0.72
 
 - **Auto Drive, new type Racing** (`racing`): Speed 4 of AutoDriveUnlocked 2.0: our own driver without a speed limit, to the waypoint and in races. Until its steering test is done the game's driver drives the aggressive way, with the game's racing setup.
