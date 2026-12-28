@@ -430,6 +430,11 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("give_way", v);
     }
+    if (web_q(q, "flee", v, sizeof(v)) && (v[0] == '0' || v[0] == '1') && g_flee != (uint32_t)(v[0] - '0')) {
+        g_flee = (uint32_t)(v[0] - '0');
+        v[1] = 0;
+        cfg_set("police_evasion", v);
+    }
     if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "Spelet är inte igång"); return; }
     if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Finns inte för den här spelversionen"); return; }
     if (!strcmp(c, "armour")) g_va_ask = 1;
@@ -439,6 +444,7 @@ static void web_car(int fd, const char *q) {
     else if (!strcmp(c, "stop")) g_ad_ask = 3;
     else if (!strcmp(c, "learn")) g_ad_ask = 5;
     else if (!strcmp(c, "police")) g_ad_ask = 6;
+    else if (!strcmp(c, "flee")) g_ad_ask = 7;
     else if (!strcmp(c, "set")) { if (ad.mode != AD_OFF) g_ad_ask = 4; }
     else { web_text(fd, 400, "bad command"); return; }
     web_text(fd, 200, "ok");

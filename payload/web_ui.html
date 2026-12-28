@@ -109,7 +109,8 @@ ul.songs li b{color:var(--acc);font-weight:600}
       <select id="ad_type" onchange="adset()"><option value="calm">Lugn</option><option value="fast">Snabb</option><option value="aggressive">Aggressiv</option><option value="offroad">Terräng</option><option value="driver">Speed it up (RydeMe)</option><option value="follow">Follow (som Jason)</option><option value="police">Polis, 6 stjärnor</option><option value="partner">Speed it up (Jason)</option><option value="max">Speed it up (Jason) 432 km/h</option></select></div>
     <div class="row"><label>Fart<small id="ads"></small></label><input type="range" id="ad_speed" min="30" max="200" step="10" style="width:150px" oninput="adtxt()" onchange="adset()"></div>
     <div class="row"><label>Trafiken väjer<small id="gwt"></small></label><select id="gw" onchange="adset()"><option value="0">Av</option><option value="1">När Auto Drive kör</option><option value="2">Även när jag kör</option></select></div>
-    <div class="bar"><button class="btn" onclick="car('way')">Kör till markören</button><button class="btn sec" onclick="car('around')">Kör runt</button><button class="btn sec" onclick="car('stop')">Stopp</button></div>
+    <div class="row"><label>Fly från polisen<small>Har du stjärnor kör Auto Drive undan först och sedan vidare</small></label><select id="gf" onchange="adset()"><option value="0">Av</option><option value="1">På</option></select></div>
+    <div class="bar"><button class="btn" onclick="car('way')">Kör till markören</button><button class="btn sec" onclick="car('around')">Kör runt</button><button class="btn sec" onclick="car('flee')">Fly från polisen</button><button class="btn sec" onclick="car('stop')">Stopp</button></div>
     <div class="bar"><button class="btn sec" id="adlearn" onclick="car('learn')">Lär av spelets förare</button><button class="btn sec" id="adpol" onclick="car('police')">Läs polisen</button></div>
     <div class="dim" id="adsay" style="margin-top:10px"></div>
     <div class="dim" id="adl" style="margin-top:8px"></div>
@@ -151,7 +152,7 @@ const WX={leonida_weather_fix:'Väderfix (Leonida): släpper väder som fastnat,
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',heavy_thunder:'Kraftigare åskregn (Leonida)',rain_fix:'Regnfix (Leonida: regndagar regnar på riktigt)',weather_snow:'Snö',snow_intensity:'Snömängd'};
 const LBL={sprint_indoors:'Spring inomhus (hotell, hus och butiker)',manifesticks:'Manifesticks i butikerna, 5 dollar (kräver Remove Regional Censorship)',coke_baggie:'Coke Baggie fungerar (kräver Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 4206)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
-const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed','driver_style','driver_speed','driver_aggressiveness','police_style','police_speed','police_race','give_way'];
+const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed','driver_style','driver_speed','driver_aggressiveness','police_style','police_speed','police_race','give_way','police_evasion'];
 let cfg=[],playing=false;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
@@ -179,7 +180,7 @@ function render(){
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
- $('ad_type').value=g('autodrive_type')||'calm';$('ad_speed').value=g('autodrive_speed')||90;$('gw').value=g('give_way')||'1';adtxt();
+ $('ad_type').value=g('autodrive_type')||'calm';$('ad_speed').value=g('autodrive_speed')||90;$('gw').value=g('give_way')||'1';$('gf').value=g('police_evasion')||'1';adtxt();
  $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
  const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
  $('rhint').textContent=so?'Välj stationen VIREE VI på radiohjulet i bilen.':'Sätt spelets egen radio på Off när din musik spelar.';
@@ -191,7 +192,7 @@ const CARW={'reading the police':'Läser: skaffa 6 stjärnor och låt dem jaga d
  'on the way':'Kör till markören','cruising':'Kör runt','off, you are driving':'Av: du tog över','off, you left the car':'Av: du lämnade bilen',"off, you left the driver's seat":'Av: du lämnade förarplatsen','you are there':'Framme','off, the waypoint is gone':'Av: markören är borta',
  'off, the car does not get anywhere':'Av: bilen kommer inte fram','the game did not answer':'Spelet svarade inte'};
 function adtxt(){$('ads').textContent=$('ad_speed').value+' km/h';$('adt').textContent=ADT[$('ad_type').value]}
-async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&speed=${$('ad_speed').value}&way=${$('gw').value}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Fel: '+e.message)}}
+async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&speed=${$('ad_speed').value}&way=${$('gw').value}&flee=${$('gf').value}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Fel: '+e.message)}}
 function adset(){adtxt();car('set')}
 const WHY={later:'går in 45 sekunder efter spelstart',read:'spelets minne gick inte att läsa',busy:'platsen används av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',
  write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte för den här spelversionen',build:'okänd spelversion',

@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Fly från polisen**).
 - **Auto Drive**: goes round a car in the way at once instead of waiting behind it, and does not back into a car behind. Every car makes way, the police and standing ones too; only the story's own are left alone.
 - **Auto Drive, type Police**: drives like the police that chased you (250 km/h), no reading needed first.
 - **Run indoors**: hotels, safe houses and shops (after Derksniff's mod, MIT).

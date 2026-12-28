@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.61
+
+**Auto Drive: away from the police**
+- With stars, Auto Drive first drives away from the patrol cars and from where they look for you, from road to road, until the stars are gone. Then it goes on to the waypoint, or as before. On by default (`police_evasion`); also as a button on the web page.
+- The car's direction (to look behind) is no longer searched for in the game: its place is known.
+
 ## v2.0.60
 
 **Auto Drive**, types Speed it up, 432 and Police

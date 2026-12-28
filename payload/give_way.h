@@ -65,12 +65,13 @@ static void gw_engine(struct ent car) {
     logmsg("INFO", "autodrive: the engine was off: on again");
 }
 #define GW_ID_AHEAD 0xa44f6468dbed263full /* GET_ENTITY_FORWARD_VECTOR */
+#define GW_AHEAD 0x06a88f70u
 static uint32_t gw_ahead(void) {
     static uint32_t pid, fn;
     if (pid == sc.pid) return fn;
-    gw_find((const uint64_t[]){ GW_ID_AHEAD }, &fn, 1);
     pid = sc.pid;
-    logmsg(fn ? "OK" : "WARN", "autodrive: a car's direction %08x%s", fn, fn ? "" : ": not found, cannot look behind");
+    fn = sc_is(GW_AHEAD, 0x9d, GW_ID_AHEAD) ? GW_AHEAD : 0;
+    if (!fn) logmsg("WARN", "autodrive: a car's direction is not where it was: cannot look behind");
     return fn;
 }
 static int gw_open(void) {
