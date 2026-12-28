@@ -64,9 +64,9 @@ u = mk(); ask(u, 0, bytes(48), (0,) * 4); seen, ok = run(u, B + C.CAVE, {UC_X86_
 check(ok and 0x60ff90 not in [s[0] for s in seen] and u.mem_read(B + C.ARGS, 8) == q(0) and state(u) == 3, 'the part list of nothing: 0')
 
 PU = mk()
-def pad(lx, ly, l2, r2, ret=0):
+def pad(lx, ly, l2, r2, ret=0, b=0x0204):
     global HOOKS
-    u = PU; u.mem_write(B + C.CTL, bytes(8) + q(B + 0x6001000)); u.mem_write(H, struct.pack('<I6B', 0x1234, lx, ly, 1, 255, l2, r2))
+    u = PU; u.mem_write(B + C.CTL, bytes(8) + q(B + 0x6001000)); u.mem_write(H, struct.pack('<I6B', b, lx, ly, 1, 255, l2, r2))
     HOOKS = {0x6001000: lambda u: u.reg_write(UC_X86_REG_RAX, ret)}
     before = bytes(u.mem_read(H, 64))
     seen, ok = run(u, B + C.CAVE + C.PADR, {UC_X86_REG_RSI: H, UC_X86_REG_RDI: 7})
@@ -74,5 +74,7 @@ def pad(lx, ly, l2, r2, ret=0):
     return struct.unpack('<H', u.mem_read(B + C.CTL + 2, 2))[0]
 check(all(pad(v, 128, 0, 0) == (not 64 <= v < 192) and pad(128, v, 0, 0) == (not 64 <= v < 192) for v in range(256)), 'controller: every place of the left stick')
 check(all(pad(128, 128, v, 0) == (v >= 64) and pad(128, 128, 0, v) == (v >= 64) for v in range(256)), 'controller: every place of L2 and R2')
+check(all(pad(128, 128, 0, 0, b=1 << i) == (1 << i & 0x10f0) for i in range(32)), 'controller: the D-pad and triangle, no other button')
+check(pad(0, 128, 0, 0, b=0x40) == 0x41, 'controller: a button and the stick at once')
 check(pad(0, 0, 255, 255, 0x80920007) == 0, 'controller: a failed read is no press')
 print('FAILS:', fails); sys.exit(bool(fails))

@@ -220,7 +220,7 @@ static void ad_pad(int on) {
 static int ad_touched(int clear) {
     uint16_t v = 0;
     if (clear) return wr(sc.pid, sc.base + SC_CTL + 2, &v, 2);
-    return ad.pad && !rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) && v;
+    return ad.pad && !rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) && (v & 1);
 }
 static void ad_say(const char *lvl, const char *s) {
     snprintf(g_ad_say, sizeof g_ad_say, "%s", s);
@@ -299,6 +299,7 @@ static uint32_t ad_kind(uint64_t task, uint32_t pace[2]) {
 static uint64_t ln_obj(struct ent e);
 static void gw_look(struct ent me, struct ent car, unsigned long now); /* give_way.h */
 static void gw_engine(struct ent car);
+static void fp_flash(struct ent car, unsigned long now); /* trip.h */
 static int gw_behind(struct ent car, uint32_t ms);
 /* is the script function there: its code holds its id */
 static int sc_is(uint32_t fn, uint32_t at, uint64_t id) { uint64_t v = 0; return !rd(sc.pid, sc.base + fn + at, &v, 8) && v == id; }
@@ -866,6 +867,7 @@ static void pl_look(unsigned long now) {
 #include "race.h"
 #include "rubber.h"
 #include "eyes.h"
+#include "trip.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
@@ -891,8 +893,9 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (ln.on && ln.pid != pid) ln.on = 0;
     if (pl.on && pl.pid != pid) pl.on = 0;
     if (sc.pid && sc.pid != pid) { memset(&sc, 0, sizeof sc); g_va_say[0] = 0; }
-    if (!B3) { g_va_ask = g_ad_ask = 0; return; }
+    if (!B3) { g_va_ask = g_ad_ask = g_tv_ask = 0; return; }
     if ((a = g_va_ask)) { g_va_ask = 0; va_do(pid, base, a == 1); }
+    if (travel_tick(pid, base, now)) { g_ad_ask = 0; return; }
     if ((a = g_ad_ask)) {
         g_ad_ask = 0;
         if (a == 5) ln_ask(pid, base, now);
@@ -922,6 +925,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
 /* this ELF ends: the wheel and the controller back */
 static void calls_off(uint32_t pid, uint64_t base) {
     if (sc.pid != pid || sc.in <= 0) return;
+    travel_off();
     if (ad.mode != AD_OFF) ad_end("OK", "off");
     nr_off(pid);
     if (gw.pid == pid) { gw.next = 0; gw_quiet(1); memset(&gw, 0, sizeof gw); }

@@ -2,6 +2,14 @@
 
 What each release said when it came out.
 
+## v2.0.80
+
+- **Hotel fast travel** (`hotel_travel`, on by default), the other half of Derksniff's Sprint Indoors & Hotel Fast Travel, left out in v2.0.58: into and out of Bayside Apartments, The Y Hotel and Pegassi Residences, with its places. Differs from the original: the choices are a notification, not drawn on the screen; the floors are offered at once, without a press before; the game sees the D-pad too; it does not know whether you are in a mission.
+- **Skip Trip**, as in AutoDriveUnlocked 2.0: dark, the far place is loaded, the car is put on the road by the waypoint, the clock moves on. A button, or D-pad Down twice while Auto Drive drives there (2.0 has triangle, but the game would let you out of the car). It takes the road nearest to the waypoint, not open ground beside it, and no boats or aircraft.
+- **Flashes at the car ahead** (`auto_flash`): headlights and indicators, by itself, when the traffic is to make way.
+- **The traffic makes way**: a car whose direction could not be read was passed over without a word in the log. The game is asked for it now, and the log counts every reason.
+- **Run indoors**: looked at four times a second instead of twice, and the log says every other minute whether it holds and how often the game has set it back.
+
 ## v2.0.79
 
 - **Racing, own driver, overtakes instead of standing behind cars** (console log of v2.0.78: up to 2 s for one look around while it stood, 52 frames of waiting). Behind a car it looked where else the road goes, step by step, and waited for each answer. That goes on in the background now. Whether the cars in front of it are parked is one question, not one each, and the room around the car is asked for once. What it counts in looks around (how long it has been held up, before it takes more risk) goes by the clock. In the test drive behind a queue, with the other lane creeping on: before 5 km/h and stuck, now 124 to 137 km/h on average.
