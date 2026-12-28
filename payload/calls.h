@@ -935,6 +935,7 @@ static void calls_off(uint32_t pid, uint64_t base) {
     if (sc.pid != pid || sc.in <= 0) return;
     travel_off();
     if (ad.mode != AD_OFF) ad_end("OK", "off");
+    cn_off(pid);
     nr_off(pid);
     if (gw.pid == pid) { gw.next = 0; qs.next = 0; gw_quiet(1); qs_stop(); memset(&gw, 0, sizeof gw); }
     ey_stop();
