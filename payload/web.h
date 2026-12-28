@@ -217,7 +217,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, spr = (int)g_sprint, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -229,6 +229,7 @@ static void web_patches(int fd) {
             *eq++ = 0;
             if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
             else if (!strcmp(line, "leonida_weather_fix")) stuck = atoi(eq) != 0;
+            else if (!strcmp(line, "sprint_indoors")) spr = atoi(eq) != 0;
             else if (!strcmp(line, "max_focus_save")) foc = atoi(eq) != 0;
             else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
             else if (!strcmp(line, "coke_baggie")) bag = atoi(eq) != 0;
@@ -271,6 +272,9 @@ static void web_patches(int fd) {
                           !thu ? "off" : old ? "skip" : lxr && lx.rain_said ? "on" : "wait", !thu ? "" : old ? "build" : "");
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"manifesticks\":[\"%s\",\"%s\",\"\"],", !stk ? "off" : old || (lxr && (g_sp.tries >= SP_TRIES || lx.needs_said)) ? "skip" : lxr && g_sps.price[0] ? "on" : "wait",
                           !stk ? "" : old ? "build" : lxr && lx.needs_said ? "region" : lxr && g_sp.tries >= SP_TRIES ? "code" : "");
+    int sir = run && si.pid == (uint32_t)g_st_pid;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"sprint_indoors\":[\"%s\",\"%s\",\"\"],", !spr ? "off" : old || (sir && si.in < 0) ? "skip" : sir && si.said ? "on" : "wait",
+                          !spr ? "" : old ? "build" : sir && si.in < 0 ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && fs.stop;
     int searching = same && (fs.said & 2) && (!fs.at[0] || !fs.at[1]);
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",

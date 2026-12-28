@@ -90,7 +90,7 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define U64(a) (*(uint64_t*)(MEM+(a)))
 /* calls.h: the game's side */
 static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, seat; int parts, way, tank, fires, temp, coord; float speed, pos[4], to[4], wspeed, cruise, aggr, able, cspeed, cto[4];
-  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int engine, starts, nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
+  uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; volatile int pf[2], sets; volatile uint64_t who; int engine, starts, nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
@@ -98,7 +98,7 @@ static void *game_thread(void *x){ (void)x;
     uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
     if(cg.n<4096) cg.fn[cg.n++]=f;
     int s=-1; for(int i=0;i<3;i++) if((uint32_t)a[2]==VA[i].item||(uint32_t)a[2]==VA[i].slot) s=i;
-    switch(f){ case SC_ME: r[0]=0x3E; r[1]=0x3F; break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
+    switch(f){ case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
       case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
       case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
       case SC_REMOVE: if(s>=0) cg.slot[s]=0; break; case SC_TANK: cg.tank=(int)a[2]; break; case SC_FIRES: cg.fires=(int)a[2]; break;
@@ -1057,6 +1057,13 @@ int main(void){
       g_pl_flags=g_pl_kmh=g_pl_race=0; config_load(); CHECK(g_pl_flags==0x51b7b && g_pl_kmh==216 && g_pl_race==1, "police: kept in config.txt"); g_ad_type=6; cg.car=0xCA; cg.seat=0x3E; cg.speed=20; g_ad_ask=2; DRV(2000);
       CHECK(ad.mode==AD_AROUND && cg.style==0x51b7b && cg.cruise>59.9f && cg.cruise<60.1f && cg.racing==1 && cg.racemod==0.f, "police: drives like that"); g_ad_ask=3; DRV(400); CHECK(!cg.racing && ad.mode==AD_OFF, "police: off");
       g_ad_ask=6; DRV(400); g_ad_ask=6; DRV(400); CHECK(g_pl_flags==0x51b7b && !strcmp(g_ad_say,"nobody was after you"), "police: nobody: what it knew stays"); g_ad_type=kt; g_pl_flags=g_pl_kmh=g_pl_race=0; config_save(); } U64(AI+0x178)=0; }
+    { /* sprint.h */
+      #define SPR(ms) do{ for(unsigned long e=T+(ms);T<e;) sprint_tick(77,0,T+=200); }while(0)
+      uint32_t ks=g_sprint; g_sprint=1; memset(&si,0,sizeof si); cg.pf[0]=0; cg.pf[1]=1; cg.sets=0; U64(0x06b5a986)=0; SPR(40000); CHECK(si.in==-1 && !cg.sets, "sprint: another game: nothing asked");
+      memset(&si,0,sizeof si); U64(0x06b5a986)=0x376d4aec811acee7ull; U64(0x06b5beb2)=0x40be3b9ce6ec01b3ull; SPR(28000); CHECK(!cg.sets, "sprint: waits for the game's start"); SPR(4000); CHECK(cg.pf[0]==1 && cg.pf[1]==0 && cg.sets==2 && si.said, "sprint: may run indoors, no slow walk in shops");
+      SPR(5000); CHECK(cg.sets==2, "sprint: as it should be: only looks"); cg.pf[0]=0; SPR(1000); CHECK(cg.pf[0]==1, "sprint: a script took it: given back");
+      cg.who=0x4E; cg.pf[0]=0; cg.pf[1]=0; SPR(1000); CHECK(cg.pf[0]==1 && !si.own[0] && !si.own[1] && si.me.a==0x4E, "sprint: the other of the two"); g_sprint=0; SPR(1000); CHECK(!cg.pf[0] && !cg.pf[1] && !si.had, "sprint: off: their own flags back"); { int n=cg.sets; SPR(3000); CHECK(cg.sets==n, "sprint: off"); }
+      g_sprint=0; config_save(); g_sprint=1; config_load(); CHECK(!g_sprint, "sprint: kept in config.txt"); config_defaults(); CHECK(g_sprint==1, "sprint: on unless turned off"); g_sprint=ks; config_save(); config_load(); cg.who=0; memset(&si,0,sizeof si); }
     { /* give_way.h: my car, one ahead of it; places move as the cars drive */
       const uint32_t IX=0xd210200, ST=0xd210400, AI=0xd211000, VO=0xd210000, OB=0xd216000, MG=0xd216400, TK=0xd216800, TB=0xd200000, LS=0xd217800; int kt=g_ad_type, kw=g_way; float my=0, oy=60, ox=0, ov=10;
       static const uint32_t fa[3]={0x6a81230,0x6a80100,0x6c50ad0}, fi[3]={0x90,0x62,0x72}; static const uint64_t id[3]={GW_ID_NEAR,GW_ID_POP,GW_ID_STRAIGHT};

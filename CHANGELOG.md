@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.58
+
+**Run indoors** (`sprint_indoors`, on; after Sprint Indoors & Hotel Fast Travel by Derksniff, MIT): run in hotels, safe houses and shops. Can be turned off on the web page while playing.
+
 ## v2.0.57
 
 **Auto Drive**
