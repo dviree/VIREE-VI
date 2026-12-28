@@ -5,10 +5,15 @@ on:
   push:
     branches: [main]
     paths: [repo.json]
+  workflow_run:
+    workflows: ["Build XML"]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 permissions: {}
 jobs:
   notify:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
