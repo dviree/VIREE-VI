@@ -71,7 +71,7 @@ static int g_answer, g_asked;
 static uint8_t GPU[2][0x100000]; static const uint64_t GPUA[2]={0x1068400000ull,0x10a0000000ull};
 static uint64_t g_space=0x1000; static int g_ptw_writes, g_space_after=-1; static uint64_t g_ptw_trail[2];
 static uint8_t *gpu_at(uint64_t a,uint64_t n){ for(int i=0;i<2;i++) if(a>=GPUA[i]&&a+n<=GPUA[i]+sizeof GPU[i]) return GPU[i]+(a-GPUA[i]); return NULL; }
-int ptwalk_read_quick(uint32_t p,uint64_t a,void*o,uint64_t n){(void)p;(void)a;(void)o;(void)n;return 1;} int ptwalk_write_quick(uint32_t p,uint64_t a,const void*d,uint64_t n){(void)p;(void)a;(void)d;(void)n;return 1;} void kmem_lock(void){} void kmem_unlock(void){}
+int ptwalk_book(uint32_t p,int f){(void)p;(void)f;return 0;} int ptwalk_read_book(uint64_t a,void*o,uint64_t n){(void)a;(void)o;(void)n;return 1;} int ptwalk_read_quick(uint32_t p,uint64_t a,void*o,uint64_t n){(void)p;(void)a;(void)o;(void)n;return 1;} int ptwalk_write_quick(uint32_t p,uint64_t a,const void*d,uint64_t n){(void)p;(void)a;(void)d;(void)n;return 1;} void kmem_lock(void){} void kmem_unlock(void){}
 uint64_t ptwalk_space(uint32_t pid){(void)pid; if(g_space_after>=0&&!g_space_after--) g_space=0; return g_space;}
 int ptwalk_read_in(uint64_t sp,uint64_t a,void*o,uint64_t n){ if(!g_space||sp!=g_space){printf("FAIL read through a closed game\n");exit(1);} uint8_t*m=gpu_at(a,n); if(!m) return 1; memcpy(o,m,n); return 0; }
 int ptwalk_write(uint32_t pid,uint64_t a,const void*d,uint64_t n){(void)pid; uint8_t*m=gpu_at(a,n); if(!m||n!=4||!g_space) return 1; memcpy(m,d,n); g_ptw_trail[g_ptw_writes++&1]=a; return 0; }

@@ -208,7 +208,11 @@ int own_entity(uint64_t obj, uint64_t e[2]) { if (obj < 0x2000) return -1; e[0] 
 int own_model(uint64_t model, uint64_t* key) { return *key = model << 32, 0; }
 double own_now(void) { return w.t; }
 void own_wait(int ms) { w.t += ms / 1000.; }
-void own_log(const char* lvl, const char* fmt, ...) { if (!g_show) return; va_list ap; va_start(ap, fmt); printf("%.1f [%s] ", w.t, lvl); vprintf(fmt, ap); printf("\n"); va_end(ap); }
+static double g_thinks = 0; // the longest that it took on average between two lines of the log, ms
+void own_log(const char* lvl, const char* fmt, ...) {
+    char l[600]; va_list a; va_start(a, fmt); vsnprintf(l, sizeof l, fmt, a); va_end(a);
+    if (const char* k = strstr(l, "thinks for")) g_thinks = std::max(g_thinks, atof(k + 10));
+    if (!g_show) return; va_list ap; va_start(ap, fmt); printf("%.1f [%s] ", w.t, lvl); vprintf(fmt, ap); printf("\n"); va_end(ap); }
 int own_get(const char* key, char* text, size_t size) { const auto i = g_file.find(key); if (i == g_file.end()) return 0; snprintf(text, size, "%s", i->second.c_str()); return 1; }
 void own_set(const char* key, const char* text) { g_file[key] = text; }
 }
@@ -225,7 +229,7 @@ static void road(const std::vector<std::pair<double, double>>& parts) { // m, an
 }
 static void go(const char* what, double seconds) {
     own_trip t = {{0x1E, 0x1F}, {0x3E, 0x3F}, 0x40007, w.race, w.race, {float(w.way.back().x), float(w.way.back().y), 10}};
-    w.stopAt = seconds, g_own_stop = 0;
+    w.stopAt = seconds, g_own_stop = 0, g_thinks = 0;
     if (g_show) printf("==== %s\n", what);
     own_drive(&t);
     printf("     %s: %.0f s, %.0f of %.0f m, top %.0f km/h, %.0f km/h on average, walls %d, hits %d, first at %.0f s, asks %d (%d at most), state %d %s\n", what, w.t, w.far, w.length(), w.top * 3.6, w.far / w.t * 3.6, w.walls, w.hits, w.first, w.asks, w.most, g_own_state, own_why());
@@ -250,6 +254,7 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     go("traffic, hills, stored backwards", 240);
     CHECK(!w.states[OWN_TESTS] && w.first < 6 && w.far > w.length() - 40, "the second time without a test, and there");
     CHECK(w.walls + w.hits <= 1 && !w.bad, "past the others");
+    CHECK(g_thinks > 1 && g_thinks < 400, "it does not ask anew because it moves: 0.4 s at a crawl at most");
     }
     PART {
     g_file.clear(), g_file["hands"] = "1", road(town);

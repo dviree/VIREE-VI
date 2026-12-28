@@ -352,6 +352,32 @@ int ptwalk_read_quick(uint32_t pid, uint64_t va, void *out, uint64_t len) {
     kmem_unlock();
     return r;
 }
+static struct { uint64_t cr3; struct { uint64_t page, phys; } at[2048]; } g_book;
+int ptwalk_book(uint32_t pid, int forget) {
+    kmem_lock();
+    uint64_t cr3 = ptw_quick(pid);
+    kmem_unlock();
+    if (forget || cr3 != g_book.cr3) memset(&g_book, 0, sizeof g_book);
+    g_book.cr3 = cr3;
+    return cr3 != 0;
+}
+int ptwalk_read_book(uint64_t va, void *out, uint64_t len) {
+    uint8_t *dst = (uint8_t *)out;
+    int r = g_book.cr3 && out && len && va + len > va ? PTWALK_OK : PTWALK_RESOLVE_FAILED;
+    kmem_lock();
+    while (r == PTWALK_OK && len) {
+        uint64_t page = va >> 12, n = 0x1000 - (va & 0xfff), phys = 0, all = 0;
+        if (n > len) n = len;
+        if (g_book.at[page & 2047].page != page) {
+            if ((r = ptw_resolve_span(g_book.cr3, page << 12, 0x1000, &phys, &all)) != PTWALK_OK) break;
+            g_book.at[page & 2047].page = page; g_book.at[page & 2047].phys = phys;
+        }
+        if (kernel_copyout((intptr_t)(g_ptw_dmap + g_book.at[page & 2047].phys + (va & 0xfff)), dst, (size_t)n)) r = PTWALK_COPY_FAILED;
+        va += n; dst += n; len -= n;
+    }
+    kmem_unlock();
+    return r;
+}
 int ptwalk_write_quick(uint32_t pid, uint64_t va, const void *src, uint64_t len) {
     kmem_lock();
     uint64_t cr3 = src && len && va + len > va ? ptw_quick(pid) : 0;

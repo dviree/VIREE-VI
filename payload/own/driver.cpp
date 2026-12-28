@@ -423,7 +423,10 @@ struct OwnDriver {
         if (pose.v < 5) {
             double behind = 10, ahead = 10;
             bool one = false;
-            if (resolve([&] { one = false, behind = freeAlong(at, nose * -1), ahead = freeAlong(at, nose, -0.1, &one); })) trouble.behind = behind, trouble.ahead = ahead, car = one;
+            if (resolve([&] { one = false, behind = freeAlong(at, nose * -1), ahead = freeAlong(at, nose, -0.1, &one); })) {
+                const double gone = gps::dot(pose.at - me, nose);  // since it asked
+                trouble.behind = std::fmin(behind + gone, 10), trouble.ahead = std::fmax(ahead - gone, 0), car = one;
+            }
         }
         const double front = toOthers(nose), back = toOthers(nose * -1);
         if (front < trouble.ahead) trouble.ahead = front, car = true;
@@ -1055,8 +1058,9 @@ private:
     int raysAcross() const { return std::clamp(int(std::ceil(hands.car.width / 0.4)) + 1, 5, kMostRays); }
 
     // m free from the car's front or back, up to 10: to anything that stands there, or a drop. `room`: m more than the car is wide, to each side.
+    // All from `at`: the car itself drives on while the answers come, and asking from there would never end.
     double freeAlong(const Pos& at, Vec way, double room = -0.1, bool* car = nullptr) {
-        const Vec left = gps::leftOf(way), from = pose.at + way * (hands.car.length / 2 - 0.4);
+        const Vec left = gps::leftOf(way), from = Vec{at.x, at.y} + way * (hands.car.length / 2 - 0.4);
         double z = 0, least = 10;
         if (!loadedGround(at.x, at.y, at.z + 1, &z)) return least;
         const int rays = raysAcross();
@@ -1118,7 +1122,7 @@ if (look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1
         scans.erase(std::remove_if(scans.begin(), scans.end(), [&](const Scan& s) { return gps::length(s.at - pose.at) > 260 || g_clock - s.when > 40; }), scans.end());
         found.erase(std::remove_if(found.begin(), found.end(), [&](const Found& f) { return g_clock - f.when > 6; }), found.end());
         const int many = int(std::fmin(kSees, line.length() - 6) / pilot::kSlice);
-        slices.assign(size_t(std::max(many, 0)), pilot::Slice());
+        slices.assign(size_t(std::max(many, 0)), pilot::Slice()), heights.assign(slices.size(), NAN);
         double z = groundZ;
         known = 0;
         if (g_clock >= nextGroundZ) {
@@ -1157,7 +1161,7 @@ if (look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1
             was = roadHeight(mid.x, mid.y);
             if (!goesOn) { z = scans[best].z; continue; }  // there is a gap before it
             which.push_back(best), by.push_back(int(std::lround(gps::dot(scans[best].at - mid, gps::leftOf(goes)) / pilot::kCell)));
-            z = scans[best].z, known = (i + 1) * pilot::kSlice;
+            z = heights[size_t(i)] = scans[best].z, known = (i + 1) * pilot::kSlice;
         }
         // Those to look at again: first the ones that the car is about to meet, and where the last two looks don't agree.
         std::vector<std::pair<double, size_t>> again;
@@ -1224,6 +1228,7 @@ if (look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1
     std::deque<Looking> jobs;
     int numbers = 0;
     double groundZ = 0, nextGroundZ = 0;
+    std::vector<double> heights;  // of the road at each slice, NAN where it isn't known
 
     void startLook(Vec mid, Vec goes, double z, double from, int number) {
         for (Looking& l : jobs)
@@ -1316,7 +1321,7 @@ private:
         size_t next = 0;
         for (double x = 0; x <= from + free - 0.5; x += 0.5) {
             double s = 0, d = 0;
-            line.find(pose.at + nose * x, &s, &d);
+            line.find(Vec{at.x, at.y} + nose * x, &s, &d);
             for (; next < slices.size() && double(next) * pilot::kSlice <= s; next++) {
                 const pilot::Cells here = pilot::cells(d - half, d + half);
                 if (next) opened |= slices[next].solid & here;
@@ -1437,12 +1442,14 @@ private:
         const int rays = raysAcross();
         Vec last[kMostRays];
         double lastZ = z, next = hands.car.length / 2 + 1;
+        // How high the road is there is known from the looks across it: so all of its ground can be asked for at once.
+        const auto about = [&](double s) { const size_t i = size_t(std::fmax(s, 0) / pilot::kSlice + 0.5); return i < heights.size() && std::fabs(heights[i] - lastZ) < 1.5 ? heights[i] : lastZ; };
         bool had = false;
         for (int k = 0; k <= pilot::Plan::kTicks && next < reach; k++) {
             if (plan.s[k] < next && k < pilot::Plan::kTicks) continue;
             const double s = std::fmax(plan.s[k], next);
             const Vec goes = line.goes(s), p = line.at(s, plan.d[k]), left = gps::leftOf(goes);
-            if (!loadedGround(p.x, p.y, lastZ + 2, &z) || z < lastZ - 2.5) break;
+            if (!loadedGround(p.x, p.y, about(s) + 2, &z) || z < lastZ - 2.5) break;
             for (int side = 0; side < rays; side++) {  // so close to each other that no post is missed, as far as that matters yet
                 const Vec now = p + left * ((2. * side / (rays - 1) - 1) * (hands.car.width / 2 - 0.05));
                 Pos hit;
@@ -1797,7 +1804,8 @@ void own_drive(const own_trip* t) {
     g_controls.way = iniNumber("hands", 0, 0, Controls::kWays - 1), g_controls.flip = iniNumber("hands_flipped", 0, 0, 1) ? -1 : 1;
     g_own.newTrip();
     double next = 0, nextState = 0, thought = 0, most = 0, top = 0, metres = 0;
-    int thinks = 0, noRoute = 0;
+    double reading = 0;
+    int thinks = 0, noRoute = 0, waits = 0;
     bool said = false;
     Pos last = g_frame.at;
     while (!g_own_stop) {
@@ -1808,7 +1816,10 @@ void own_drive(const own_trip* t) {
             const double speed = std::hypot(g_frame.velocity.x, g_frame.velocity.y);
             metres += std::hypot(at.x - last.x, at.y - last.y), last = at, top = std::fmax(top, speed);
             readRoute(*t);
+            const int framesWere = g_frames;
+            const double others = own_now();
             if (g_own.state() != 1) lookAround();  // a test takes a second and a half, and needs every frame: nobody was near when it began
+            reading += own_now() - others;
             g_now.wp = {t->to[0], t->to[1], t->to[2]};  // it may have been moved
             g_now.gpsLost = g_route.empty();
             noRoute = g_route.empty() ? noRoute + 1 : 0;
@@ -1821,15 +1832,15 @@ void own_drive(const own_trip* t) {
             if (g_own.quits) { over(OWN_GAVE_UP, g_own.quits); break; }
             if (g_own.lost) { over(OWN_GAVE_UP, g_own.lost); break; }
             const double took = own_now() - from;
-            thinks++, thought += took, most = std::fmax(most, took);
+            thinks++, waits += g_frames - framesWere, thought += took, most = std::fmax(most, took);
             const int state = g_own.on ? OWN_DRIVES : g_own.state() == 1 ? OWN_TESTS : g_own.tests() ? OWN_NEEDS : OWN_IDLE;
             if (state != g_own_state) g_own_state = state;
             if (g_clock >= nextState && thinks > 1) {
                 nextState = g_clock + (said ? 10 : 3), said = true;
-                log("own driver: %.0f km/h (top %.0f), %.0f m so far, %.0f left; %d vehicles near, %.0f m of road known; thinks for %.0f ms, %.0f at most; %.2f ms a frame of the game, %d questions", speed * 3.6, top * 3.6,
-                    metres, g_now.roadLeft, int(g_others.size()), g_own.sees(), thinks ? 1000 * thought / thinks : 0, most * 1000, own_load(), g_most);
+                log("own driver: %.0f km/h (top %.0f), %.0f m so far, %.0f left; %d vehicles near, %.0f m of road known; thinks for %.0f ms, %.0f at most, waits for %.1f frames of it and reads the others in %.0f ms; %.2f ms a frame of the game, %d questions", speed * 3.6, top * 3.6,
+                    metres, g_now.roadLeft, int(g_others.size()), g_own.sees(), 1000 * thought / thinks, most * 1000, double(waits) / thinks, 1000 * reading / thinks, own_load(), g_most);
                 if (g_own.on) g_own.explain();
-                most = 0;
+                most = thought = reading = 0, thinks = waits = 0;
             }
         } else if (!frame()) own_wait(5);
         g_controls.boosts = g_hasNitrous && g_own.boosts();

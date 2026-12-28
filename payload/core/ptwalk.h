@@ -31,4 +31,9 @@ int ptwalk_read_in(uint64_t space, uint64_t va, void *out, uint64_t len);
 /* The same for many small ones: the process is looked up once, and only checked before each (its pid, its vmspace, its page
  * tables), which takes a fraction of the time that mdbg_* does. */
 int ptwalk_read_quick(uint32_t pid, uint64_t va, void *out, uint64_t len);
+/* For hundreds of places in a row, looked at again and again: where their pages are is kept. ptwalk_book first, each time round (0 = the
+ * process is gone, or it does not work: use another way); it forgets the pages when asked to, or when the process is another one. A page
+ * that went elsewhere since then gives something else, so what is read has to be recognised. Only for reading. One thread. */
+int ptwalk_book(uint32_t pid, int forget);
+int ptwalk_read_book(uint64_t va, void *out, uint64_t len);
 int ptwalk_write_quick(uint32_t pid, uint64_t va, const void *src, uint64_t len);
