@@ -14,7 +14,7 @@
 #define NR_N 32
 static struct {
     uint32_t pid;
-    int in, on, n, turn, cars, off, mute;
+    int in, on, n, turn, cars, off, mute, from, seen, script, told; /* seen, script: in this round through the list; vehicles near, and those of a script */
     unsigned long next, race;
     struct { uint64_t obj; struct ent e; int state; float max; unsigned long again; } c[NR_N]; /* state: 0 new, 1 held, -1 not one of them */
 } nr;
@@ -65,7 +65,8 @@ static int nr_hold(int i, struct ent me, unsigned long now) {
 static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
     uint8_t on;
     uint32_t id, pop;
-    uint64_t s = 0, v[2], b[2], mine;
+    uint32_t h[2] = { 0, 0 };
+    uint64_t s = 0, pool = 0, o, mine;
     struct ent me, car;
     float at[3], p[3];
     if (nr.pid != pid) { memset(&nr, 0, sizeof nr); nr.pid = pid; }
@@ -82,7 +83,7 @@ static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
             return;
         }
         logmsg("INFO", "fair races: over: %d cars held, the help for all turned off %d times, %d times without an id", nr.cars, nr.off, nr.mute);
-        nr.on = nr.n = nr.cars = nr.off = nr.mute = 0;
+        nr.on = nr.n = nr.cars = nr.off = nr.mute = nr.from = nr.seen = nr.script = 0;
         return;
     }
     if (sc_open(pid, base) || nr_open() < 0) return;
@@ -95,18 +96,32 @@ static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
         if (!nr.off++) logmsg("OK", "fair races: the game's help for the others was on: turned off");
     }
     mine = ln_obj(car);
-    if (gw_place(mine, &id, at) || rd(sc.pid, sc.base + 0x0dbf7fe0, &s, 8) || !s || rd(sc.pid, s + 0x2c0, v, 16) || !v[0] || v[1] < 0x80 || v[1] > 0x10000) return;
-    for (int i = 0; i < 400; i++) { /* the cars that have a driver's block; new ones into the list */
+    /* the game's list of all vehicles (give_way.h: gw_behind), a part of it in each look; new ones into ours. Up to v2.0.74: those with a driver's
+     * block, and in a race on the console none of a script was among them */
+    if (gw_place(mine, &id, at) || rd(sc.pid, sc.base + GW_POOLS + 8 * 2, &pool, 8) || !pool || rd(sc.pid, pool, &s, 8) || !s || rd(sc.pid, pool + 8, h, 8) || h[0] < 0x100 || h[0] >= 0x8000 ||
+        !h[1] || h[1] > 4096 || s + (uint64_t)(id & 0x1ffff) * h[0] != mine) {
+        if (!nr.told++) logmsg("WARN", "fair races: the game's list of vehicles is not where it was");
+        return;
+    }
+    for (uint32_t i = (uint32_t)nr.from, e = i + 350; i < h[1] && i < e; i++) {
         int k = 0;
-        if (rd(sc.pid, v[0] + i * v[1], b, 16) || !b[1] || b[1] == mine) continue;
-        for (; k < nr.n && nr.c[k].obj != b[1]; k++) ;
-        if (k < nr.n || rd(sc.pid, b[1] + 0xe8, &pop, 4) || (pop & 0x380000) != 0x180000 || gw_place(b[1], &id, p)) continue; /* of a script, as a race's cars are */
-        if (gw_len(p[0] - at[0], p[1] - at[1]) > 450.f) continue;
+        nr.from = (int)i + 1;
+        o = s + (uint64_t)i * h[0];
+        if (o == mine || rd(sc.pid, o + 0x9c, &id, 4) || (id & 0x3fffff) != (0x40000 | i) || gw_place(o, &id, p) || gw_len(p[0] - at[0], p[1] - at[1]) > 450.f) continue;
+        nr.seen++;
+        if (rd(sc.pid, o + 0xe8, &pop, 4) || (pop & 0x380000) != 0x180000) continue; /* of a script, as a race's cars are */
+        nr.script++;
+        for (; k < nr.n && nr.c[k].obj != o; k++) ;
+        if (k < nr.n) continue;
         for (k = 0; k < nr.n; k++) if (nr.c[k].state > 0 ? ln_obj(nr.c[k].e) != nr.c[k].obj : nr.n == NR_N && nr.c[k].state < 0) break; /* a place that is free again */
         if (k == NR_N) break;
         memset(&nr.c[k], 0, sizeof nr.c[k]);
-        nr.c[k].obj = b[1];
+        nr.c[k].obj = o;
         if (k == nr.n) nr.n++;
+    }
+    if (nr.from >= (int)h[1]) { /* once round */
+        if (nr.told < 200 && nr.told++ % 10 == 0) logmsg("INFO", "fair races: %d vehicles near, %d of a script, %d held", nr.seen, nr.script, nr.cars);
+        nr.from = nr.seen = nr.script = 0;
     }
     for (int i = 0; i < nr.n; i++) { /* one in each look: a call takes a frame of the game */
         int k = (nr.turn + i) % nr.n;
