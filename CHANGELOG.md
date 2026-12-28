@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.53
+
+**Auto Drive: new type Speed it up (Jason) 432 km/h**: the same driving as Speed it up (Jason), asked for 432 instead of 288 km/h, to compare the two.
+
 ## v2.0.52
 
 **Auto Drive: new type Speed it up (Jason)**: the game's own driving with the values Jason and Lucia have when they drive you and you ask for more speed, up to 288 km/h (read from the game by kazby, PartnerDrive). Both Speed it up types now brake for the waypoint earlier the faster they go, and keep the game's own way in to it.
