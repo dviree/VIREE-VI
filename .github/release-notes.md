@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Auto Drive brakes for cars and people** in every type now. Only calm waits at red lights; aggressive squeezes past a queue at 30 km/h. Not confirmed on a console yet.
+- **Auto Drive, aggressive**: keeps to its side of the road unless it passes a queue, and goes above 90 km/h only while the road is open. Every type brakes for cars and people. Not confirmed on a console yet.
 - The web UI is on port **4206**: `http://<PS5 IP>:4206/`.
 
 Everything older: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).

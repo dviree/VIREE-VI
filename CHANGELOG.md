@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.40
+
+**Auto Drive, aggressive**: stays on its own side of the road unless it passes a queue, starts at 90 km/h and speeds up to the speed you picked only while the road is open; after a crash it slows down for a while. The log has a line for every crash. Not confirmed on a console yet.
+
 ## v2.0.39
 
 **Auto Drive brakes for cars and people** in every type. In v2.0.38 aggressive only swerved and hit what was in its way; fast and off-road never braked either. Only calm waits at red lights; aggressive squeezes past a queue at 30 km/h and then goes on at its own speed. Not confirmed on a console yet.

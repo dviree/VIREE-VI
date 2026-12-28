@@ -185,7 +185,7 @@ static const char XP_WEB_HTML[] =
     " const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;\n"
     " $('rhint').textContent=so?'V\303\244lj stationen VIREE VI p\303\245 radiohjulet i bilen.':'S\303\244tt spelets egen radio p\303\245 Off n\303\244r din musik spelar.';\n"
     " if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}\n"
-    "const ADT={calm:'F\303\266ljer trafikreglerna',fast:'K\303\266r om, k\303\266r r\303\266tt n\303\244r det \303\244r fritt',aggressive:'K\303\266r r\303\266tt, tr\303\244nger sig f\303\266rbi k\303\266er, \303\244ven mot trafiken',offroad:'Rakt mot m\303\245let, \303\266ver f\303\244lt'};\n"
+    "const ADT={calm:'F\303\266ljer trafikreglerna',fast:'K\303\266r om, k\303\266r r\303\266tt n\303\244r det \303\244r fritt',aggressive:'K\303\266r r\303\266tt och f\303\266rbi k\303\266er. \303\226kar fr\303\245n 90 n\303\244r v\303\244gen \303\244r fri',offroad:'Rakt mot m\303\245let, \303\266ver f\303\244lt'};\n"
     "const CARW={'the game is paused':'Spelet svarar inte: st\303\244ng pausmenyn och tryck igen','another mod is in the way':'En annan mod \303\244r i v\303\244gen','get in a vehicle first':'S\303\244tt dig i en bil f\303\266rst','get in a car first':'S\303\244tt dig i en bil f\303\266rst',\n"
     " 'not all of it, press again':'Spelet svarade inte p\303\245 allt: tryck igen',\n"
     " 'this vehicle has no parts':'Det h\303\244r fordonet har inga delar','off':'Av',\"sit in the driver's seat first\":'S\303\244tt dig p\303\245 f\303\266rarplatsen f\303\266rst','put a waypoint on the map first':'S\303\244tt en mark\303\266r p\303\245 kartan f\303\266rst','you are already there':'Du \303\244r redan framme',\n"
