@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.88
+
+- **Skip Trip**: D-pad Left and R3 no longer have to be seen at the same moment, within 0.7 s of each other is enough. It also works while Auto Drive flees from the police; there the buttons did nothing, without a word (the console's log, v2.0.86). The log says so when only one of them was pressed.
+- The search for the game's functions by their ids can no longer give the function before the right one. All 50 in use were checked in the game's file and were right.
+
 ## v2.0.87
 
 - **Racing** no longer steers or brakes for people on foot, on the way to a waypoint and in races, as the user asked. AutoDriveUnlocked's own driver goes round them; its Speed 4 with the game's driver ignores them, as here. Until the steering test is done the game's driver is told the same. The other driving types are unchanged.

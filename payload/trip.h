@@ -402,6 +402,18 @@ static void fp_tick(unsigned long now) {
     fp_set(fp.n & 1, !fp.n);
     if (!fp.n && told++ < 3) logmsg("OK", "traffic: flashed at the car ahead%s", g_flash == 2 ? ", the indicators too" : "");
 }
+/* D-pad Left and R3, within 700 ms of each other: a look every 200 ms used to have to see both at once, and while it fled from the police nobody looked */
+static int sk_pressed(unsigned long now) {
+    static unsigned long left, r3;
+    static int one;
+    uint32_t b = pd_down() & (PD_LEFT | PD_R3);
+    if (!b) return 0;
+    if (b & PD_LEFT) left = now;
+    if (b & PD_R3) r3 = now;
+    if (left && r3 && now - left <= 700ul && now - r3 <= 700ul) { left = r3 = 0; return 1; }
+    if (one++ < 20) logmsg("INFO", "travel: only %s was pressed: Skip Trip is D-pad Left and R3 together", b & PD_LEFT ? "D-pad Left" : "R3");
+    return 0;
+}
 /* everything here; 1 = a trip is on: nothing else is to be asked for now */
 static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int a = g_tv_ask;
@@ -411,7 +423,7 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     else if (a == 6) ht_home(pid, base, now);
     else if (a > 1) ht_go(a - 2, now);
     if (!tv.step) lt_look(now);
-    if (!tv.step && ad.mode == AD_WAY && (pd_down() & (PD_LEFT | PD_R3)) == (PD_LEFT | PD_R3)) tv_skip(pid, base, now);
+    if (!tv.step && (ad.mode == AD_WAY || ad.mode == AD_FLEE) && sk_pressed(now)) tv_skip(pid, base, now);
     if (tv.step) { tv_tick(now); return 1; }
     ht_tick(pid, base, now);
     if (tv.step) return 1;
