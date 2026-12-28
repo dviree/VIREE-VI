@@ -92,7 +92,7 @@ static struct { volatile int run, paused; volatile uint32_t dead; uint64_t car, 
   uint32_t slot[3], style, wflags, cflags, part_at; float racemod; int racing; int wgps, apno, vclear, autos,pt2; uint32_t astyle,pt2f, pop, wfl; int nears, straights, wanders; float sx, sy, sv; uint64_t sdrv; uint32_t amode; float aspeed,pt2v, ato[4]; uint64_t wander[4]; volatile int n; uint32_t fn[4096]; } cg;
 static float bf(uint64_t v){ float f; uint32_t u=(uint32_t)v; memcpy(&f,&u,4); return f; }
 static void *game_thread(void *x){ (void)x;
-  while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(cg.paused||*st!=1||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
+  while(cg.run){ volatile uint16_t *st=(volatile uint16_t*)(MEM+SC_CTL); if(*st!=1||cg.paused||(cg.dead&&cg.dead==U32(SC_CTL+4))||memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5)) continue;
     if(!__sync_bool_compare_and_swap(st,1,2)) continue;
     uint64_t a[12]={0}, r[2]={0,0}; uint32_t t[4], f=U32(SC_CTL+4); memcpy(a,MEM+SC_ARGS,48); memcpy(t,MEM+SC_TAIL,16); a[6]=t[0]; a[7]=t[1]; a[8]=t[2]; a[9]=t[3];
     if(cg.n<4096) cg.fn[cg.n++]=f;
