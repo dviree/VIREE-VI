@@ -150,21 +150,23 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  * 128 stop at red lights, 256 leave the road to get round, 512 use the oncoming lane, 2097152 closed roads too.
  * Without bit 1 the driver only swerves and never brakes: it hit every car (the user, v2.0.38). With it, Kerosene's
  * aggressive queued at red lights (v2.0.37). So all brake for cars and people, only calm for the lights themselves, and aggressive
- * squeezes past a queue without bit 1, slowly (ad.push). */
+ * squeezes past a queue without bit 1, slowly (ad.push), and only then leaves the road or takes the oncoming lane: with
+ * those bits all the time it hit everything (v2.0.39). Its speed starts at 90 and goes up on an open road (ad.cap). */
 #define AD_BRAKE 1u
 #define AD_ROUND (786468u | 2 | 8 | 16) /* 2: people too, always */
 static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[4] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
-    { "aggressive", "aggressive", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f } };
+    { "aggressive", "aggressive", AD_ROUND | AD_BRAKE, .5f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f } };
 #define AD_GPS 0x4000000u
 #define AD_PUSH_KMH 30
+#define AD_CAP 90.f
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed */
 static struct {
     uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
-    float to[4], best, mark;
-    unsigned long next, since, still, moved, until, pushed;
+    float to[4], best, mark, cap, last; /* cap: aggressive's own limit, km/h; last: the speed a look ago */
+    unsigned long next, since, still, moved, until, pushed, seen, open;
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 4; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
@@ -190,7 +192,27 @@ static void ad_say(const char *lvl, const char *s) {
     logmsg(lvl, "autodrive: %s", s);
     notify_raw("VIREE VI | Auto Drive: %s", s);
 }
-static float ad_speed(void) { return (float)(ad.slow && g_ad_kmh > 40 ? 40 : g_ad_kmh) / 3.6f; }
+static float ad_speed(void) {
+    float k = (float)g_ad_kmh;
+    if (ad.type == 2 && ad.cap < k) k = ad.cap;
+    return (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
+}
+/* A crash is a loss of speed no brakes give. Aggressive drives slower after one, and faster while the road is open */
+static void ad_pace(struct ent me, float v, unsigned long now) {
+    float was = ad.last, dt = (float)(now - ad.seen) / 1000.f, cap = ad.cap;
+    int first = !ad.seen;
+    ad.last = v; ad.seen = now;
+    if (first || ad.backing || dt <= 0.f || dt > 2.f) return;
+    if ((was - v) / dt > 14.f) {
+        ad.open = 0;
+        if (ad.type == 2) ad.cap = cap * .6f < 40.f ? 40.f : cap * .6f;
+        logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
+    } else if (ad.type == 2 && !ad.push && cap < (float)g_ad_kmh && v * 3.6f >= cap * .9f) {
+        ad.open += (unsigned long)(dt * 1000.f);
+        if (ad.open >= 3000ul) { ad.open = 0; ad.cap = cap + 15.f; }
+    } else ad.open = 0;
+    if (ad.cap != cap && !ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
+}
 
 static void ad_end(const char *lvl, const char *why) {
     if (ad.mode != AD_OFF) ad.clear = sc_ent(SC_CLEAR, ad.me, 0, NULL) != 0; /* paused: calls_tick asks again */
@@ -251,7 +273,7 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     if (ad.mode != AD_OFF) sc_ent(SC_CLEAR, ad.me, 0, NULL);
     int pad = ad.pad;
     memset(&ad, 0, sizeof ad);
-    ad.pid = pid; ad.type = g_ad_type; ad.pad = pad;
+    ad.pid = pid; ad.type = g_ad_type; ad.cap = AD_CAP; ad.pad = pad;
     if ((c = sc_car(&ad.me, &ad.car))) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "get in a car first"); return; }
     if ((c = sc_drives(ad.me, ad.car)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "sit in the driver's seat first"); return; }
     if (mode == AD_WAY && (c = ad_way(to)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "put a waypoint on the map first"); return; }
@@ -285,6 +307,7 @@ static void ad_tick(unsigned long now) {
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", "you are there"); return; }
+    ad_pace(me, v, now);
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
     if (ad.mode == AD_WAY) {
@@ -323,7 +346,7 @@ static void ad_tick(unsigned long now) {
     if (ad.type == 2 && !ad.push && now - ad.still >= 1600ul) { /* a queue: round it, slowly */
         ad.push = 1;
         ad.pushed = now;
-        sc_ent(SC_DSTYLE, me, ad.flags & ~AD_BRAKE, NULL);
+        sc_ent(SC_DSTYLE, me, (ad.flags & ~AD_BRAKE) | 256 | 512, NULL);
         sc_ent(SC_DSPEED, me, sc_f(AD_PUSH_KMH / 3.6f), NULL);
     }
     if (now - ad.still < (ad.type ? 8000ul : 25000ul)) return;
@@ -349,7 +372,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else if (ad.mode == AD_OFF) ;
         else if (a == 3) ad_end("OK", "off");
         else if (ad.mode == AD_STOPPING) ;
-        else { ad.type = g_ad_type; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
+        else { ad.type = g_ad_type; ad.cap = AD_CAP; ad.open = 0; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
     }
     if (ad.mode != AD_OFF) ad_tick(now);
     else if (ad.clear && (long)(now - ad.next) >= 0) {
