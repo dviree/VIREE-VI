@@ -5,14 +5,14 @@
       "id": "viree-vi",
       "name": "VIREE VI",
       "filename": "VIREE_VI.elf",
-      "url": "https://github.com/dviree/VIREE-VI/releases/download/v2.0.40/VIREE_VI.elf",
+      "url": "https://github.com/dviree/VIREE-VI/releases/download/v2.0.41/VIREE_VI.elf",
       "description": "GTA VI patches for PPSA38500 on PS5 and PS5 Pro: XML patch features, weather (13 weathers, Markov), real snow, Custom radio, 120 Hz and a web UI on port 8095 (also a tile in the Media tab). Load before starting GTA VI. Use the ELF or the XML, not both.",
-      "version": "v2.0.40",
+      "version": "v2.0.41",
       "last_update": "2026-12-28",
       "category": "Game Patches",
-      "checksum": "def241e42dcd23339148dd0639509e9b4c549fcb1ed84252035115f3aafe0ed6",
+      "checksum": "b6218b59e2b27f8b76ce8c5027a1fad144b1e430a89a7f9dec2de4d08312e745",
       "author": "dviree",
-      "details_url": "https://github.com/dviree/VIREE-VI/releases/tag/v2.0.40",
+      "details_url": "https://github.com/dviree/VIREE-VI/releases/tag/v2.0.41",
       "source": "https://github.com/dviree/VIREE-VI"
     }
   ]
