@@ -13,7 +13,7 @@
 - RVA: baggie 0x08ecb000 (state 0x0e6e2f60), stick_ask 0x08ecbf40, sticks state 0x0e6e2aa0 (0x210 B), storm sky 0x0e6e2930 (0x170 B) + note 0x0e6e2ff0. tools/leonida.py checks overlaps.
 - The game's code memory is execute-only: code in a cave must not read constants from there (`exec_only` in tools/leonida.py checks). Guards: one part at a time, files `<part>-<version>.trying` in the data folder.
 - FGNG Community owns 0x0e6e1db0-0x0e6e2928 (its Settings tab) and 0x0e6e3000-0x0e6e4000 (shared block; only +0xf00..+0xf90 is left to patches; Mandy's state is at 0x0e6e3f40). Never put anything there. It also hooks 0x01e19c40, hence the radio station's WARN.
-- Region patch: 8 bytes in place at 0x083f26a4, at the launch (no longer in xp3_late); guard file region_at_start.trying (60 s).
+- Region patch: 8 bytes in place at 0x083f26a4, at the launch (no longer in xp3_late). No guard since v2.0.46.
 - The 1 MB price list: asm/station.c calls the game's malloc for the ELF (struct RS +0x50 fn, +0x58 answer, +0x60 size). A one-time jump at 0x014c0e60 to malloc took the game down (v2.0.25, twice, 1.3 s after it): do not do that again.
 
 ## Script calls, newer game update (v2.0.34, asm/calls.s, tools/calls.py, payload/calls.h)
@@ -48,6 +48,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- 2026-12-28 v2.0.46: the region patch has NO guard any more (the user: "den kraschade inte"); do not add it back. The guards of coke_baggie and manifesticks (LX_TRY) are still there.
 - 2026-12-28 console log of v2.0.44: RydeMe's autopilot task IS in the player's car, pace 3 of 3, up to 137 km/h. "hit something" was mostly hard braking (up to 19 m/s2): AD_CRASH 23 now (v2.0.45). The log stopped at 0 km/h without an "off": ask what happened there, how it drove, and for the learning log with Jason.
 - 2026-12-28 v2.0.44: viree2.txt read. 0x6c5a1d0(vehicle, pace 0..6, Vector3, speed, style) puts an autopilot task (type 0x1e2) in the car, or changes the one there: +0x244 pace now, +0x248 asked, +0x140 style, +0x1d4 speed, +0x210 to; stopped by 0x6c4fd40(vehicle). The `driver` type uses it (ad.ap), falls back to the cruise task. Look in the log for "RydeMe's driving is in the car" or "does not hold", and with the learning button for `driver: task type` (does Jason have 0x1e2 too?).
 - 2026-12-28 v2.0.43: the user found distrlct1/kerosene-convoy: RydeMe hurried = style 0x110003 (no 128, no 16384), given by native 0xB79C24D385DE0363(vehicle, pace 2/3, dest, speed 120 m/s, style); its address in the PS5 game is unknown. `driver` has that style now, through the cruise task, 180 km/h, no ability/aggressiveness. If it is not as good as RydeMe: find that native (a dump from the user).
