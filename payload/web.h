@@ -1,4 +1,4 @@
-/* web.h -- web UI on http://<PS5 IP>:42069/ (own thread).
+/* web.h -- web UI on http://<PS5 IP>:4206/ (own thread).
  *   GET  /               the page (web_ui.html, built into web_ui.h)
  *   GET  /api/status     JSON: version, game, patches, radio status
  *   GET  /api/patches    JSON {game, build, p: {key: [state, why, with]}}: what became of each patch
@@ -13,7 +13,7 @@
 #include "web_ui.h"
 
 #ifndef XP_WEB_PORT
-#define XP_WEB_PORT 42069
+#define XP_WEB_PORT 4206
 #endif
 #define XP_WEB_MAX_UPLOAD (512ul * 1024ul * 1024ul)
 

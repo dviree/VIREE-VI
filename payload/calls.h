@@ -118,7 +118,11 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
     else if (sc_ent(SC_PARTS, car, 0, r)) why = "the game is paused";
     else if (!r[0]) why = "this vehicle has no parts";
     for (int i = 0; !why && i < 3; i++) {
-        if (!on) { if (i && !sc_ent(SC_REMOVE, car, VA[i].item, NULL)) ok++; continue; } /* the glass stays, as in Kerosene */
+        if (!on) { /* the glass stays, as in Kerosene */
+            if (i && sc_ent(SC_REMOVE, car, VA[i].item, NULL)) why = "not all of it, press again";
+            else ok++;
+            continue;
+        }
         uint64_t p = va_part(VA[i].item);
         uint8_t own = 1, yes = 1;
         if (!p || rd(pid, p + 0x19, &own, 1)) { logmsg("WARN", "armour: %s is not in the game's part list", VA[i].name); continue; }
@@ -126,14 +130,14 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
         if (own != 1 && wr(pid, p + 0x19, &yes, 1)) continue;
         int bad = sc_ent(SC_FIT, car, VA[i].item, NULL);
         if (own != 1) wr(pid, p + 0x19, &own, 1);
-        if (bad) { why = "the game is paused"; break; }
+        if (bad) { why = "not all of it, press again"; break; }
         ok++;
         r[0] = 0;
         int is = !sc_ent(SC_PART, car, VA[i].slot, r) && (uint32_t)r[0] == VA[i].item;
         seen += is;
         logmsg(is ? "OK" : "INFO", "armour: %s %s (slot 0x%x%s)", VA[i].name, is ? "is on" : "asked for, the slot does not show it", (uint32_t)r[0], own == 1 ? "" : ", not a shop part for the game");
     }
-    if (!why && ok) { sc_ent(SC_TANK, car, on, NULL); sc_ent(SC_FIRES, car, on, NULL); }
+    if (!why && ok && (sc_ent(SC_TANK, car, on, NULL) || sc_ent(SC_FIRES, car, on, NULL))) why = "not all of it, press again";
     if (why) snprintf(g_va_say, sizeof g_va_say, "%s", why);
     else if (!on) snprintf(g_va_say, sizeof g_va_say, "off");
     else snprintf(g_va_say, sizeof g_va_say, "on %d %d", seen, ok);
@@ -149,7 +153,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[4
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING };
 static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed */
 static struct {
-    uint32_t pid, type; int mode, slow, straight, tries, backing, pad;
+    uint32_t pid, type; int mode, slow, straight, tries, backing, pad, clear; /* clear: the game still has to let the task go */
     struct ent me, car;
     float to[4], best, mark;
     unsigned long next, since, still, moved, until;
@@ -181,7 +185,7 @@ static void ad_say(const char *lvl, const char *s) {
 static float ad_speed(void) { return (float)(ad.slow && g_ad_kmh > 40 ? 40 : g_ad_kmh) / 3.6f; }
 
 static void ad_end(const char *lvl, const char *why) {
-    if (ad.mode != AD_OFF) sc_ent(SC_CLEAR, ad.me, 0, NULL);
+    if (ad.mode != AD_OFF) ad.clear = sc_ent(SC_CLEAR, ad.me, 0, NULL) != 0; /* paused: calls_tick asks again */
     ad_pad(0);
     ad.mode = AD_OFF;
     ad_say(lvl, why);
@@ -259,16 +263,18 @@ static void ad_tick(unsigned long now) {
     float at[4], to[4], v;
     int c;
     if (now - ad.since < 1200ul) ad_touched(1); /* the finger that was there when it started */
-    else if (ad.mode != AD_STOPPING && ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
+    else if (ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
     if ((long)(now - ad.next) < 0) return;
     ad.next = now + 400ul;
+    /* before any call: this end does not depend on an answer */
+    if (ad.mode == AD_STOPPING && (long)(now - ad.until) >= 0) { ad_end("OK", "you are there"); return; }
     if ((c = sc_car(&me, &car)) < 0) return; /* paused */
     if (c || memcmp(&me, &ad.me, 16) || memcmp(&car, &ad.car, 16)) { ad_end("OK", "off, you left the car"); return; }
     if ((c = sc_drives(me, car)) < 0) return;
     if (!c) { ad_end("OK", "off, you left the driver's seat"); return; }
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
-    if (ad.mode == AD_STOPPING) { if (v < 1.f || (long)(now - ad.until) >= 0) ad_end("OK", "you are there"); return; }
+    if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", "you are there"); return; }
     if (sc_ent(SC_POS, car, 0, r)) return;
     memcpy(at, r, 16);
     if (ad.mode == AD_WAY) {
@@ -319,11 +325,16 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if ((a = g_ad_ask)) {
         g_ad_ask = 0;
         if (a <= 2) ad_start(pid, base, a, now);
-        else if (ad.mode == AD_OFF || ad.mode == AD_STOPPING) ;
+        else if (ad.mode == AD_OFF) ;
         else if (a == 3) ad_end("OK", "off");
+        else if (ad.mode == AD_STOPPING) ;
         else { ad.type = g_ad_type; ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }
     }
     if (ad.mode != AD_OFF) ad_tick(now);
+    else if (ad.clear && (long)(now - ad.next) >= 0) {
+        ad.next = now + 400ul;
+        if (!sc_ent(SC_CLEAR, ad.me, 0, NULL)) { ad.clear = 0; logmsg("OK", "autodrive: the game let the car go"); }
+    }
 }
 /* this ELF ends: the wheel and the controller back */
 static void calls_off(uint32_t pid, uint64_t base) {
