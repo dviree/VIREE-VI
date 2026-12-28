@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Auto Drive, new type "Speed it up (Jason)"**: drives like Jason when he drives you and you ask for more speed, up to 288 km/h. Thanks to kazby (PartnerDrive). Not confirmed on a console yet.
 - **Auto Drive, new type "Police, 6 stars"**: press Läs polisen (page Bil), get chased with six stars for two minutes, press again, pick the type. Not confirmed on a console yet.
 - **Auto Drive, new type "Follow"**: drives like Jason when he follows you in his own car. Not confirmed on a console yet.
 - **Nothing turns itself off any more**: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and Remove Regional Censorship are gone.
