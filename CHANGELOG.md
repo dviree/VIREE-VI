@@ -2,6 +2,17 @@
 
 What each release said when it came out.
 
+## v2.0.104
+
+- **From Driving Overhaul (atef1995, GPL-3.0-or-later)**, page Car, Driving help, all off until turned on, for cars you drive yourself. The thresholds and curves are the mod's.
+  - **Traction control** (`traction_control`): less engine power while the wheels spin, and from a standstill. Normal cuts to 25 %, Sport to 60 %. Wheelspin is seen as the engine speeding up more than the car.
+  - **Stability control** (`stability_control`): less engine power while the car slides, up to 55 % less. Not while you pull the handbrake or are in the air.
+  - **Brake strength** (`brake_strength`, up to x3): more braking while you brake. It is a push against the way you go, not the car's own brake setting as in the mod.
+  - **Launch control** (`launch_control`, `launch_revs`): stand still, hold L2 and R2, the revs are held; let go of L2 to launch. The share is of the fastest the engine has turned in that car, or 6500 a minute until then.
+  - **Driving times** (`driving_times`): 0-100 and 100-200 km/h of a launch, and the distance of each stop from over 95 km/h. In the log while one of these is on, also as a notification when turned on.
+  - Not in it yet: the gearbox (Sport and Manual), the instruments on the screen, the hood camera, brake bias and launch grip.
+- Host tested only. Not tried on a console.
+
 ## v2.0.103
 
 - **Brake for bends** (asked for by the user; page Car, Driving help; on by default, light): you drive, and the car brakes by itself before a bend that you take too fast. It knows the bends of a race's course and of the way to your waypoint; without either it does nothing. It does not steer and never brakes below 25 km/h. The handbrake turns it off for as long as you pull it. Strong brakes earlier and goes slower. Not confirmed on a console yet.

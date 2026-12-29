@@ -224,11 +224,12 @@ static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 
 /* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */
+static int ov_pad; /* helps.h: launch control needs the triggers */
 static int ph_holds(void); /* phone.h: it needs the buttons at all times */
 static void ad_pad(int on) {
     uint64_t cur = 0, ours = sc.base + SC_PADR, own = 0;
     if (rd(sc.pid, sc.base + SC_PAD_SLOT, &cur, 8)) return;
-    if (cur == ours && ph_holds()) { /* stays; what was pressed before means nothing */
+    if (cur == ours && (ph_holds() || ov_pad)) { /* stays; what was pressed before means nothing */
         uint16_t none = 0;
         if (on && !ad.pad) wr(sc.pid, sc.base + SC_CTL + 2, &none, 2);
         ad.pad = on;

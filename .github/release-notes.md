@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Traction control, stability control, launch control, brake strength and driving times** (page Car, Driving help, all off until you turn them on), after Driving Overhaul by atef1995. For cars you drive yourself. Not confirmed on a console yet.
 - **Brake for bends** (page Car, Driving help, on by default): you drive, and the car brakes by itself before a bend that you take too fast. In a race, or with a waypoint set. Not confirmed on a console yet.
 - **Racing lines**: Drive the Race with AutoDrive 2.0 drives the practised racing line on 18 courses, such as Beach Blast, Airport Run and Freeway Run (after Formula GTA). It brakes earlier for bends now, after it went wide and got stuck behind a barrier. Other courses as before. Not confirmed on a console yet.
 - **Drive the Race** lost the course where start and finish meet: from the grid the car drove up to 440 m off the course. Now it goes on into the next lap. Not confirmed on a console yet.
@@ -74,6 +75,7 @@ Use **one** of them, not both:
 | Close game fix | 1.0 | Eizovoid |
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Heavier thunder rain, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
+| Traction, stability and launch control, brake strength, driving times (ELF only) | | atef1995 ([Driving Overhaul](https://github.com/atef1995/gta6-driving-overhaul), GPL-3.0-or-later) |
 | Racing lines in Auto Drive (ELF only) | | pancakeofwallst ([Formula GTA](https://github.com/pancakeofwallst/formulagta), GPL-3.0-or-later) |
 | Vehicle armour, Auto Drive (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
