@@ -4,7 +4,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Drive the Race** lost the course where start and finish meet: from the grid the car drove up to 440 m off the course. Now it goes on into the next lap. Not confirmed on a console yet.
 - **After the game was closed** the driving help went on asking the closed game and filled the log with "DMAP write failed". It stops now.
 - **Black screen after a hotel trip** (D-pad Up, the gym): the same press opened the phone. The game no longer gets the button. Not confirmed on a console yet.
-- **Menu in the phone beside FruitBasket**: our icon in the place of News is found there too, so both can be on. Not confirmed beside FruitBasket yet; without it the menu works on a console.
+- **Menu in the phone beside FruitBasket**: our icon in the place of News is found there too, so both can be on. Works on a console.
 - **Flee the Cops**: a button in the phone's menu and on the page Car, in place of Get away from the police.
 - **Only two driving types**: AutoDrive 2.0 (our own driver, as fast as the car goes) and Speed it up (Jason). The other types are gone from the phone and the page Car. A type you had that is gone becomes AutoDrive 2.0. Learn from the game's driver is gone too.
 - **Read the police has its own log** (`police.log`): every reading is added and stays after a restart. Page Log, button Police log.
