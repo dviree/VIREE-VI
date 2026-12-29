@@ -210,6 +210,7 @@ static struct {
     uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
     float to[4], best, mark, last; /* last: the speed a look ago */
+    int fourth; unsigned long grace; /* begun with R2 in the cinematic camera (cine.h): gas does not end it; grace: nor does anything until then */
     float hold, was[2], dir[2]; /* hold: the speed in a bend, m/s, 0 = none; was, dir: where the car was and went */
     unsigned long bend, next, since, still, moved, until, pushed, seen; int dumped, ap, apmoved, aplost, race; unsigned long aplast; float racewas; uint32_t pace; unsigned long apat, hit, brk;
     int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_round */
@@ -252,6 +253,17 @@ static int ad_touched(int clear) {
     uint16_t v = 0;
     if (clear) return wr(sc.pid, sc.base + SC_CTL + 2, &v, 2);
     return ad.pad && !rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) && (v & 1);
+}
+/* the same for a drive that R2 began in the cinematic camera. The game leaves that camera once its own drive is off, and the next R2 meant "faster", not "I drive"
+ * (the console, v2.0.101 and v2.0.114: on for 9 and 2 s). The stick or L2 end it */
+static int ad_taken(unsigned long now) {
+    uint16_t v = 0, w;
+    if (!ad.fourth) return ad_touched(0);
+    if (!ad.pad || rd(sc.pid, sc.base + SC_CTL + 2, &v, 2)) return 0;
+    if ((long)(ad.grace - now) <= 0 && (v & 0x102)) return 1;
+    w = v & (uint16_t)~0x303;
+    if (w != v) wr(sc.pid, sc.base + SC_CTL + 2, &w, 2);
+    return 0;
 }
 double own_now(void); /* eyes.h */
 /* Semi Auto Drive: the stick or a trigger does not end the drive. Looked at in every frame while the own driver has the car */
@@ -619,7 +631,7 @@ static void ad_tick(unsigned long now) {
     else if (semi) {
         se_look();
         if (!ad.hands && own_now() - (ad.own == 2 ? se_at[2] : se_last()) < .4) se_take();
-    } else if (!ad.cine && ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
+    } else if (!ad.cine && ad_taken(now)) { ad_end("OK", "off, you are driving"); return; }
     if ((long)(now - ad.next) < 0) return;
     ad.next = now + 400ul;
     /* before any call: this end does not depend on an answer */

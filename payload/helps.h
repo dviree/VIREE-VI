@@ -155,7 +155,8 @@ static void *hs_thread(void *x) {
         double now = own_now();
         int can = hs.push && hs.mine && (hs.kind == 1 || (hs.kind == 2 && g_bikes)), level = (int)g_bend % 3, brake = can && level && !cn_drives();
         int jason = hs.kind == 1 && g_jn && has && !hs.mine && !cn_drives() ? hs.jason : 0;
-        int extra = can && hs.kind == 1 && (g_tc || g_sc || g_brakes || g_lc || g_times || g_back || (g_gear && hs.gears));
+        /* not while the game's own auto drive has the car: launch control took the R2 and L2 that choose its speed (cine.h), and nobody brakes or gives gas */
+        int extra = can && hs.kind == 1 && !cn_drives() && (g_tc || g_sc || g_brakes || g_lc || g_times || g_back || (g_gear && hs.gears));
         int tail = can && hs.kind == 1 && g_tail && hs.shove;
         int steady = can && (tail || g_launch || g_corner || brake || extra), n = HS_OPS;
         int wet = steady && g_wet && hs.rain && now - rained > 1;
