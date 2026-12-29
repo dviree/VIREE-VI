@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.96
+
+- **Only two driving types** (asked for by the user: "jag vill bara ha autodrive 2.0 och speed it up jason"): AutoDrive 2.0 (key `racing`, the one that is chosen from the start) and Speed it up (Jason) (key `partner`), in the phone, on the page Car and in config.txt. RydeMe's becomes Jason's, every other one AutoDrive 2.0. Learn from the game's driver is gone too (asked for by the user).
+- **Read the police writes its own log**, `/data/viree_vi/police.log` (asked for by the user): every reading is added with its date, and no restart of the console, the game or the ELF takes it away. The page Log has a button for it, and Copy all logs has it at the end.
+- **Away from the police, combined** (asked for by the user): while the police see you (evasion state 1) the game's own TASK_VEHICLE_MISSION_PED_TARGET, mission 8 (flee), from the driver of the nearest police car: ability and aggressiveness 1, reckless style 0x18033c, 162 km/h, no end before 100 km, all as LPDFR's `driveFlee` (lpdfrmod/lpdfr). When they have lost you, for about four seconds, our own roads away from the police cars and the search area take over; seen again, the game's flight again. Three stops in one flight, or no police car with a driver that scripts know: our own roads. Not confirmed on a console.
+
 ## v2.0.95
 
 - **Traffic makes way rests during missions** (asked for by the user): while the game's own mission flag is set no car is asked, those already asked are sent back, and it goes on after the mission. Drive the Race keeps it. The flag is what the game's SET_MISSION_FLAG writes, read out of the user's eboot. Newer game update only. Not confirmed on a console.

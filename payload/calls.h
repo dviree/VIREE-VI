@@ -170,14 +170,15 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     /* the flags Jason and Lucia follow in a car of their own with (distrlct1/kerosene-convoy, a trace of TASK_VEHICLE_CHASE);
      * as driving bits: 1, 2, 8, 16, 32, 64, 256, 512, 2048, 4096, 65536, 262144. Nobody is followed */
     { "follow", "follow", 0x51b7bu, 0.f },
-    { "police", "police", 0, 0.f }, { "partner", "partner, hurry up", 0x44180014u, 0.f },
+    { "police", "police", 0, 0.f }, { "partner", "Speed it up (Jason)", 0x44180014u, 0.f },
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
     { "own", "own driver", 0x44180014u, 0.f },
-    { "racing", "racing", 0, 0.f } }; /* AD_RACING */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
+    { "racing", "AutoDrive 2.0", 0, 0.f } }; /* AD_RACING */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
 #define AD_GPS 0x4000000u
 /* Jason or Lucia at the wheel with the player in the back seat, read from the game by kazby (PartnerDrive, notes only, no
  * code): the same call as RydeMe's; as usual pace 2, 35 m/s; hurried pace 3, 80 m/s, sent right after the usual one */
 #define AD_PARTNER 7
+#define AD_RECKLESS 0x0018033cu /* flee.h: LPDFR's kReckless */
 #define AD_PT_USUAL 0x04199003u
 #define AD_PT_FLAGS 0x44180014u
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
@@ -190,7 +191,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_ROUND_KMH 36 /* the speed it was seen to go round at */
 #define AD_CRASH 23.f
 enum { AD_OFF, AD_WAY, AD_AROUND, AD_STOPPING, AD_FLEE, AD_RACE }; /* AD_FLEE: flee.h, AD_RACE: race.h */
-static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver, 6 = read the police, both on and off, 7 = away from the police, 8 = the race */
+static volatile int g_ad_ask;                       /* web page: 1 = to the waypoint, 2 = around, 3 = stop, 4 = new type or speed, 5 = learn from the game's driver (no button any more), 6 = read the police, both on and off, 7 = away from the police, 8 = the race */
 static struct {
     uint32_t pid, type, flags; int mode, slow, straight, tries, backing, pad, clear, push; /* push: going round a queue; clear: the game still has to let the task go */
     struct ent me, car;
@@ -205,6 +206,8 @@ static struct {
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 11; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
+/* only these two can be chosen (the user, 2026-12-29); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
+static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : AD_RACING; }
 static const char *ad_key(uint32_t t) { return AD[t < 11 ? t : 0].key; }
 static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
@@ -363,8 +366,10 @@ static void ad_end(const char *lvl, const char *why) {
     ad_say(lvl, why);
 }
 
+static int fl_redo(void); /* flee.h */
 static int ad_task(void) {
     if (ad.own == 2) return 0; /* nothing for the game's driver to do */
+    if (ad.mode == AD_FLEE && fl_redo()) return 0;
     int far = ad.mode == AD_WAY || ad.mode == AD_FLEE || ad.mode == AD_RACE;
     uint32_t gone = ad.mode == AD_FLEE || ad.mode == AD_RACE ? AD_GPS : 0; /* away from the police, or along a race's course: no route of the map */
     uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
@@ -487,6 +492,7 @@ static int ad_round(unsigned long now) {
     uint64_t ai, t = ln_task(ad.car, &ai);
     uint32_t w = ad.flags;
     ad.rounded = 1;
+    if (w == AD_RECKLESS) return 0; /* waits for nobody as it is */
     if (t && rd(sc.pid, t + 0x140, &w, 4)) w = ad.flags;
     if (!(w & 5) || sc_ent(SC_DSTYLE, ad.me, w & ~5u, NULL)) return 0;
     ad.push = 1; ad.pushed = now; ad.style = w;
@@ -692,6 +698,20 @@ static uint64_t ln_task(struct ent car, uint64_t *ai) {
     return task;
 }
 /* the whole task and block, to hold the game's driver against ours */
+/* police.log: every reading of the police, one after another, with the date. Closed after each line: a crash keeps it */
+static void pl_log(const char *fmt, ...) {
+    char s[400], when[32] = "";
+    va_list a;
+    time_t t = time(NULL);
+    struct tm tm;
+    va_start(a, fmt); vsnprintf(s, sizeof s, fmt, a); va_end(a);
+    logmsg("INFO", "police: %s", s);
+    if (localtime_r(&t, &tm)) strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
+    FILE *f = fopen(XP_POLICE_LOG, "a");
+    if (!f) return;
+    fprintf(f, "%s %s\n", when, s);
+    fflush(f); fsync(fileno(f)); fclose(f);
+}
 static void ln_dump(const char *who, uint64_t task, uint64_t ai) {
     static uint32_t b[LN_W];
     char s[230];
@@ -699,7 +719,7 @@ static void ln_dump(const char *who, uint64_t task, uint64_t ai) {
         if (rd(sc.pid, a ? ai : task, b, sizeof b)) continue;
         for (int i = 0, n = 0; i < LN_W; i++) {
             if (b[i]) n += snprintf(s + n, sizeof s - n, " %x=%x", i * 4, b[i]);
-            if (n && (n > 200 || i == LN_W - 1)) { logmsg("INFO", "driver: dump %s %s%s", who, a ? "block" : "task", s); n = 0; }
+            if (n && (n > 200 || i == LN_W - 1)) { if (!strcmp(who, "police")) pl_log("dump %s%s", a ? "block" : "task", s); else logmsg("INFO", "driver: dump %s %s%s", who, a ? "block" : "task", s); n = 0; }
         }
     }
 }
@@ -768,7 +788,7 @@ static struct {
     float ped[24][3];
 } pl;
 static void pl_line(const char *what, int i) {
-    logmsg("INFO", "police: %s: type 0x%x, style 0x%08x, racing %u, pace %u, %.0f to %.0f km/h, seen %u, after you %u, first at %u s", what, pl.t[i].type,
+    pl_log("%s: type 0x%x, style 0x%08x, racing %u, pace %u, %.0f to %.0f km/h, seen %u, after you %u, first at %u s", what, pl.t[i].type,
            pl.t[i].style, pl.t[i].race, pl.t[i].pace, (double)pl.t[i].lo * 3.6, (double)pl.t[i].hi * 3.6, pl.t[i].seen, pl.t[i].you, pl.t[i].first);
 }
 /* the way of driving most of those who were after the player had, at speed: a parked one or a road block is none */
@@ -792,15 +812,18 @@ static int pl_learn(void) {
 static void pl_end(void) {
     int after = 0;
     pl.on = 0;
+    pl_log("== %lu s read, %d ways of driving ==", (pl.next - pl.from) / 1000ul, pl.n);
     for (int i = 0; i < pl.n; i++) { pl_line("sum", i); after |= pl.t[i].you > 0; }
-    if (pl_learn()) ad_say("OK", "police read");
-    else ad_say("WARN", after ? "too little seen of the police" : "nobody was after you");
+    const char *say = pl_learn() ? "police read" : after ? "too little seen of the police" : "nobody was after you";
+    pl_log("== end: %s ==", say);
+    ad_say(say[0] == 'p' ? "OK" : "WARN", say);
 }
 static void pl_ask(uint32_t pid, uint64_t base, unsigned long now) {
     if (pl.on) { pl_end(); return; }
     if (sc_open(pid, base)) { ad_say("WARN", "another mod is in the way"); return; }
     memset(&pl, 0, sizeof pl);
     pl.on = 1; pl.pid = pid; pl.next = pl.from = now;
+    pl_log("== start: reading the police ==");
     ad_say("OK", "reading the police");
 }
 static uint32_t pl_race(uint32_t id) { /* the vehicle block the game's 0x150 finds, +0x10 bit 17; 9 = not known */
@@ -824,7 +847,7 @@ static void pl_peds(unsigned long now) { /* ability, aggressiveness and racing v
         for (k = 0; k < pl.np && memcmp(pl.ped[k], f, 12); k++) ;
         if (k < pl.np) continue;
         memcpy(pl.ped[pl.np++], f, 12);
-        logmsg("INFO", "police: a driver with ability %.2f, aggressiveness %.2f, racing %.2f, first at %lu s", (double)f[0], (double)f[1], (double)f[2], (now - pl.from) / 1000ul);
+        pl_log("a driver with ability %.2f, aggressiveness %.2f, racing %.2f, first at %lu s", (double)f[0], (double)f[1], (double)f[2], (now - pl.from) / 1000ul);
     }
 }
 static void pl_look(unsigned long now) {
@@ -869,7 +892,7 @@ static void pl_look(unsigned long now) {
             if (pl.dumps < 4) { pl.dumps++; ln_dump("police", task, v[0] + i * v[1]); }
         } else if (pl.t[k].seen == 1) pl_line("new", k);
     }
-    if (cars != pl.cars && (now - pl.from) / 1000ul % 10 == 0) logmsg("INFO", "police: %d cars drive around you", cars);
+    if (cars != pl.cars && (now - pl.from) / 1000ul % 10 == 0) pl_log("%d cars drive around you", cars);
     pl.cars = cars;
     pl_peds(now);
 }
@@ -906,7 +929,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (ey.runs && ey.pid != pid) ey_stop();
     if (ad.pid && ad.pid != pid) { memset(&ad, 0, sizeof ad); g_ad_say[0] = 0; }
     if (ln.on && ln.pid != pid) ln.on = 0;
-    if (pl.on && pl.pid != pid) pl.on = 0;
+    if (pl.on && pl.pid != pid) { pl.on = 0; pl_log("== end: the game was closed, %d ways of driving ==", pl.n); }
     if (sc.pid && sc.pid != pid) { memset(&sc, 0, sizeof sc); g_va_say[0] = 0; }
     if (!B3) { g_va_ask = g_ad_ask = g_tv_ask = 0; return; }
     if ((a = g_va_ask)) { g_va_ask = 0; va_do(pid, base, a == 1); }
