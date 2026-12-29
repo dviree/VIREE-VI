@@ -9,7 +9,7 @@ in it explains that."""
 import base64, collections, json, multiprocessing, os, re, struct, sys, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import match_builds as M
-OLD = '/volume1/games/eboot-reference-002/ps5-reference-eboot.bin'
+OLD = '/volume1/games/eboot gta/eboot-reference-002/ps5-reference-eboot.bin'
 NEW = '/volume1/games/eboot gta/eboot-003/forge-output/eboot.bin'
 V = 0x400000
 CODE = [int(x, 16) - V for x in """
