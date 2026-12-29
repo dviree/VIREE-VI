@@ -949,6 +949,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         g_ad_ask = 0;
         if (a == 5) ln_ask(pid, base, now);
         else if (a == 6) pl_ask(pid, base, now);
+        else if (a == 8 && ad.mode == AD_RACE && !ad.gave && !rc_moved() && ad.wants && g_ad_type == (uint32_t)ad.wants) ad_say("OK", "ready, waits for the start"); /* once more on the grid: starting over would only cost the start */
         else if (a <= 2 || a == 7 || a == 8) { ln.on = 0; ad_start(pid, base, a == 7 ? AD_FLEE : a == 8 ? AD_RACE : a, now); }
         else if (ad.mode == AD_OFF) ;
         else if (a == 3) ad_end("OK", "off");
