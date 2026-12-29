@@ -14,6 +14,34 @@
       "author": "dviree",
       "details_url": "https://github.com/dviree/VIREE-VI/releases/tag/v2.0.97",
       "source": "https://github.com/dviree/VIREE-VI"
+    },
+    {
+      "id": "fruitbasket-port",
+      "name": "FruitBasket (port)",
+      "filename": "FruitBasket-port.elf",
+      "url": "https://github.com/dviree/FruitBasket-port/releases/download/v0.3.10-port1/FruitBasket-port.elf",
+      "description": "App store in the game's phone, for the newer game update. A changed build, not tested on a console yet. Load after VIREE VI and before GTA VI. Turn off VIREE VI's Menu in the phone first (web page, Car).",
+      "version": "v0.3.10-port1",
+      "last_update": "2026-12-29",
+      "category": "Game Patches",
+      "checksum": "5033cd7d7ff2ddffd4fce9892f521375add2058e0cc28005b7d435362024fad4",
+      "author": "hadobedo, port by dviree",
+      "details_url": "https://github.com/dviree/FruitBasket-port/releases/tag/v0.3.10-port1",
+      "source": "https://github.com/dviree/FruitBasket-port"
+    },
+    {
+      "id": "fruitbasket-port-fgng",
+      "name": "FGNG app for FruitBasket",
+      "filename": "install-fgng.elf",
+      "url": "https://github.com/dviree/FruitBasket-port/releases/download/v0.3.10-port1/install-fgng.elf",
+      "description": "Adds FGNG's settings to the game's phone and installs FGNG Community v1.0.0-lsfg4. Load once, after FruitBasket (port), with the game closed.",
+      "version": "v0.3.10-port1",
+      "last_update": "2026-12-29",
+      "category": "Game Patches",
+      "checksum": "e261cfff65653352bfe45800c289dd54e66ef8a2389cfc7d81af0639034ed854",
+      "author": "hadobedo, Swordpdf, johnnybarroso",
+      "details_url": "https://github.com/dviree/FruitBasket-port/releases/tag/v0.3.10-port1",
+      "source": "https://github.com/dviree/FruitBasket-port"
     }
   ]
 }
