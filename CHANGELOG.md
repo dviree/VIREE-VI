@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.101
+
+- **Racing lines** (asked for by the user): Drive the Race with AutoDrive 2.0 knows 18 courses (Beach Blast, Airport Run, Freeway Run, Little Cuba Run, Mural Tour, Port Cruise, Rialto Run, Shoreline, The Tunnel, Street race, and the loops in Gellhorn) and drives their practised racing line, with how fast each place can be taken. Lines from [Formula GTA](https://github.com/pancakeofwallst/formulagta) by pancakeofwallst (GPL-3.0-or-later). The course is known by its shape; on any other one it drives as before. On a known course it no longer slows down for road that it has not looked at yet, and uses more of the car's grip and brakes. In our simulator a lap of Beach Blast takes about 80 s in place of 91 s. Not confirmed on a console yet.
+
 ## v2.0.100
 
 - **Drive the Race lost the course at the start line** (the user's log of v2.0.99: "at 472 of 510 on the grid, on to 509", then "440 m beside the course, at 509 of 510"): a course that ends where it begins was read as one with an end. The grid stands before the line, so with Speed it up (Jason) the car went wrong seconds after every start. It is driven round now, lap after lap. One that goes from one place to another still ends at its finish. Not confirmed on a console yet.

@@ -15,6 +15,7 @@
 
 #include "../own.h"
 #include "pilot.h"
+#include "race_lines.h"
 #include "side_road.h"
 
 volatile int g_own_stop, g_own_state, g_own_turn;
@@ -131,6 +132,21 @@ std::vector<Vec> g_route;
 std::vector<double> g_routeZ;
 double g_lookedAround = -9;
 
+int g_course = -1;               // which practised racing line g_route is; -1: none
+std::vector<double> g_pace;      // and how fast each point of it is taken, see pilot::Line
+// The pace of each point of a line that was made from g_route.
+void paceOf(pilot::Line* line) {
+    if (g_pace.size() != g_route.size() || line->p.empty()) return;
+    gps::Place at;
+    if (!gps::place(g_route, line->p[0], line->ways[0], &at)) return;
+    double s = 0;
+    size_t i = 0;
+    for (size_t k = 0; k < line->p.size(); k++) {
+        const double wants = at.along + double(k) * pilot::Line::kStep;
+        while (i + 2 < g_route.size() && s + gps::length(g_route[i + 1] - g_route[i]) < wants) s += gps::length(g_route[i + 1] - g_route[i]), i++;
+        line->pace.push_back(g_pace[i]);
+    }
+}
 double roadHeight(double x, double y) {
     double best = 30, z = NAN;
     if (g_routeZ.size() != g_route.size()) return z;
@@ -377,6 +393,7 @@ struct OwnDriver {
         }
         now.set(way, me, nose, 420);
         if (now.length() < 24) now.set(way, me, {}, 420);  // it faces another way, and is some way off it
+        paceOf(&now);
         const bool gps = now.length() >= 24 && !t.gpsLost;
         if (gps) byGps = now, lineSeen = gpsSeen = g_clock;
         if (astray) {
@@ -1810,6 +1827,70 @@ uint64_t modelOf(const Vehicle&) {
 
 // ---- The trip ----
 
+// The practised racing line of a course (race_lines.h) in place of the game's own line, where that course is the one that is raced.
+size_t g_courseMany = 0;  // the points of it once round
+std::vector<Vec> courseLine(const race_lines::Track& c, std::vector<double>* z, std::vector<double>* pace) {
+    std::vector<Vec> all;
+    int32_t x = c.x, y = c.y;
+    for (int i = c.from; i < c.from + c.many; i++) {
+        const race_lines::Point& p = race_lines::kPoints[i];
+        x += p.dx, y += p.dy, all.push_back({x / 100., y / 100.});
+        if (z) z->push_back(p.z / 10.), pace->push_back(p.pace / 160.);
+    }
+    if (c.closed) {
+        all.push_back(all[0]);
+        if (z) z->push_back((*z)[0]), pace->push_back((*pace)[0]);
+    }
+    return all;
+}
+// How far the points of one way are from another that goes the same way, on average; 1e9 where one of them isn't on it. Every so many metres is enough.
+double apart(const std::vector<Vec>& a, const std::vector<Vec>& b) {
+    double sum = 0, next = 0, s = 0;
+    int n = 0, off = 0;
+    for (size_t i = 0; i + 1 < a.size(); i++) {
+        const Vec way = a[i + 1] - a[i];
+        const double l = gps::length(way);
+        if (s >= next && l > 0.01) {
+            gps::Place at;
+            const bool on = gps::place(b, a[i], way * (1 / l), &at) && !at.wrongWay && std::fabs(at.side) < 14;
+            if (on) sum += std::fabs(at.side); else off++;
+            n++, next = s + 40;
+        }
+        s += l;
+    }
+    return n < 5 || off > n / 20 ? 1e9 : sum / n;
+}
+void takeCourse() {
+    const double metres = gps::lengthOf(g_route);
+    const bool round = gps::length(g_route.front() - g_route.back()) < 40;
+    int best = -1, k = 0;
+    double least = 7;
+    for (const race_lines::Track& c : race_lines::kTracks) {
+        const int now = k++;
+        if (round ? gps::length(Vec{c.x / 100., c.y / 100.} - g_route[0]) > metres : gps::length(Vec{c.x / 100., c.y / 100.} - g_route[0]) > 120) continue;
+        const std::vector<Vec> line = courseLine(c, nullptr, nullptr);
+        if (round != (gps::length(line.front() - line.back()) < 40)) continue;  // one that ends beside its start isn't a round one yet: Freeway Run
+        if (std::fabs(gps::lengthOf(line) - metres) > 0.08 * metres) continue;
+        const double is = std::fmax(apart(line, g_route), apart(g_route, line));
+        if (is < least) least = is, best = now;
+    }
+    if (best < 0) return void(log("own driver: no practised racing line for this course: along the game's own"));
+    const std::vector<Vec> was = g_route;
+    const std::vector<double> wasZ = g_routeZ;
+    std::vector<double> z, pace;
+    std::vector<Vec> line = courseLine(race_lines::kTracks[best], &z, &pace);
+    if (!race_lines::kTracks[best].closed) {  // the grid may stand before it, and the finish behind it
+        const Vec in = line[1] - line[0], out = line.back() - line[line.size() - 2];
+        size_t a = 0, b = was.size();
+        while (a < was.size() && gps::dot(was[a] - line.front(), in) < -5 * gps::length(in) && gps::length(was[a] - line.front()) < 150) a++;
+        while (b > a && gps::dot(was[b - 1] - line.back(), out) > 5 * gps::length(out) && gps::length(was[b - 1] - line.back()) < 150) b--;
+        line.insert(line.begin(), was.begin(), was.begin() + long(a)), z.insert(z.begin(), wasZ.begin(), wasZ.begin() + long(a)), pace.insert(pace.begin(), a, 0.9);
+        line.insert(line.end(), was.begin() + long(b), was.end()), z.insert(z.end(), wasZ.begin() + long(b), wasZ.end()), pace.insert(pace.end(), was.size() - b, 0.9);
+    }
+    g_route = line, g_routeZ = z, g_pace = pace, g_courseMany = line.size(), g_course = best;
+    log("own driver: the course is %s: its practised racing line, %.1f m from the game's on average (Formula GTA)", race_lines::kTracks[best].name, least);
+}
+
 uint32_t g_routeSum = 0;
 double g_nextRoute = 0, g_routeAt = -99;
 void readRoute(const own_trip& t) {
@@ -1823,6 +1904,7 @@ void readRoute(const own_trip& t) {
     g_routeAt = g_clock;
     if (g_routeSum == was && !g_route.empty()) return;
     const auto at = [&](int i) { return Vec{points[size_t(i)][0], points[size_t(i)][1]}; };
+    g_course = -1, g_pace.clear();
     // It may be stored from its end. The waypoint is at the end; on a course it is the way that the car points.
     bool back = false;
     if (!t.race) back = gps::length(at(0) - Vec{t.to[0], t.to[1]}) < gps::length(at(n - 1) - Vec{t.to[0], t.to[1]});
@@ -1843,10 +1925,12 @@ void readRoute(const own_trip& t) {
         g_route.push_back(at(k)), g_routeZ.push_back(points[size_t(k)][2]);
     }
     if (g_route.size() < 2) return void((g_route.clear(), g_routeZ.clear()));
+    if (t.race) takeCourse();
     // A course that comes back to where it begins goes on there.
     if (t.race && gps::length(g_route.front() - g_route.back()) < 40 && gps::lengthOf(g_route) > 400) {
         double more = 0;
         for (size_t i = 1; more < 600 && i < g_route.size(); i++) more += gps::length(g_route[i] - g_route[i - 1]), g_route.push_back(g_route[i]), g_routeZ.push_back(g_routeZ[i]);
+        if (!g_pace.empty()) for (size_t i = g_pace.size(); i < g_route.size(); i++) g_pace.push_back(g_pace[i + 1 - g_courseMany]);
     }
     static int told = 0;
     if (told++ < 40) log("own driver: a way of %.0f m, %d points, %s", gps::lengthOf(g_route), n, back ? "read backwards" : "forwards");
@@ -1863,6 +1947,7 @@ void own_drive(const own_trip* t) {
     g_now = Trip(), g_now.vehicle.e[0] = t->car[0], g_now.vehicle.e[1] = t->car[1], g_now.ped.e[0] = t->me[0], g_now.ped.e[1] = t->me[1];
     g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0;
     g_controls = Controls(), g_controls.id = t->id;
+    g_course = -1, g_pace.clear();
     g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_seen.clear(), g_carCount = 0;
     g_frames = g_missed = 0, g_lastFrame = 0, g_heavy = g_loadSum = 0, g_hasExtra = g_clearTasks = false, g_hasNitrous = false;
     const double began = g_clock = own_now() - g_paused;

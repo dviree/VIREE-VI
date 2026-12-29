@@ -10,6 +10,7 @@
 #include <vector>
 #include "own.h"
 #include "own/pilot.h"
+#include "beach_blast.h"
 using gps::Vec;
 
 static const uint64_t OUT = 0x7000000000ull;
@@ -23,7 +24,8 @@ static struct World {
     std::vector<Vec> folk;           // m along and beside: they stand there
     int ran = 0; double least = 99;  // over how many; the slowest it was near one
     bool over = false;
-    double hill = 0;
+    double hill = 0, lo = -4.5, hi = 7.5;
+    double lap = 0, lapAt = 0; int laps = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
     bool race = false, back = false, held = false, twice = false;
@@ -62,7 +64,7 @@ static struct World {
         for (size_t i = 0; i < folk.size(); i++) if (gps::length(p - point(folk[i].x, folk[i].y)) < 0.35) return *car = 0x100 + int(i), true;
         find(p, &s, &d);
         *car = -1;
-        return d < -5.5 || d > 8.5;
+        return d < lo - 1 || d > hi + 1;
     }
 } w;
 
@@ -96,7 +98,7 @@ static void step(double dt) {
     std::copy(measured, measured + 4, car.turns);
     double s = w.s, d = w.d;
     w.find({w.x, w.y}, &s, &d, w.s);
-    if (w.race && s < w.s - w.length() / 2) w.gone += w.length();
+    if (w.race && s < w.s - w.length() / 2) w.gone += w.length(), w.laps++, w.lap = w.t - w.lapAt, w.lapAt = w.t;
     w.s = s, w.d = d, w.far = std::max(w.far, w.gone + s);
     if (w.t < w.grid) { w.v = 0; return; }
     if (!mine) { // the game's driver
@@ -116,10 +118,10 @@ static void step(double dt) {
     w.x += std::cos(w.course) * w.v * dt, w.y += std::sin(w.course) * w.v * dt, w.top = std::max(w.top, w.v);
     if (w.first < 0 && g_own_state == OWN_DRIVES) w.first = w.t;
     w.sinceWall++, w.sinceHit++;
-    if ((d > 7.5 || d < -4.5) && std::fabs(w.v) > 1) {
+    if ((d > w.hi || d < w.lo) && std::fabs(w.v) > 1) {
         if (w.sinceWall > 45) { w.walls++; if (g_show) printf("%.1f WALL s %.0f d %.1f v %.1f\n", w.t, s, d, w.v); }
         w.sinceWall = 0, w.v *= 0.9;
-        const Vec back = w.point(s, d > 0 ? 7.3 : -4.3); w.x = back.x, w.y = back.y;
+        const Vec back = w.point(s, d > 0 ? w.hi - 0.2 : w.lo + 0.2); w.x = back.x, w.y = back.y;
     }
     for (Other& o : w.cars) {
         if (!o.parked) { o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
@@ -201,7 +203,7 @@ int own_route(int slot, float (*p)[4], int most, uint32_t* sum) {
     if (slot != w.race) w.bad++;
     const int n = int(w.way.size());
     for (int i = 0; i < n; i++) { const int k = w.back ? n - 1 - i : i; p[i][0] = float(w.way[k].x), p[i][1] = float(w.way[k].y), p[i][2] = float(w.height(w.at[k])), p[i][3] = 0; }
-    return *sum = 5, n;
+    return *sum = unsigned(n), n;
 }
 int own_cars(own_car* c, int) {
     c[0] = {0x1000, 0x9000, 0x40007, {float(w.x), float(w.y), float(w.height(w.s) + 0.5)}, {float(std::cos(w.nose)), float(std::sin(w.nose))}};
@@ -294,6 +296,17 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     go("a race, round and round", 150);
     CHECK(w.gone > 2 * w.length() && !w.walls && !w.bad, "a race: waits for the start, and goes round without a stop where it began");
     CHECK(w.top > 38, "a race: fast");
+    }
+    for (int known = 0; known < 2; known++) PART {  // Formula GTA's practised racing line, and the same course 3 km away, where nobody knows it
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5;
+        for (const auto& p : BEACH) { const Vec at{p[0] + (known ? 0 : 3000), p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+        w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+        w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+        go(known ? "Beach Blast, its racing line" : "Beach Blast, as a course nobody knows", 260);
+        printf("     the last lap: %.1f s\n", w.lap);
+        CHECK(w.laps >= 2 && !w.bad && w.walls <= 1, known ? "racing line: round and round, off the walls" : "no racing line: goes round all the same");
+        CHECK(known ? w.lap < 86 : w.lap > 87, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
     }
     PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
     g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
