@@ -1,7 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **AutoDrive V** is the new name of AutoDrive 2.0, the driver with the new racing AI. Same choice as before, your setting is kept.
+- **Three driving types**: AutoDrive 2.0, Speed it up (Jason) and **AutoDrive V**, which is 2.0 with the racing AI. If you had AutoDrive V, choose it again.
+- **Faster races**: rivals on Easy no longer crawl at 70 km/h in front of you, and Jason keeps his fast driving after the start.
+- **No more creeping on known courses**: it follows the practised racing line past things it took for a wall.
+- **AutoDrive V learns twice as fast**, up to 20 % more speed in a bend.
 
 Not confirmed on a console yet.
 

@@ -167,7 +167,7 @@ static void *hs_thread(void *x) {
         if (!assist && !jason && begun > 1) { begun = 1; as_look(now, (float[2]){ 0.f, 0.f }, (float[2]){ 1.f, 0.f }, -1, &set); as_end(); }
         if (!jason) nitro = 0;
         if ((assist || jason) && !begun) {
-            struct own_trip t = { { hs.me.a, hs.me.b }, { hs.car.a, hs.car.b }, hs.id, 1, 1, { 0.f, 0.f, 0.f }, 0 };
+            struct own_trip t = { { hs.me.a, hs.me.b }, { hs.car.a, hs.car.b }, hs.id, 1, 1, { 0.f, 0.f, 0.f }, 0, 0 };
             ey.t.car[0] = hs.car.a; ey.t.car[1] = hs.car.b; /* whose the game's list of vehicles is asked for */
             begun = 1;
             as_begin(&t, now);

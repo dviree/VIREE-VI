@@ -23,7 +23,7 @@ static struct World {
     std::vector<Other> cars;
     std::vector<Vec> folk;           // m along and beside: they stand there
     int ran = 0; double least = 99;  // over how many; the slowest it was near one
-    bool over = false;
+    bool over = false, craft = true;
     double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
     double lap = 0, lapAt = 0; int laps = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
@@ -53,6 +53,14 @@ static struct World {
             const Vec e = to - w * k;
             if (const double q = gps::dot(e, e); q < best) best = q, *s = at[i] + k * l, *d = gps::dot(e, gps::leftOf(w)) / l;
         }
+    }
+    std::vector<double> ramps;  // only the rays meet them: 10 m wide, across the course at so many m
+    bool ramp(Vec p) const {
+        if (ramps.empty()) return false;
+        double s = 0, d = 0;
+        find(p, &s, &d);
+        for (double r : ramps) if (std::fabs(s - r) < 0.6 && std::fabs(d) < 5) return true;
+        return false;
     }
     double height(double s) const { return 10 + hill * std::sin(s / 60); }
     bool solid(Vec p, int* car) const {
@@ -171,7 +179,7 @@ int own_ask(own_op* o, int n) {
             for (double k = 0.02; k <= far && !hit; k += 0.12) {
                 const Vec at = a + (b - a) * (k / far);
                 int which = -1, from = -1;
-                if (!w.solid(at, &which)) continue;
+                if (!w.solid(at, &which) && !w.ramp(at)) continue;
                 if (which >= 0 && q.a[5] == 0x500 + uint64_t(which)) continue;
                 (void)from;
                 hit = 1;
@@ -242,7 +250,7 @@ static void road(const std::vector<std::pair<double, double>>& parts) { // m, an
     w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = 0.3;
 }
 static void go(const char* what, double seconds) {
-    own_trip t = {{0x1E, 0x1F}, {0x3E, 0x3F}, 0x40007, w.race, w.race, {float(w.way.back().x), float(w.way.back().y), 10}, w.over};
+    own_trip t = {{0x1E, 0x1F}, {0x3E, 0x3F}, 0x40007, w.race, w.race, {float(w.way.back().x), float(w.way.back().y), 10}, w.over, w.craft};
     w.stopAt = seconds, g_own_stop = 0, g_thinks = 0;
     if (g_show) printf("==== %s\n", what);
     own_drive(&t);
@@ -351,6 +359,27 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         w.find({w.x, w.y}, &s, &d);
         printf("     8 s after the start: %.0f m, %.1f m beside, %.0f km/h\n", w.gone + w.s, d, w.v * 3.6);
         CHECK(!w.walls && !w.bad && std::fabs(d) < 4 && w.v > 30, "from the grid straight into the course");
+    }
+    PART {  // AutoDrive 2.0: the same course without what AutoDrive V knows of racing
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = false;
+        for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+        w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+        w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+        go("AutoDrive 2.0 on its racing line", 260);
+        printf("     the last lap: %.1f s\n", w.lap);
+        bool kept = false; for (const auto& [k, v] : g_file) kept |= !k.compare(0, 6, "bends_");
+        CHECK(!kept && !w.walls && !w.bad && w.lap > 86.5 && w.lap < 90, "AutoDrive 2.0: as before, and learns no bends");
+    }
+    PART {  // Airport Run on the console: ramps that looks take for a wall, on a practised line
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.ramps = {500, 1100, 1700};
+        for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+        w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+        w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+        go("ramps on the racing line", 190);
+        printf("     the last lap: %.1f s\n", w.lap);
+        CHECK(w.laps >= 1 && w.lap < 95 && !w.walls && !w.bad, "over them, along its line");
     }
     PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
     g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
