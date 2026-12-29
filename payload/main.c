@@ -1131,6 +1131,8 @@ int main(void) {
                            g_late_n ? ", before the patches that wait 45 s" : "");
                     focus_gone(pid, now);
                     ph_gone();
+                    if (ey.runs) ey_stop();
+                    helps_gone();
                 }
                 g_late_n = 0;
                 pid = 0; base = 0;

@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.100
+
+- **Drive the Race lost the course at the start line** (the user's log of v2.0.99: "at 472 of 510 on the grid, on to 509", then "440 m beside the course, at 509 of 510"): a course that ends where it begins was read as one with an end. The grid stands before the line, so with Speed it up (Jason) the car went wrong seconds after every start. It is driven round now, lap after lap. One that goes from one place to another still ends at its finish. Not confirmed on a console yet.
+- **The driving help and our own driver stop when the game is closed** (the same log: "DMAP write failed" 20 times a second until the next game was attached).
+
 ## v2.0.99
 
 - **The screen stayed black after the trip to the gym** (reported by the user, The Y Hotel, D-pad Up): D-pad Up also opens the phone, so the phone opened on the same press as the trip began. The trip went well, the screen never came back. As in Derksniff's mod the buttons of the choice are now kept from the game while it is shown, and until the button is let go. No trip starts while the phone is up. After every trip the ELF looks whether the screen is light again, and takes the fade back once more if not; the log says it. Not confirmed on a console.
