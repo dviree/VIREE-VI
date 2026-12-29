@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.108
+
+- **Faster reversing** (`fast_reverse`, page Car, Driving help, off by default): while you hold L2 and roll backwards the car is pushed backwards too, by 5 or 8 m/s2, fading out towards 60 or 90 km/h. Lets go with L2, the handbrake or gas. Cars only.
+- The tests on GitHub run at the same time (`tests/all.sh`): a release is out sooner.
+
 ## v2.0.107
 
 - **Drive the race: a proper start** (the user's log of v2.0.104, Beach Blast, four starts): the grid is 26 m beside the course and points 57 degrees off its way. Our driver took itself for lost there, crept for the line at 24 km/h, or backed up behind the car in front. Now a curve leads from the grid into the course, and it drives along that. In the simulator it is 79 m further 8 s after the start.

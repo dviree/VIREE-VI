@@ -34,39 +34,11 @@ jobs:
       - name: Emulator tests
         run: python3 tests/emulate.py src/PPSA38500.xml
 
-      - name: Payload tables (must match the XML) and tests
+      - name: Tables, tests and the payload ELF, at the same time
         run: |
-          python3 tools/gen_payload.py --check
-          python3 tools/b3.py --check
-          python3 tools/station.py --check
-          python3 tools/focus.py --check
-          python3 tools/leonida.py --check
-          python3 tools/calls.py --check
-          python3 tools/eyes.py --check
-          python3 tools/phone.py --check
-          python3 tests/emulate_payload.py
-          python3 tests/emulate_station.py
-          python3 tests/emulate_focus.py
-          python3 tests/emulate_leonida.py
-          python3 tests/emulate_calls.py
-          python3 tests/emulate_eyes.py
-          python3 tests/emulate_phone.py
-          python3 tests/check_npc_rvas.py
-          python3 tests/emulate_b3.py
-          gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o /tmp/xp_ptw -lpthread && /tmp/xp_ptw
-          gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host
-          g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/assist_host.cpp payload/own/assist.cpp -o /tmp/xp_assist && /tmp/xp_assist
-          g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/own_host.cpp payload/own/driver.cpp -o /tmp/xp_own
-          for k in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do /tmp/xp_own $k & p="$p $!"; done; for i in $p; do wait $i; done
-
-      - name: Build payload ELF
-        run: |
-          sudo apt-get update && sudo apt-get install -y clang lld llvm
-          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
-          sudo unzip -q -d /opt ps5-payload-sdk.zip
           V="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}"
-          V="${V#v}"
-          make -C payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk XP_VERSION="${V:-dev}"
+          export V="${V#v}"
+          bash tests/all.sh 'sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm && wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip && sudo unzip -q -d /opt ps5-payload-sdk.zip && make -C payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk XP_VERSION="${V:-dev}"'
           sha256sum payload/VIREE_VI.elf
 
       - uses: actions/upload-artifact@v4
