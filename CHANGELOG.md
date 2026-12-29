@@ -2,6 +2,14 @@
 
 What each release said when it came out.
 
+## v2.0.106
+
+- **Race Assist** (page Race; `race_assist` and eleven more in config.txt, off by default): you steer, it does the gas and the brakes in a race with a course. The speeds come from the bends of the course (or of the practised racing line on the 18 courses that have one), the grip, the rain and what it has learned of the car. It tells the car only its throttle and brakes; there is no code in it that steers, pulls the handbrake or backs up. L2 is yours at once, R2 counts while pressed. It waits for the start, brakes for others only when there is no room to get past, and lets go when the race is over, off the course, in another car or when turned off. Brake for bends rests meanwhile. The page shows what it sees and does.
+- **Race Advantage** (`race_advantage`, off by default): in a race engine x1.25, brakes x1.5, traction and stability control, unless yours are set higher. Your settings are never written over.
+- **Brake strength**: our own limit of 40 m/s2 is gone, which made x2, x2.5 and x3 nearly the same at speed, and x1.25 and x1.5 are more than the hint they were. Now as Driving Overhaul does it where the car's own brake force cannot be set.
+- **Speed it up (Jason) uses nitrous** (`partner_nitro`, on by default) in cars that have it: from 50 km/h, 2.5 s of straight road ahead, sooner to get past somebody; not while braking, sliding, or with somebody close in front. The rules are AutoDriveUnlocked 2.0's (MIT). How full the tank is cannot be read on the PS5: when it goes out it rests for 10 s.
+- The release text only has what is new.
+
 ## v2.0.105
 
 - **Races: no more waiting behind others** (the user's log of v2.0.104, Beach Blast: three stops of about 10 s behind cars that stood on the course, until "it got nowhere"): in a race AutoDrive 2.0 waits 0.8 s in place of up to 9. With room beside them it drives past at once. Without, it backs off, turns towards the way past them and goes. Before, to stand behind somebody cost it nearly nothing when it chose its way, and it backed towards the racing line, back behind the same car. In the simulator it gets past three and four cars that halt right in front of it; the old one stayed behind the four. Not confirmed on a console yet.

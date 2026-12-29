@@ -127,6 +127,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
   </div>
   <div class="card">
     <h2>Driving help</h2>
+    <div class="row"><label>Race Assist<small>You only steer in races. On the page Race</small></label><button class="btn sec" onclick="document.querySelector('nav [data-p=race]').click();$('racard').scrollIntoView()">Open</button></div>
     <div class="row"><label>Brake for bends<small>You drive, the car brakes before a bend that you take too fast. In a race, or with a waypoint set. Handbrake: it lets go</small></label><select id="hp9" onchange="adset()"><option value="0">Off</option><option value="1">Light</option><option value="2">Strong</option></select></div>
     <div class="row"><label>Traction control<small>Less engine power while the wheels spin. Sport lets them spin more</small></label><select id="hp10" onchange="adset()"><option value="0">Off</option><option value="1">Normal</option><option value="2">Sport</option></select></div>
     <div class="row"><label>Stability control<small>Less engine power while the car slides. Not while you pull the handbrake</small></label><select id="hp11" onchange="adset()"><option value="0">Off</option><option value="1">Normal</option><option value="2">Sport</option></select></div>
@@ -155,6 +156,28 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="bar" style="margin-top:0"><button class="btn" onclick="car('race')">Drive the race</button><button class="btn sec" onclick="car('stop')">Stop</button></div>
     <div class="dim" id="racesay" style="margin-top:10px"></div>
     <div class="dim" style="margin-top:8px">Start the race in the game, sit on the grid and press Drive the race. Our driver follows the course. Touch the left stick, L2 or R2 to take over. Fastest with the driving type AutoDrive 2.0, in the Car tab.</div>
+  </div>
+  <div class="card" id="racard">
+    <h2>Race Assist</h2>
+    <div class="row"><label>Race Assist<small>You only steer. Gas and brakes are done for you in a race. Press L2 and it lets go at once</small></label><select data-ra="race_assist"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Mode<small>How hard it takes the bends</small></label><select data-ra="race_assist_mode"><option value="1">Comfort</option><option value="2">Sport</option><option value="3">Racing</option><option value="4">Aggressive Racing</option></select></div>
+    <div class="row"><label>Top speed</label><select data-ra="race_assist_max_speed"><option value="0">No limit</option><option value="120">120 km/h</option><option value="160">160 km/h</option><option value="200">200 km/h</option><option value="250">250 km/h</option><option value="300">300 km/h</option></select></div>
+    <div class="row"><label>Automatic gas</label><select data-ra="race_assist_auto_throttle"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Automatic brakes</label><select data-ra="race_assist_auto_brake"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Grip in bends<small>Lower if the car slides out of bends</small></label><select data-ra="race_assist_corner_grip"><option value="70">70 %</option><option value="80">80 %</option><option value="85">85 %</option><option value="90">90 %</option><option value="95">95 %</option><option value="100">100 %</option><option value="105">105 %</option><option value="110">110 %</option></select></div>
+    <div class="row"><label>Brakes earlier by<small>Raise if it brakes too late</small></label><select data-ra="race_assist_brake_margin"><option value="0">0 %</option><option value="5">5 %</option><option value="10">10 %</option><option value="15">15 %</option><option value="20">20 %</option><option value="30">30 %</option><option value="40">40 %</option></select></div>
+    <div class="row"><label>Avoid collisions<small>Brakes for a car only when you can no longer get past it</small></label><select data-ra="race_assist_collision_avoidance"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Racing line speeds<small>Uses the practised racing line on the 18 courses that have one</small></label><select data-ra="race_assist_racing_line"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Learns your car<small>How it brakes, grips and pulls. Kept for each car</small></label><select data-ra="race_assist_adaptive_learning"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Slower in rain</label><select data-ra="race_assist_rain_adjustment"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Your gas counts<small>While you press R2 it is your gas</small></label><select data-ra="race_assist_manual_override"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="dim" id="rastate" style="margin-top:10px"></div>
+    <div id="ralive" class="hide"></div>
+  </div>
+  <div class="card">
+    <h2>Race Advantage</h2>
+    <div class="row"><label>Race Advantage<small>Only in races: engine x1.25, brakes x1.5, traction control and stability control. Your own settings count where they are higher, and are back after the race</small></label><select data-ra="race_advantage"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>Nitrous with Speed it up (Jason)<small>He uses it on straights and to get past others, in cars that have it</small></label><select data-ra="partner_nitro"><option value="0">Off</option><option value="1">On</option></select></div>
   </div>
   <div class="card">
     <h2>Settings</h2>
@@ -194,7 +217,8 @@ const WX={leonida_weather_fix:'Weather fix (Leonida): frees weather that is stuc
 const LBL={sprint_indoors:'Sprint indoors (hotels, houses and shops)',hotel_travel:'Teleport at the hotels: Bayside Apartments, The Y Hotel, Pegassi Residences (D-pad at the door)',manifesticks:'Manifesticks in the shops, 5 dollars (needs Remove Regional Censorship)',coke_baggie:'Coke Baggie works (needs Remove Regional Censorship)',max_focus_save:'Max Focus 4/4 in the save (turn off = your own level back)',water_sun_fix:'Water Sun Fix (clouds dim the sun on the water)',pro_auto:'PS5 Pro: PSSR sky fix by itself',auto_update:'Updates itself through Payload Manager',web_ui:'Web page (port 4206)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
 const HPK=['steady_launch','steady_corner','steady_bikes','steady_rain','engine_power','sturdy_vehicle','tyres_never_burst','seatbelt','auto_indicators','brake_for_bends','traction_control','stability_control','brake_strength','launch_control','launch_revs','driving_times'],HPD='1101010111000010';
-const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed','driver_style','driver_speed','driver_aggressiveness','police_style','police_speed','police_race','give_way','speed_on_tv','police_evasion','fair_races','auto_flash','quiet_siren','cinematic_drive','phone_menu',...HPK];
+const RAK={race_assist:0,race_assist_mode:3,race_assist_max_speed:0,race_assist_auto_throttle:1,race_assist_auto_brake:1,race_assist_corner_grip:95,race_assist_brake_margin:10,race_assist_collision_avoidance:1,race_assist_racing_line:1,race_assist_adaptive_learning:1,race_assist_rain_adjustment:1,race_assist_manual_override:1,race_advantage:0,partner_nitro:1};
+const HIDE=['no_yellow_tint','custom_radio','radio_volume','radio_mode','radio_station','autodrive_type','autodrive_speed','driver_style','driver_speed','driver_aggressiveness','police_style','police_speed','police_race','give_way','speed_on_tv','police_evasion','fair_races','auto_flash','quiet_siren','cinematic_drive','phone_menu',...HPK,...Object.keys(RAK)];
 let cfg=[],playing=false;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
@@ -222,7 +246,7 @@ function render(){
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
- $('ad_type').value=g('autodrive_type')=='partner'?'partner':'racing';$('gw').value=g('give_way')||'1';$('gf').value=g('police_evasion')||'1';$('fr').value=g('fair_races')||'1';$('af').value=g('auto_flash')||'2';$('qs').value=g('quiet_siren')||'0';$('cn').value=g('cinematic_drive')||'1';$('phm').value=g('phone_menu')||'1';HPK.forEach((k,i)=>$('hp'+i).value=g(k)||HPD[i]);adtxt();
+ $('ad_type').value=g('autodrive_type')=='partner'?'partner':'racing';$('gw').value=g('give_way')||'1';$('gf').value=g('police_evasion')||'1';$('fr').value=g('fair_races')||'1';$('af').value=g('auto_flash')||'2';$('qs').value=g('quiet_siren')||'0';$('cn').value=g('cinematic_drive')||'1';$('phm').value=g('phone_menu')||'1';HPK.forEach((k,i)=>$('hp'+i).value=g(k)||HPD[i]);document.querySelectorAll('[data-ra]').forEach(e=>{const k=e.dataset.ra,v=String(g(k)||RAK[k]);if(![...e.options].some(o=>o.value==v))e.add(new Option(v,v));e.value=v});adtxt();
  $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
  const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
  $('rhint').textContent=so?'Pick the station VIREE VI on the radio wheel in the car.':'Turn the game radio to Off while your music plays.';
@@ -232,6 +256,10 @@ const CARW={'reading the police':'Reading: get stars and let them chase you by c
 const say=t=>t?CARW[t]||t[0].toUpperCase()+t.slice(1):'';
 function adtxt(){$('adt').textContent=ADT[$('ad_type').value]}
 async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&way=${$('gw').value}&flee=${$('gf').value}&fair=${$('fr').value}&flash=${$('af').value}&quiet=${$('qs').value}&cine=${$('cn').value}&phone=${$('phm').value}&help=${HPK.map((k,i)=>$('hp'+i).value).join('')}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Error: '+e.message)}}
+document.querySelectorAll('[data-ra]').forEach(e=>e.onchange=async()=>{const k=e.dataset.ra;try{await api(`/api/race?k=${k}&v=${e.value}`,{method:'POST'});const c=cfg.find(x=>x.k==k);if(c)c.v=e.value;raLive()}catch(x){toast('Error: '+x.message);loadCfg()}});
+async function raLive(){try{const r=await (await api('/api/race')).json(),on=r.on&&r.route,yn=x=>x?'Yes':'No';
+ $('rastate').textContent=!r.on?'Race Assist is off':(r.drives?'✓ ':'')+say(r.state)+(r.advantage?' · Race Advantage is on':'');$('ralive').classList.toggle('hide',!on);
+ if(on)$('ralive').innerHTML=[['Speed',r.speed+' km/h'],['Target speed',r.target+' km/h'],['Next corner',r.corner<0?'–':r.corner+' km/h'],['Distance to it',r.corner<0?'–':r.corner_at+' m'],['Throttle',r.throttle+' %'],['Brake',r.brake+' %'],['Estimated grip',r.grip+' m/s²'],['Estimated braking',r.braking+' m/s²'],['Race route found',yn(r.route)+(r.line?', with racing line':'')],['Brakes because of',r.why||'–'],['You steer',yn(r.steering)]].map(([a,b])=>`<div class="row"><label>${a}</label><span>${esc(String(b))}</span></div>`).join('')}catch(e){$('rastate').textContent='Cannot reach the PS5'}}
 function adset(){adtxt();car('set')}
 const WHY={later:'goes in 45 seconds after the game starts',read:'the game memory could not be read',busy:'the place is used by another mod',code:'the game code looks different (another mod?)',
  write:'could not be written in full, restart the game',unmapped:'not for this version of the game',build:'unknown game version',
@@ -275,7 +303,7 @@ function copyLog(){let t='';try{const x=new XMLHttpRequest();x.open('GET','/api/
 const a=document.createElement('textarea');a.value=t;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;font-size:16px;opacity:0';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,t.length);
 let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();toast(ok?'Copied: '+Math.max(1,Math.round(t.length/1024))+' kB. Paste it in the chat':'The browser did not copy')}
 async function loadLog(q=''){const t=await (await api('/api/log'+q)).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
-loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'–':v+' km/h'}catch(e){$('kmh').textContent='–'}},700);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
+loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'–':v+' km/h'}catch(e){$('kmh').textContent='–'}},700);setInterval(()=>{if(!$('p-race').classList.contains('hide')&&!document.hidden)raLive()},500);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
 </script>
 </body>
 </html>
