@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.98
+
+- **VIREE VI's icon in the phone beside FruitBasket** (reported by the user: the menu in the place of News did not work): FruitBasket adds parts of its own to the home screen (a card, a name, a second page), and our icon was only found by counting the game's own 23 parts. With FruitBasket in the game it is now found by the shape of the icons. Menu in the phone no longer needs to be off. The log says what the home screen looks like then ("phone: another home screen"). Not confirmed on a console.
+
 ## v2.0.97
 
 - **Flee the Cops** (asked for by the user): the button Get away from the police on the page Car is replaced by it, and the phone's menu has it too, as a row of its own after Drive the Race. It is the flight of v2.0.96: the game's own while they see you, our roads when they have lost you. The setting that does it by itself with stars is called Flee the Cops automatically. Not confirmed on a console.

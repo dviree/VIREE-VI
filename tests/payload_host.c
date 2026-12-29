@@ -1438,6 +1438,17 @@ int main(void){
       strcpy((char*)MEM+NM,"memory:$3,777088,0:str(1063842)"); PH(2300); KEY(PB_CROSS); CHECK(ph.paused && !g_ad_ask && !U32(SC_PADBLK), "phone: the map is over it: its buttons are the game's"); strcpy((char*)MEM+NM,"memory:$1,824569,0:str"); PH(2300);
       down=PB_CIRCLE; PH(400); CHECK(!ph.open && U32(SC_PADBLK)&PB_CIRCLE, "phone: Circle: back, and the game does not see it while it is held"); down=0; PH(300); CHECK(pg_shown()==1 && pg_seen("VIREE VI") && pw.discs==3 && U32(SC_PADBLK)==PB_CROSS, "phone: the home screen again");
       U64(HC+0xe0)=5; PH(400); CHECK(!pw.discs && !pg_shown() && !U32(SC_PADBLK), "phone: another app is open: nothing of ours"); U64(HC+0xe0)=37; PH(300); CHECK(pw.discs==3, "phone: home again");
+      { /* another mod's parts: 26 more before the icons, 16 of them a page of tiles, and a card after them */
+        const uint32_t HB=0xc310000, NB=0xc311000; memset(MEM+HB,0,0x8000); float sx=512.f/864.f; int np=23+26+14+1;
+        #define PART(i,x,y,w,h,on) do{ uint32_t c=NB+(i)*0xc0; U64(HB+(i)*16)=c; U64(c+0x48)=c+0x60; U64(c+0x60+0x28)=c+0x10; U32(c+0x50)=(on)?0x10000:0; F32(c+0x60)=20*(x); F32(c+0x64)=20*(y); F32(c+0x68)=20*((x)+(w)); F32(c+0x6c)=20*((y)+(h)); }while(0)
+        #define TILES(k,p1) do{ for(int i=0;i<23+10;i++) PART(i,0.f,0.f,50.f,20.f,1); PART(14,332.f,1296.f,200.f,60.f,1); for(int i=0;i<16;i++) PART(33+i,i%4*200+40.f,i/4*220+300.f,144.f,144.f,!(p1)); \
+          for(int i=0;i<14;i++) PART(49+i,i%4*200+40.f,i/4*220+300.f,i==(k)?152.f:144.f,i==(k)?152.f:144.f,p1); PART(63,40.f,1100.f,700.f,120.f,1); }while(0)
+        TILES(2,1); U64(HC+0xd8)=HB; U64(HC+0xe0)=np; PH(2500); CHECK(!pw.discs && !ph.other, "phone: a home screen that is not known, no other mod: nothing of ours"); MEM[PH_OTHER]=0xe9; PH(2600); CHECK(ph.other && ph.apps==14 && ph.sel==2 && pw.discs>=2 && !U32(SC_PADBLK), "phone: beside another mod's parts: our icon is there");
+        { float x=20*(1*200+40)*sx/20; CHECK(pw.disc[0][0]>x-1 && pw.disc[0][0]<x, "phone: and on News"); }
+        TILES(9,1); PH(300); CHECK(pg_seen("VIREE VI") && U32(SC_PADBLK)==PB_CROSS && !U32(NB+14*0xc0+0x50), "phone: beside it: ours has the focus, the game's word is away"); KEY(PB_CROSS); CHECK(ph.open, "phone: beside it: the menu opens"); KEY(PB_CIRCLE); PH(300); CHECK(!ph.open, "phone: beside it: and back");
+        TILES(9,0); PH(500); CHECK(!pw.discs && !pg_shown() && !U32(SC_PADBLK), "phone: beside it: its second page: nothing of ours"); TILES(9,1); PH(300); CHECK(pw.discs==3, "phone: beside it: the first page again");
+        PART(63,0.f,0.f,864.f,1536.f,1); PH(500); CHECK(!pw.discs && !U32(SC_PADBLK), "phone: beside it: an app over it: nothing of ours");
+        U64(HC+0xd8)=HA; U64(HC+0xe0)=37; PH(500); CHECK(pw.discs==3, "phone: the game's own home screen again"); MEM[PH_OTHER]=0; }
       KEY(PB_CROSS); CHECK(ph.open, "phone: the menu"); U32(ML+0x1c)=1; { int r=pw.runs; PH(300); CHECK(!ph.obj && !U64(PHB) && !U32(SC_PADBLK) && pw.runs==r, "phone: put away: nothing more, every button is the game's"); }
       { int n=pw.n; U32(ML+0x1c)=2; FOCUS(9); PH(500); CHECK(pw.n>n && !ph.open && pw.discs==3 && pg_seen("VIREE VI"), "phone: up again: made anew"); }
       g_ad_ask=1; cg.way=1; cg.pos[0]=1000; cg.speed=20; DRV(400); CHECK(ad.mode==AD_WAY && ad.pad && U64(SC_PAD_SLOT)==SC_PADR, "phone: Auto Drive has the controller too"); g_ad_ask=3; DRV(400); CHECK(ad.mode==AD_OFF && !ad.pad && U64(SC_PAD_SLOT)==SC_PADR, "phone: and the phone keeps it");

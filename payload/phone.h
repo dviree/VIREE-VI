@@ -34,7 +34,7 @@ static struct {
     struct ph_slot want[PH_NSLOTS], have[PH_NSLOTS]; uint8_t made[PH_NSLOTS], left[PH_NSLOTS];
     int nwant, shape, label; unsigned long shape_at; float shape_box[4]; int shape_sel;
     /* the home screen */
-    int apps, sel; float box[4]; unsigned long home, focus;
+    int apps, sel; float box[4]; unsigned long home, focus, told_at, other_at, search_at; int other;
     /* the menu */
     int open, row, top, armour; uint32_t held, wait; unsigned long seen[16], since, again, type_at;
 } ph;
@@ -152,13 +152,77 @@ static int ph_look(uint64_t arr, int n, unsigned long now) {
             if (w > best) { second = best; best = w; sel = i; } else if (w > second) second = w;
         }
     }
-    if (!ok[PH_NEWS] || !ok[n - 1] || icons < PH_NEWS) return 0;
+    if (!ok[0] || !ok[PH_NEWS] || !ok[n - 1] || icons < PH_NEWS) return 0;
     if (ph.apps != n) logmsg("OK", "phone: %d icons on its home screen, ours is number %d", n, PH_NEWS + 1);
     ph.apps = n; ph.sel = best > second + .25f ? sel : -1; ph.home = now;
     for (int k = 0; k < 4; k++) ph.box[k] = b[PH_NEWS][k] * ((k & 1 ? PH_SY : PH_SX) / 20.f);
     return 1;
 }
-static uint64_t ph_label; /* the game's own word under the icons: "News" */
+/* Another mod has parts of its own on the home screen (FruitBasket: a card, a name, a second page of 16 tiles), so nothing is where it
+ * is counted from. Then the icons are looked for by their shape: a run of squares in rows of four. The game makes its own last, so the
+ * last run is its; when that one is hidden and another is not, the second page is up and News is not there. Not seen on a console. */
+enum { PH_WIDE = 320, PH_OTHER = 0x032643f0 }; /* PH_OTHER: where FruitBasket's jump stands when it is in */
+static uint64_t ph_label;
+static int ph_search(uint64_t arr, int n, unsigned long now) {
+    static uint64_t e[PH_WIDE * 2], nd[PH_WIDE];
+    static float b[PH_WIDE][4];
+    static int told, runs_told;
+    int at = -1, many = 0, runs = 0, seen = 0, lit = 0, sel = -1;
+    float best = 0.f, second = 0.f;
+    if (!ph.other && (!ph.other_at || now - ph.other_at >= 2000ul)) {
+        uint8_t c = 0;
+        ph.other_at = now;
+        ph.other = !rd(ph.pid, ph.base + PH_OTHER, &c, 1) && c == 0xe9;
+        if (ph.other) logmsg("INFO", "phone: FruitBasket is in the phone too");
+    }
+    if (!ph.other || now < ph.search_at) return 0;
+    ph.search_at = now + 200ul; /* nothing found: not at every look, it is a lot to read */
+    if (n > PH_WIDE) n = PH_WIDE;
+    for (int i = 0; i < n; i += 64) if (rd(ph.pid, arr + (uint64_t)i * 16, e + i * 2, (uint32_t)(n - i < 64 ? n - i : 64) * 16)) return 0;
+    for (int i = 0; i < n; i++) {
+        nd[i] = e[i * 2] < 0x100000 ? 0 : ph_node(e[i * 2]);
+        if (!nd[i] || rd(ph.pid, nd[i] + 0x50, b[i], 16)) { nd[i] = 0; memset(b[i], 0, sizeof b[i]); }
+        for (int k = 0; k < 4; k++) b[i][k] *= .05f;
+    }
+#define PH_CX(i) ((b[i][0] + b[i][2]) * .5f)
+#define PH_CY(i) ((b[i][1] + b[i][3]) * .5f)
+#define PH_NEAR(x, y) ((x) - (y) < 16.f && (y) - (x) < 16.f)
+#define PH_TILE(i) (nd[i] && b[i][2] - b[i][0] > 100.f && b[i][2] - b[i][0] < 200.f && PH_NEAR(b[i][2] - b[i][0], b[i][3] - b[i][1]))
+    for (int i = 0; i < n;) {
+        int k = 0;
+        while (i + k < n && PH_TILE(i + k) && (!k || (k & 3 ? PH_NEAR(PH_CY(i + k), PH_CY(i + k - 1)) && PH_CX(i + k) > PH_CX(i + k - 1) + 100.f
+                                                            : PH_NEAR(PH_CX(i + k), PH_CX(i + k - 4)) && PH_CY(i + k) > PH_CY(i + k - 4) + 100.f))) k++;
+        if (k > PH_NEWS) {
+            uint32_t f = 0;
+            rd(ph.pid, nd[i + PH_NEWS] + 0x40, &f, 4);
+            lit = f >> 16 & 1; seen |= lit; at = i; many = k; runs++;
+        }
+        i += k ? k : 1;
+    }
+    if (at >= 0) for (int i = at + many; i < n; i++) if (b[i][2] - b[i][0] >= 800.f && b[i][3] - b[i][1] >= 1200.f) return 0; /* an app over the whole screen */
+    if ((at < 0 && told < 3 && now - ph.told_at > 3000ul) || (at >= 0 && runs_told < 3 && ph.apps != many)) { /* for the log: what is there */
+        char l[900]; int o = 0;
+        if (at < 0) told++; else runs_told++;
+        ph.told_at = now;
+        for (int i = 0; i < n && o < 860; i++) if (nd[i] && b[i][2] > b[i][0]) o += snprintf(l + o, sizeof l - (size_t)o, " %d:%d,%d,%dx%d", i, (int)b[i][0], (int)b[i][1], (int)(b[i][2] - b[i][0]), (int)(b[i][3] - b[i][1]));
+        l[o] = 0;
+        logmsg("INFO", "phone: another home screen: %d parts, %d rows of icons, the last at %d with %d:%s", n, runs, at, many, l);
+    }
+    if (at < 0 || (seen && !lit)) return 0;
+    for (int i = 0; i < many; i++) {
+        float w = b[at + i][2] - b[at + i][0];
+        if (w > 144.3f && w < 170.f) { if (w > best) { second = best; best = w; sel = i; } else if (w > second) second = w; }
+    }
+    if (ph.apps != many) logmsg("OK", "phone: %d icons on its home screen beside another mod's, ours is number %d", many, PH_NEWS + 1);
+    ph.apps = many; ph.sel = best > second + .25f ? sel : -1; ph.home = now;
+    for (int k = 0; k < 4; k++) ph.box[k] = b[at + PH_NEWS][k] * (k & 1 ? PH_SY : PH_SX);
+    ph.search_at = 0;
+    ph_label = 0;
+    for (int i = 0; i < n && !ph_label; i++) /* the game's word: the first flat thing where ours is written */
+        if (nd[i] && b[i][2] - b[i][0] > 10.f && b[i][2] - b[i][0] < 500.f && b[i][3] - b[i][1] > 10.f && b[i][3] - b[i][1] < 100.f && PH_CX(i) > 380.f && PH_CX(i) < 484.f && PH_CY(i) > 1290.f && PH_CY(i) < 1370.f) ph_label = nd[i];
+    return 1;
+}
+/* ph_label: the game's own word under the icons: "News" */
 static int ph_home(unsigned long now) {
     struct ph_val root;
     uint64_t d, arr, n, e[128], m;
@@ -168,8 +232,8 @@ static int ph_home(unsigned long now) {
     if (rd(ph.pid, arr, e, (uint32_t)n * 16)) return 0;
     for (uint64_t i = 0; i < n; i++) {
         uint64_t c = e[i * 2], vt = c < 0x100000 ? 0 : ph_ptr(c);
-        if (vt < ph.base || vt > ph.base + 0x0e7c8000u || !(arr = ph_ptr(c + 0xd8)) || rd(ph.pid, c + 0xe0, &m, 8) || m < 24 || m > 64) continue;
-        if (!ph_look(arr, (int)m, now)) continue;
+        if (vt < ph.base || vt > ph.base + 0x0e7c8000u || !(arr = ph_ptr(c + 0xd8)) || rd(ph.pid, c + 0xe0, &m, 8) || m < 24 || m > 1024) continue;
+        if (m > 64 || !ph_look(arr, (int)m, now)) { if (ph_search(arr, (int)m, now)) return 1; continue; }
         ph_label = rd(ph.pid, arr + 14 * 16, &d, 8) || d < 0x100000 ? 0 : ph_node(d);
         return 1;
     }
