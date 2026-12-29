@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.103
+
+- **Brake for bends** (asked for by the user; page Car, Driving help; on by default, light): you drive, and the car brakes by itself before a bend that you take too fast. It knows the bends of a race's course and of the way to your waypoint; without either it does nothing. It does not steer and never brakes below 25 km/h. The handbrake turns it off for as long as you pull it. Strong brakes earlier and goes slower. Not confirmed on a console yet.
+
 ## v2.0.102
 
 - **AutoDrive 2.0 went wide in the bends of a race** (the user's log of v2.0.101, Beach Blast: twice 5 to 9 m outside the line after the same bend, behind the barrier, once until it stood still): on a course with a racing line it now takes bends with 70 % of the grip it thinks the car has (was 85 %) and brakes with 65 % (was 80 %). In the simulator no wall is touched with a good, a middling and a poor car. Not confirmed on a console yet.

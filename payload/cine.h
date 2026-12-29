@@ -34,6 +34,7 @@ static uint32_t cn_keys(unsigned long now) { /* L2, R2: only a new press; Circle
     if (now - cn.since >= CN_HOLD) { cn.armed = 0; k |= CN_CIRCLE; }
     return k;
 }
+static int cn_drives(void) { return cn.on; }
 static int cn_is(int f) { uint64_t r[2]; return !cn.fn[f] ? 0 : sc_call(cn.fn[f], (uint64_t[10]){ 0 }, r) ? -1 : (r[0] & 0xff) != 0; }
 static int cn_block(int on) {
     if (cn.block == on || !cn.fn[CN_BLOCK]) return 0;
