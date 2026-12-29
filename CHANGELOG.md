@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.95
+
+- **Traffic makes way rests during missions** (asked for by the user): while the game's own mission flag is set no car is asked, those already asked are sent back, and it goes on after the mission. Drive the Race keeps it. The flag is what the game's SET_MISSION_FLAG writes, read out of the user's eboot. Newer game update only. Not confirmed on a console.
+
 ## v2.0.94
 
 - **All menus in English**: the menu in the phone and the web page (asked for by the user). The names of the settings in config.txt are the same.

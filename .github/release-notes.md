@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Traffic makes way: rests during missions**: cars drive as usual while a story mission runs, and make way again after it. Not in races with Drive the Race: there they still do. Not confirmed on a console yet.
 - **All menus in English**: the phone and the web page.
 - **VIREE VI in the game's phone**: our icon stands where News is. D-pad Up opens the phone, Cross the menu: drive to the waypoint, driving type, race, armour, traffic makes way, stop (after gta6-phone-menu and OpenLeonidaMenu, MIT). It looks like the menu of gta6-phone-menu. Turn it off on the page Car if the game crashes. Not confirmed on a console yet.
 - **Auto drive in the cinematic camera**: redone after AutoDriveUnlocked 2.0: the game's own is switched off first, so they no longer take the car from each other. R2 after Speed 3 gives "Speed it up (Jason)", L2 goes back, hold Circle to stop. On the page Car it can also take over at once. Needs a waypoint. Not confirmed on a console yet.
