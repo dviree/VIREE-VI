@@ -12,7 +12,9 @@
 #define GW_TO 0x07000000u
 #define GW_MISSION 0x0c2a6698u /* one byte, 1 while a mission runs: what SET_MISSION_FLAG (0xA57D0A7C46C570F5, at 0x06aee7e0) writes, read out of the user's eboot */
 #define GW_N 96
-#define GW_MOST 10
+#define GW_MOST 16
+#define GW_FAST 60.f /* m/s: a car going your way floors it until it is aside (the user's wish, 2026-12-29), then its own speed, so that you get past */
+#define GW_FAR 10 /* further off than Make Way's 3 s: only while this few are asked, so that those near you always have room */
 struct gw_car {
     uint64_t obj;
     uint32_t id;
@@ -148,10 +150,11 @@ static float gw_len(float x, float y) { float d = x * x + y * y; __asm__("sqrtss
 /* on to the point ahead, on the same line beside its old one */
 static int gw_go(struct gw_car *c, float z) {
     if (c->onc == 2) return sc_call(SC_TEMP, (uint64_t[10]){ c->drv.a, c->drv.b, c->car.a, c->car.b, 27, 8000 }, NULL); /* 27 = brake and stand, Make Way's */
-    float d = c->done + c->lead, q[4] = { c->from[0] + c->dir[0] * d + c->dir[1] * 2.5f * c->side, c->from[1] + c->dir[1] * d - c->dir[0] * 2.5f * c->side, z, 0.f };
+    int fast = !c->onc && !c->moved; /* and turns sharper: aims two thirds as far ahead */
+    float d = c->done + (fast && c->lead > 14.f ? c->lead * .65f : c->lead), q[4] = { c->from[0] + c->dir[0] * d + c->dir[1] * 2.5f * c->side, c->from[1] + c->dir[1] * d - c->dir[0] * 2.5f * c->side, z, 0.f };
     uint64_t w[2];
     memcpy(w, q, 16);
-    return sc_call(GW_STRAIGHT, (uint64_t[10]){ c->drv.a, c->drv.b, c->car.a, c->car.b, w[0], w[1], sc_f(c->onc ? (c->home * .3f < 3.f ? 3.f : c->home * .3f) : c->home), sc_f(2.f), 0, 0 }, NULL);
+    return sc_call(GW_STRAIGHT, (uint64_t[10]){ c->drv.a, c->drv.b, c->car.a, c->car.b, w[0], w[1], sc_f(c->onc ? (c->home * .3f < 3.f ? 3.f : c->home * .3f) : fast ? GW_FAST : c->home), sc_f(2.f), 0, 0 }, NULL);
 }
 /* a car where this one would back into, parked ones too. The game's list of vehicles is the one at 0x0e6b5c20 for their kind,
  * taken only when it has this car where it should be; else the cars that have a driver's block (as in gw_look) */
@@ -255,11 +258,12 @@ static int gw_keep(struct gw_car *c, float along, unsigned long now) {
         if (!c->moved && now - c->since > 1400ul && c->v < 2.f) { c->moved = 1; gw.room++; }
         return along < -3.f || now - c->since > 8000ul ? gw_free(c, now) : 0;
     }
-    if (s >= 1.7f && !c->moved) { c->moved = 1; gw.room++; }
-    if (along < -8.f || now - c->since > (c->moved || c->onc ? 10000ul : 4500ul)) return gw_free(c, now);
+    int aside = s >= 1.7f && !c->moved;
+    if (aside) { c->moved = 1; gw.room++; }
+    if (along < -8.f || now - c->since > (c->moved || c->onc ? 16000ul : 4500ul)) return gw_free(c, now);
     if (c->onc) return 0;
     if (s > 4.5f || s < -1.25f || f < c->done - 1.f || (!c->moved && f > c->lead * 1.8f) || c->dir[0] * gw.dir[0] + c->dir[1] * gw.dir[1] < .3f) return gw_free(c, now);
-    if (f - c->done >= c->lead / 8.f) { c->done = f; return gw_go(c, c->at[2]); }
+    if (aside || f - c->done >= c->lead / 8.f) { /* aside: at once back to its own speed */ c->done = f; return gw_go(c, c->at[2]); }
     return 0;
 }
 #include "siren.h"
@@ -282,7 +286,7 @@ static int gw_mission(void) {
 }
 static void gw_look(struct ent me, struct ent car, unsigned long now) {
     uint64_t s = 0, v[2], b[2];
-    float at[3], d, range;
+    float at[3], d, range, near;
     uint32_t id;
     int asked = 0, cars = 0, ahead = 0;
     if (gw.pid != sc.pid) { memset(&gw, 0, sizeof gw); gw.pid = sc.pid; }
@@ -314,7 +318,8 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         if (sc_call(gw.near, (uint64_t[10]){ me.a, me.b, sc.base + SC_ARGS + 16 }, NULL)) return;
         gw_list();
     }
-    range = gw.v * 3.f < 25.f ? 25.f : gw.v * 3.f > 120.f ? 120.f : gw.v * 3.f;
+    near = gw.v * 3.f < 25.f ? 25.f : gw.v * 3.f > 120.f ? 120.f : gw.v * 3.f; /* Make Way's, for those that cross */
+    range = gw.v * 5.f < 40.f ? 40.f : gw.v * 5.f > 170.f ? 170.f : gw.v * 5.f; /* the user wants them to move earlier (2026-12-29) */
     if (rd(sc.pid, sc.base + 0x0dbf7fe0, &s, 8) || !s || rd(sc.pid, s + 0x2c0, v, 16) || !v[0] || v[1] < 0x80 || v[1] > 0x10000) return;
     for (int i = 0; i < 400; i++) {
         struct gw_car *c = NULL, *old = NULL;
@@ -352,15 +357,16 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
             d = at[2] - gw.at[2];
         }
         float side = x * gw.dir[1] - y * gw.dir[0], same = c->go[0] * gw.dir[0] + c->go[1] * gw.dir[1];
-        int in = along >= -6.f && along <= range && side < 9.f && side > -9.f; /* the limits are Make Way's */
+        int in = along >= -6.f && along <= range && side < 9.f && side > -9.f; /* the limits to the side are Make Way's */
         ahead += in;
         if (in && gw.v >= 8.f && along > 5.f && side < 2.8f && side > -2.8f && same > .3f && c->v < gw.v + 1.f && d < 5.f && d > -5.f) fp_flash(car, now);
         if (c->on) { if (rest ? gw_free(c, now) : gw_keep(c, along, now)) return; continue; }
         if (rest) continue;
         if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || (c->go[0] == 0.f && c->go[1] == 0.f) || (c->free && (long)(now - c->free) < 0)) continue;
         float lat = c->go[0] * gw.dir[1] - c->go[1] * gw.dir[0]; /* one that is about to cross your way: at least 30 degrees towards it, 4 to 40 m beside it */
-        int cross = !(in && (same >= .3f || same <= -.3f)) && (lat >= .5f || lat <= -.5f) && along >= 0.f && along <= range && side * lat < 0.f && side < 40.f && side > -40.f && (side >= 4.f || side <= -4.f);
+        int cross = !(in && (same >= .3f || same <= -.3f)) && (lat >= .5f || lat <= -.5f) && along >= 0.f && along <= near && side * lat < 0.f && side < 40.f && side > -40.f && (side >= 4.f || side <= -4.f);
         if (!in && !cross) continue;
+        if (along > near && (asked >= 2 || gw.on >= GW_FAR)) continue;
         if (d > 5.f || d < -5.f) { gw.high++; continue; }
         if (cross) { asked++; gw_ask(c, me, 2, side, now); if (sc.lost) return; continue; }
         if (!(same >= .3f || (same <= -.3f && along >= 0.f))) { gw.cross++; continue; }

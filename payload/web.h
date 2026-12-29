@@ -623,7 +623,7 @@ static void web_handle(int fd) {
     else if (!strcmp(path, "/api/race")) web_race(fd, post ? q : NULL);
     else if (post && !strcmp(path, "/api/tile")) {
         if (tile_setup(1) < 0) web_text(fd, 400, "The PS5 did not take the app, see the log");
-        else web_text(fd, 200, "Klart: VIREE VI ligger under Media");
+        else web_text(fd, 200, "Done: VIREE VI is in the Media tab");
     }
     else if (post && !strcmp(path, "/api/delete")) {
         char p2[400], name[128];
