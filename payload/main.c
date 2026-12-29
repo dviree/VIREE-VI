@@ -111,7 +111,8 @@ static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
 static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times;
-#define HP_N 16
+static uint32_t g_ra, g_partner_nitro;
+#define HP_N 18
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
@@ -124,7 +125,9 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "brake_strength", &g_brakes, 5, 0, "0 = the car's own, 1 = x1.25, 2 = x1.5, 3 = x2, 4 = x2.5, 5 = x3" },
     { "launch_control", &g_lc, 1, 0, "1 = hold L2 and R2 at a standstill: the revs are held; let go of L2 to go" },
     { "launch_revs", &g_revs, 3, 1, "held at: 0 = 45, 1 = 60, 2 = 75, 3 = 90 % of the fastest the engine turns" },
-    { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" } };
+    { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" },
+    { "race_assist", &g_ra, 1, 0, "automatic throttle and bend braking on the race route while you steer" },
+    { "partner_auto_nitro", &g_partner_nitro, 1, 0, "Speed it up (Jason): nitrous on straight stretches" } };
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_phone = 1; /* phone.h: phone_menu: VIREE VI in the game's phone, in the place of News */

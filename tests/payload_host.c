@@ -271,6 +271,33 @@ int main(void){
   set_cycle(0x12345678);
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
+  {
+    struct ra_state a={0};
+    float slow=0.f;
+    CHECK(!g_ra && !g_partner_nitro, "assist: both opt in");
+    bn.n=100; for(int i=0;i<100;i++) bn.may[i]=1000.f;
+    ra_plan(&a,0,10,30,0,0,0,0,0,0,0,0,0,&slow);
+    CHECK(a.gas==1 && !slow && !a.boost,"assist: accelerate on straight");
+    a.gas=0; bn.may[0]=18;
+    ra_plan(&a,0,11,30,0,0,0,0,0,0,0,0,0,&slow);
+    CHECK(!a.gas && slow>0 && slow<=BN_PUSH,"assist: slow for bend");
+    bn.may[0]=1000.f; slow=0;
+    ra_plan(&a,1,12,30,0,0,0,0,0,1,0,1,0,&slow);
+    CHECK(a.boost && !a.gas && !slow,"partner: only nitrous on clear route");
+    a.boost=0; bn.may[20]=25;
+    ra_plan(&a,1,13,30,0,0,0,0,0,1,0,1,0,&slow);
+    CHECK(!a.boost,"partner: upcoming bend");
+    bn.may[20]=1000;
+    for(int k=0;k<6;k++){
+        ra_plan(&a,1,14,30,k==0?4:0,0,0,0,k==1?.8f:0,k!=2,k==3?.3f:0,k==4?.1f:1,k==5?.2f:0,&slow);
+        CHECK(!a.boost,"partner: slip, rain, no bottle, steering, low gas or brake");
+    }
+    memset(&bn,0,sizeof bn);
+    ra_plan(&a,0,15,30,0,0,0,0,0,0,0,0,0,&slow);
+    CHECK(!a.gas && !slow && !a.boost,"assist: no route");
+    CHECK(ra_factor(&a,200,100,16,.15f,1)<1.f,"assist: reduce local target after slide");
+    if(getenv("XP_RA_TEST")) return fails;
+  }
   if(getenv("XP_PHONE")) goto cars;
   memset(g_on,0,sizeof g_on); g_markov=1; g_stuck=0;
   CHECK(config_load()==0 && g_markov==0 && g_stuck==1 && g_rain==1 && g_interval_min==10 , "config: saved defaults load back (Leonida's weather and rain fix on, markov off, 10 min");
