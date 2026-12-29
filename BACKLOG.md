@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **Log of 2026-12-29 18:00-19:48, still v2.0.110** (nothing of 111/112 in it): Jason stood on the grid again and Skip Trip to -351, 1676 said "no road" (both meant to be fixed in 111). Waypoint drives arrived twice; police shaken off twice; 95 minutes without a crash. Open: after a crash (19:09:26-35, -551, 981) our own driver had the car while the game's was asked for again three times, and the wheel read only 13 % of what it was told: do the two fight there? GPU memory was full (5212 of 5212 MiB) from 18:46.
 0. **v2.0.112** waits for a log: "traffic: a car, N m ahead" (up to 170) and how many of the asked made room; do the cars that floor it hit others or run ahead of you?
 0. **v2.0.111** waits for a log: "fair races: car N of the race: X km/h at most (Easy; built for Y)" and whether Easy is easy enough (the shares are guesses, NR_L in rubber.h); "race: it stands: our own driver drives it off" and then "race: off at N km/h: Speed it up (Jason) has it" (does he keep going after that?); Skip Trip to -637, 1944: "to the end of the GPS line".
 0. **FruitBasket apps** (dviree/FruitBasket-port v0.3.10-port4, `VIREE_VI-apps.elf`; source there: `apps/viree`, `apps/vi_*`): VI Car, VI Race, VI Patches, VI Weather, VI Radio, clients of our web API on 4206. Run against the real web.h on a PC, not on a console. A new or renamed config key, web parameter or driving help (18 digits) must be changed there too. The two clothing patches are not in VI Patches. Waits for: do they show up in the phone?
