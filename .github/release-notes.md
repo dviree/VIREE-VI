@@ -1,16 +1,17 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **VIREE VI in the game's phone**: our icon stands where News is. D-pad Up opens the phone, Cross the menu: drive to the waypoint, driving type, race, armour, traffic makes way, stop (after gta6-phone-menu and OpenLeonidaMenu, MIT). It looks like the menu of gta6-phone-menu. Turn it off on the page Bil if the game crashes. Not confirmed on a console yet.
-- **Auto drive in the cinematic camera**: redone after AutoDriveUnlocked 2.0: the game's own is switched off first, so they no longer take the car from each other. R2 after Speed 3 gives "Speed it up (Jason)", L2 goes back, hold Circle to stop. On the page Bil it can also take over at once. Needs a waypoint. Not confirmed on a console yet.
+- **All menus in English**: the phone and the web page.
+- **VIREE VI in the game's phone**: our icon stands where News is. D-pad Up opens the phone, Cross the menu: drive to the waypoint, driving type, race, armour, traffic makes way, stop (after gta6-phone-menu and OpenLeonidaMenu, MIT). It looks like the menu of gta6-phone-menu. Turn it off on the page Car if the game crashes. Not confirmed on a console yet.
+- **Auto drive in the cinematic camera**: redone after AutoDriveUnlocked 2.0: the game's own is switched off first, so they no longer take the car from each other. R2 after Speed 3 gives "Speed it up (Jason)", L2 goes back, hold Circle to stop. On the page Car it can also take over at once. Needs a waypoint. Not confirmed on a console yet.
 - **Hotel fast travel**: you were put 1 m too high, at The Y Hotel with the head in the ceiling, and got stuck. Now your feet are on the floor. Not confirmed on a console yet.
-- **Driving helps** (page Bil, Körhjälp): seat belt, sturdy vehicle, tyres that never burst, steady launches and cornering, engine power up to x2 (after better-driving, MIT). Our own driver uses the indicators. Not confirmed on a console yet.
-- **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). It works on a console; at The Y Hotel you no longer get stuck behind the room's door. If you do get stuck: a button on the page Bil takes you back to the door.
-- **Skip Trip**: puts your car on the road by the waypoint. A button on the page Bil, or D-pad Left + R3 while Auto Drive drives there, now also while it flees from the police (after AutoDriveUnlocked 2.0, MIT). Not confirmed on a console yet.
+- **Driving helps** (page Car, Driving help): seat belt, sturdy vehicle, tyres that never burst, steady launches and cornering, engine power up to x2 (after better-driving, MIT). Our own driver uses the indicators. Not confirmed on a console yet.
+- **Hotel fast travel**: in and out of Bayside Apartments, The Y Hotel and Pegassi Residences with the D-pad at the door (after Derksniff's mod, MIT). It works on a console; at The Y Hotel you no longer get stuck behind the room's door. If you do get stuck: a button on the page Car takes you back to the door.
+- **Skip Trip**: puts your car on the road by the waypoint. A button on the page Car, or D-pad Left + R3 while Auto Drive drives there, now also while it flees from the police (after AutoDriveUnlocked 2.0, MIT). Not confirmed on a console yet.
 - **Traffic makes way**: cars about to cross your way brake until you are through (after Make Way, MIT). Not confirmed on a console yet.
-- **Quiet siren** (page Bil, off by default): your car counts as one with its siren on, without sound or lights, so the game's own traffic reacts as to a police car. Not confirmed on a console yet.
+- **Quiet siren** (page Car, off by default): your car counts as one with its siren on, without sound or lights, so the game's own traffic reacts as to a police car. Not confirmed on a console yet.
 - **Auto flash**: headlights and indicators flash at the car ahead. Not confirmed on a console yet.
-- **Fair races** (page Bil, Rättvisa lopp, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
+- **Fair races** (page Car, Fair races, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
 - **Own driver and Racing, the steering is corrected**: the car never did what our driver told it, so the game's driver drove, slowly. Now it drives on a console.
 - **Racing**: no longer steers or brakes for people on foot. Not confirmed on a console yet. In a race no waypoint is needed any more.
 - **Auto Drive, new type "Racing"**: as fast as the car can, like Speed 4 of AutoDriveUnlocked 2.0 (EraSoftware, MIT): our own driver, in the traffic and in races. The first time it tests the steering on a straight, at 60 km/h at most; until then the game drives as in "Speed it up (Jason)". It drives on a console, up to 156 km/h; it can still get stuck. It no longer stands and thinks behind other cars: it gets out and overtakes. The log page has a button that copies all of the logs.
@@ -18,18 +19,18 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **The traffic makes way**: it saw the cars ahead but never got hold of them, so none was ever asked. It now takes them from the game's own list, and asks the same cars as Make Way does: oncoming ones in their own lane, ones that change lanes and faster ones too. Not confirmed on a console yet.
 - **Auto Drive, no speed limit**: every type but Lugn drives as fast as the car, the bends and the traffic let it. Not confirmed on a console yet.
 - **Own driver**: the steering test is done at 60 km/h at most, as in AutoDriveUnlocked, once, in a race too; after it there is no limit. It reads the game's memory in a quicker way, as the test was cut short every time. Not confirmed on a console yet.
-- The page Bil shows the speed too. The speed slider is gone.
-- **Auto Drive in races**: the button **Kör tävlingen** drives along the race's own course, now without slowing down for each point on it. Not confirmed on a console yet.
-- **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Fly från polisen**).
+- The page Car shows the speed too. The speed slider is gone.
+- **Auto Drive in races**: the button **Drive the race** drives along the race's own course, now without slowing down for each point on it. Not confirmed on a console yet.
+- **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Get away from the police**).
 - **Auto Drive**: goes round a car in the way at once instead of waiting behind it, and does not back into a car behind. Every car makes way, the police and standing ones too; only the story's own are left alone.
 - **Auto Drive, type Police**: drives like the police that chased you, no reading needed first.
 - **Run indoors**: hotels, safe houses and shops (after Derksniff's mod and VISE, MIT). The new part is not confirmed on a console yet.
 - **Auto Drive**: the traffic makes way (it never found the other cars before), and a car that braked just before a crash backs up and drives on.
 - **Auto update within minutes**: a new release is fetched and started by itself when no game runs (installed from our source in Payload Manager).
 - **Auto Drive after a crash**: backs up and drives on after about a second, and starts the engine if it stopped. Not confirmed on a console yet.
-- **The traffic makes way** (page Bil, Trafiken väjer): cars ahead move aside while Auto Drive drives, or also when you drive. Thanks to nilszh (Make Way), Doffo-1 (SirenMod) and kazby (PartnerDrive). Not confirmed on a console yet.
+- **The traffic makes way** (page Car, Traffic makes way): cars ahead move aside while Auto Drive drives, or also when you drive. Thanks to nilszh (Make Way), Doffo-1 (SirenMod) and kazby (PartnerDrive). Not confirmed on a console yet.
 - **Auto Drive, new type "Speed it up (Jason)"**: drives like Jason when he drives you and you ask for more speed. Thanks to kazby (PartnerDrive). Not confirmed on a console yet.
-- **Auto Drive, new type "Police, 6 stars"**: press Läs polisen (page Bil), get chased with six stars for two minutes, press again, pick the type. Not confirmed on a console yet.
+- **Auto Drive, new type "Police, 6 stars"**: press Read the police (page Car), get chased with six stars for two minutes, press again, pick the type. Not confirmed on a console yet.
 - **Auto Drive, new type "Follow"**: drives like Jason when he follows you in his own car. Not confirmed on a console yet.
 - **Nothing turns itself off any more**: the guards of snow, Water Sun Fix, Coke Baggie, Manifesticks and Remove Regional Censorship are gone.
 - **Our own 120 Hz output is removed** (`refresh_hz`).

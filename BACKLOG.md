@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **Traffic makes way: off during missions** (asked 2026-12-29): waits for the user's NAS output on SET_MISSION_FLAG (PC id 0xA57D0A7C46C570F5): which byte it writes and who reads it. No getter exists. Then: `give_way` rests while it is set.
 0. **Menu in the phone (v2.0.92, looks v2.0.93)** waits for its first console log (lines "phone:"), see SNAPSHOT.md 2026-12-29.
 0. **"Varför väjer inte trafiken" (2026-12-28)**: v2.0.68 takes the ids from the game's own list; waits for the log line "traffic: ... so far N asked, N made room".
 0. **Own driver (v2.0.66; v2.0.65 died at the start, v2.0.64 could not start) waits for its first console log** (lines "own driver", "way N"). Then: more speed in races (the driver sees at most ~210 m ahead). v2.0.63: is a race faster with the game's driver? Asked: shorten SNAPSHOT.md and this file (offered 2026-12-28). v2.0.66 log seen: steering test cut short each time (frames 136-200 ms), fixed in v2.0.68: wait for "way 1 ... the longest N ms".

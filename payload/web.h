@@ -494,8 +494,8 @@ static void web_car(int fd, const char *q) {
             *HP_CFG[i].v = to;
             cfg_set(HP_CFG[i].key, d);
         }
-    if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "Spelet är inte igång"); return; }
-    if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Finns inte för den här spelversionen"); return; }
+    if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "The game is not running"); return; }
+    if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Not for this version of the game"); return; }
     if (!strcmp(c, "armour")) g_va_ask = 1;
     else if (!strcmp(c, "unarmour")) g_va_ask = 2;
     else if (!strcmp(c, "way")) g_ad_ask = 1;
@@ -570,12 +570,12 @@ static void web_handle(int fd) {
         if (c < 0) { web_text(fd, 400, "config.txt not writable"); return; }
         web_radio_keys(body);
         g_cfg_ms = 0; /* weather_snow / weather_lock: re-read within 0.5 s */
-        snprintf(m, sizeof(m), c ? "Sparat (%d ändrade)" : "Inget ändrat", c);
+        snprintf(m, sizeof(m), c ? "Saved (%d changed)" : "Nothing changed", c);
         web_text(fd, 200, m);
     } else if (post && !strcmp(path, "/api/radio")) web_radio(fd, q);
     else if (post && !strcmp(path, "/api/car")) web_car(fd, q);
     else if (post && !strcmp(path, "/api/tile")) {
-        if (tile_setup(1) < 0) web_text(fd, 400, "PS5:an tog inte emot appen, se loggen");
+        if (tile_setup(1) < 0) web_text(fd, 400, "The PS5 did not take the app, see the log");
         else web_text(fd, 200, "Klart: VIREE VI ligger under Media");
     }
     else if (post && !strcmp(path, "/api/delete")) {

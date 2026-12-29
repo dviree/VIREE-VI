@@ -104,7 +104,7 @@ static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
-/* helps.h: page Bil, Körhjälp; the order is the web page's */
+/* helps.h: page Car, Driving help; the order is the web page's */
 static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1;
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[9] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
