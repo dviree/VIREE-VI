@@ -1444,8 +1444,11 @@ int main(void){
             ad.backing=0; cg.speed=0; DRV(6000); g_ad_ask=3; DRV(6000); CHECK(!ow_runs, "jason: a race: off"); ONIT(0); g_ad_ask=8; DRV(1400); SEE(1); DRV(800); ow_want=OWN_GAVE_UP; SEE(1); DRV(1600); CHECK(!ad.lead && ad.mode==AD_RACE && !ad.wants && !ad.gave, "jason: a race: ours cannot: the game's drives");
             g_ad_ask=3; DRV(6000); ow_want=OWN_DRIVES; g_ad_type=AD_OWN; ONIT(5); cg.speed=30; g_ad_ask=8; DRV(1400); SEE(1); DRV(800); CHECK(ad.own==2 && !ad.lead, "own: a race: ours again"); }
           U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off");
-          { int way=cg.way; U32(SL+RC_SLOT+0x10)=100; ONIT(0); cg.speed=0; cg.way=0; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"put a waypoint"), "own: no mark: says so");
+          { int way=cg.way; U32(SL+RC_SLOT+0x10)=100; ONIT(0); cg.speed=0; cg.way=0; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_RACE, "own: no mark, but in a race: along its course"); g_ad_ask=3; DRV(6000);
             g_ad_type=AD_RACING; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_RACE, "racing: no mark, but in a race: along its course"); g_ad_ask=3; DRV(6000);
+            cg.way=1; g_ad_type=AD_PARTNER; ow_want=OWN_DRIVES; g_ad_ask=1; DRV(1400); SEE(1); DRV(800); CHECK(ad.mode==AD_RACE && ad.lead && ad.own==2 && ow_trip.race==1, "jason: in a race with a mark on the map: along the course, and driven off from a stand"); g_ad_ask=3; DRV(6000);
+            { float x_=cg.pos[0]; cg.pos[0]=x_+2000; g_ad_ask=1; DRV(1400); CHECK(ad.mode==AD_WAY, "jason: far from that course: to the mark"); g_ad_ask=3; DRV(6000); cg.pos[0]=x_; }
+            cg.way=0; g_ad_type=AD_RACING;
             MEM[SL+RC_SLOT+RC_KIND]=1; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"put a waypoint"), "racing: a mission's route is no race"); g_ad_type=AD_OWN; cg.way=way; }
           U64(RC_ROUTES)=0; }
         cg.speed=20; g_ad_ask=0; g_kmh_asked=0; DRV(800); CHECK(g_kmh==-1, "speed: not asked for: none"); g_kmh_asked=T; DRV(800); CHECK(g_kmh==72, "speed: 20 m/s is 72 km/h"); DRV(5000); CHECK(g_kmh==-1, "speed: the page is closed: no more calls");

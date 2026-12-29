@@ -353,7 +353,7 @@ static int sc_is(uint32_t fn, uint32_t at, uint64_t id) { uint64_t v = 0; return
 static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
 static int nr_gone(void); /* rubber.h */
 static int rc_lead(const float at[4], float v, unsigned long now);
-static int rc_moved(void), rc_there(void), rc_tick(const float at[4], float v, unsigned long now), rc_go(const float at[4], unsigned long now); /* race.h */
+static int rc_moved(void), rc_near(const float at[4]), rc_tick(const float at[4], float v, unsigned long now), rc_go(const float at[4], unsigned long now); /* race.h */
 static int ad_race(int want) {
     int bad = 0;
     if ((want ^ ad.race) & 2) {
@@ -488,10 +488,10 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     ad.pid = pid; ad_set(type); ad.pad = pad;
     if ((c = sc_car(&ad.me, &ad.car))) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "get in a car first"); return; }
     if ((c = sc_drives(ad.me, ad.car)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "sit in the driver's seat first"); return; }
-    if (mode == AD_WAY && type == AD_RACING && !ad_way(to) && rc_there()) mode = AD_RACE; /* type racing in a race: its course is the way, no mark is needed */
-    if (mode == AD_WAY && (c = ad_way(to)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "put a waypoint on the map first"); return; }
     if (sc_ent(SC_POS, ad.car, 0, r)) { ad_pad(0); ad_say("WARN", "the game is paused"); return; }
     memcpy(at, r, 16);
+    if (mode == AD_WAY && rc_near(at)) mode = AD_RACE; /* in a race its course is the way */
+    if (mode == AD_WAY && (c = ad_way(to)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "put a waypoint on the map first"); return; }
     if (mode == AD_WAY && ad_dist(at, to) < 15.f) { ad_pad(0); ad_say("INFO", "you are already there"); return; }
     if (mode == AD_RACE) {
         if (ad.type != AD_MAX) ad.type = AD_PARTNER;

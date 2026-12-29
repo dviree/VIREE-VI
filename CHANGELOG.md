@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.113
+
+- **Drive to Waypoint in a race** goes along the race's course with both driving types, whatever mark is on the map, as long as the car is within 120 m of the course. Before, Speed it up (Jason) made for the mark (log of v2.0.112), and was not driven off from a stand either.
+- **AutoDrive 2.0 in a race** (`payload/own/racecraft.h`): learns how fast each bend can be taken with this car, 80 to 110 % of what was thought: 3 % more after a bend that went as planned, 3 to 8 % less after running wide or into a wall. Kept per car and course. Less speed over a crest that a bend follows; up to 8 % more of the brakes to get past somebody at the next bend; the inside when somebody comes up from behind; gas off and then brakes when the car is about to be carried off the road.
+- In our own simulator a lap of Beach Blast went from 87.6 to 85.7 s; among six others it gets as far as before, with 7 bumps instead of 9 in eight races.
+- **Race Assist** learns the bends as well (82 to 106 %), from slides and a wheel at its end; off with `race_assist_learn=0`.
+
 ## v2.0.112
 
 - **Traffic makes way** earlier: 5 s ahead (40 to 170 m) instead of 3 s (25 to 120 m); those that cross your way still brake at 3 s. Up to 16 cars at once, 10 of them far ones; one that is aside stays there up to 16 s.

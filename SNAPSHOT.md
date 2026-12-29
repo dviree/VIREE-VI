@@ -226,3 +226,9 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - v1.0.5 release asked by the user 2026-12-21 (everything on the branch: weather direct, web UI, radio, tile, PSSR sky fix). Catalog = repo.json on main (id gtavi-xml-patch-002), updated by the release workflow. Next: frame generation (FGNG ELF from the user), own block for Max Strength/Cardio/Focus like Pouya 1.6.
 - test12 (branch): PS5 Media tab tile GTXP00001 (payload/tile.h, AppInstUtil like ViceTuner), snow/Markov exclusive in the web UI. test11: home-screen icon + manifest for the web UI. test10: web UI (port 8095) + Custom radio (VI-Patch player, standalone, not in the radio wheel). Waiting for hardware result.
 - Open offers: version guard in the ELF (before any game update), No Camera Shake, No Bloom. Ask before merge/release.
+
+## 2026-12-29: v2.0.113, bends learned
+- `payload/own/racecraft.h`: `Bends` (what each bend took the last time, key `bends_<model>_<course>` in the own-driver file; a bend that was cut is judged by the grip really held, not by the line's radius), `crestsOf`, `Duel`, `Guard`. Used by `driver.cpp` in races and by `assist.cpp` (`Bends` and crests only).
+- `rc_near` (race.h): within 120 m of a race's course, Drive to Waypoint becomes `AD_RACE`, so `rc_lead` works there too.
+- Racing changes are measured over eight starting orders (part "among six others"), not one: a single run differs by 100 m by chance.
+- Not confirmed on a console.

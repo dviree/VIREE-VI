@@ -43,11 +43,13 @@ struct Line {
     std::vector<Vec> p;
     std::vector<double> bends;  // 1/m, to the left
     std::vector<Vec> ways;      // and which way it goes at each point, from the one before to the one after
+    std::vector<double> gain;   // how fast each place is taken against what is thought, from the laps before (racecraft.h). Empty: as thought
+    std::vector<double> crest;  // 1/m that the road falls away under it. Empty: not known
     std::vector<double> pace;   // on a practised racing line: how fast each place is taken against what the grip gives. Else empty
 
     // From points with any distances between them, of which `at` is where the car is.
     void set(const std::vector<Vec>& route, Vec car, Vec nose, double ahead) {
-        p.clear(), bends.clear(), ways.clear(), pace.clear();
+        p.clear(), bends.clear(), ways.clear(), pace.clear(), gain.clear(), crest.clear();
         gps::Place here;
         if (!gps::place(route, car, nose, &here)) return;
         std::vector<Vec> all;
@@ -79,6 +81,12 @@ struct Line {
         }
     }
 
+    double gained(double s) const { return gain.empty() ? 1 : gain[size_t(std::clamp(int(s / kStep + 0.5), 0, int(gain.size()) - 1))]; }
+    // m/s that a step of it can be taken at with so much grip, m/s2. Over a crest the wheels carry less, and hold less for it.
+    double takes(size_t i, double grip) const {
+        const double g = grip * (i < gain.size() ? gain[i] * gain[i] : 1);
+        return std::sqrt(g / std::max(std::fabs(bends[i]) + (i < crest.size() ? g * crest[i] / 9.8 : 0), 1e-4));
+    }
     double length() const { return p.empty() ? 0 : (p.size() - 1) * kStep; }
     double bend(double s) const { return bends.empty() ? 0 : bends[std::clamp(int(s / kStep + 0.5), 0, int(bends.size()) - 1)]; }
     Vec goes(double s) const {
@@ -293,6 +301,7 @@ struct Plan {
 class Planner {
 public:
     Weights w;
+    double push = 1, lean = 0;   // racecraft.h's Duel: how much harder it brakes, and m to the left of a practised line that it would rather drive
     bool race = false;           // under way in a race: to stand behind somebody who doesn't go on is no way
     double every = 0.1;          // s since the plan before this one: what is counted in plans here is meant for ten a second
     double grip = 9, brake = 5;  // m/s2: with those the last plan was made
@@ -304,7 +313,7 @@ public:
               double stopAt, double hurry = 0) {
         const double by = moved(line);
         last_ += by, other_ += by;
-        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? kCourseGrip : w.grip) * car.holds, brake = (course_ ? kCourseBrake : w.brake) * car.brakes;
+        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? kCourseGrip : w.grip) * car.holds, brake = (course_ ? kCourseBrake : w.brake) * push * car.brakes;
         late_ = w.late * std::clamp(1.4 - 0.08 * me.length, 0.6, 1.) * car_.brakes;  // what is long and heavy is given more time
         limits(line, stopIn, stopAt), waysBack(road, me);
         near_.clear();
@@ -450,7 +459,7 @@ private:
     void limits(const Line& line, double stopIn, double stopAt) {
         limit_.assign(line.p.size(), 1e9);
         for (size_t i = 0; i < limit_.size(); i++) {
-            limit_[i] = std::sqrt(grip / std::max(std::fabs(line.bends[i]), 1e-4)) * (course_ && i < line.pace.size() ? line.pace[i] : 1);
+            limit_[i] = line.takes(i, grip) * (course_ && i < line.pace.size() ? line.pace[i] : 1);
             if (i * Line::kStep >= stopIn) limit_[i] = std::min(limit_[i], stopAt);
         }
         for (size_t i = limit_.size(); i-- > 1;) limit_[i - 1] = std::min(limit_[i - 1], std::sqrt(limit_[i] * limit_[i] + 2 * brake * Line::kStep));
@@ -545,7 +554,8 @@ private:
                 if (inside < 0.8) cost += 40 * (0.8 - inside) * Plan::kTick;
                 if (d > oncoming) cost += w.oncoming * (1 - 0.6 * hurry_) * Plan::kTick * std::min(d - oncoming, 2.);
                 const double pull = as[k] + line.bend(s) / inside * v * v;
-                if (std::fabs(pull) > 1.15 * grip) cost += 6 * (std::fabs(pull) - 1.15 * grip) * Plan::kTick;
+                const double fine = 1.15 * grip * line.gained(s) * line.gained(s);
+                if (std::fabs(pull) > fine) cost += 6 * (std::fabs(pull) - fine) * Plan::kTick;
                 cost += w.swerve * as[k] * as[k] * Plan::kTick + w.away * std::min(std::fabs(ds[k] - to), 4.) * Plan::kTick;
                 if (round && hit < 1e9 && on + me.length / 2 > hit) return better(best, p, cost + 300 * (1 + 0.1 * v) / (0.5 + t), false, s, v, k, ds);
                 s = on, v = next;
@@ -553,7 +563,7 @@ private:
             }
             if (round || (hit > 1e8 && slim > 1e8 && unsure > 1e8)) {
                 if (had_) cost += w.change * std::min(std::fabs(to - last_), 3.) + (std::fabs(to - last_) > 1.5 ? (std::fabs(me.d - last_) > 1 ? w.back : 0) + w.again * std::max(1 - since_ / 30., 0.) : 0);
-                cost += (course_ ? kCourseLine : w.line) * bold_ * std::fabs(to);
+                cost += (course_ ? kCourseLine : w.line) * bold_ * std::fabs(to - lean);
                 cost += meets(s, to, v, me);
                 { const double on = goesOn(s, to, v, me); cost -= w.on * on; stays = race && v < 3 && on < 15 ? 80 : 0; }
                 if (!wayBack(s, to)) cost += w.cut;

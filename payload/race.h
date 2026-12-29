@@ -89,6 +89,17 @@ static int rc_send(const float at[4], float v, unsigned long now) {
 }
 /* a race with a course on the map now? */
 static int rc_there(void) { rc.n = 0; return rc_read() > 1 && rc.kind == 3; }
+/* and is the car at it? Then "to the waypoint" is along the course, whoever drives and whatever mark is still on the map (the console, v2.0.112:
+ * Speed it up (Jason) was started three times in a race, and made for a mark from before it) */
+static int rc_near(const float at[4]) {
+    if (!rc_there()) return 0;
+    for (int i = 0; i + 1 < rc.n; i++) {
+        float x = rc.p[i + 1][0] - rc.p[i][0], y = rc.p[i + 1][1] - rc.p[i][1], l = x * x + y * y, a = at[0] - rc.p[i][0], b = at[1] - rc.p[i][1], k = l > .01f ? (a * x + b * y) / l : 0.f;
+        k = k < 0.f ? 0.f : k > 1.f ? 1.f : k;
+        if (gw_len(a - k * x, b - k * y) < 120.f) return 1;
+    }
+    return 0;
+}
 static int rc_go(const float at[4], unsigned long now) {
     uint64_t r[2];
     float dir[2] = { 0.f, 1.f };
