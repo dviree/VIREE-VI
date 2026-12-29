@@ -1,9 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Race Difficulty** (page Race, or Rivals in the phone): Very Easy, Easy, Medium, Normal or Hard. Starts on **Easy**; can be changed in the middle of a race.
-- **Drive the Race with Speed it up (Jason)**: no more standing on the grid. AutoDrive 2.0 drives the car off and hands it to Jason at 50 km/h; the same when he gets stuck in the race.
-- **Skip Trip**: where the game knows no road near your waypoint, you are put at the end of the GPS line instead of "no road near the waypoint".
+- **Traffic makes way earlier**: cars are asked 5 seconds ahead of you instead of 3 (at least 40 m, at most 170 m).
+- **And faster**: a car in front of you floors it to the side. Once it is out of your way it goes back to its own speed, so you get past.
 
 Not confirmed on a console yet.
 

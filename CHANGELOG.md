@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.112
+
+- **Traffic makes way** earlier: 5 s ahead (40 to 170 m) instead of 3 s (25 to 120 m); those that cross your way still brake at 3 s. Up to 16 cars at once, 10 of them far ones; one that is aside stays there up to 16 s.
+- And faster: a car going your way gets 60 m/s and a sharper line until it is 1.7 m aside, then its own speed. Oncoming ones slow down as before.
+- The answer after making the tile is in English.
+
 ## v2.0.111
 
 - **Race Difficulty** (`race_difficulty`, page Race and Rivals in the phone, 1 = Easy by default): the others in a race may drive at most 50, 62, 80, 105 or 115 % of what their car is built for, with 25, 15, 5, 0 % less or 10 % more pull (MODIFY_VEHICLE_TOP_SPEED). Every level but Normal also turns the rubber banding off, with Fair Races off too. Their own values are back after the race.
