@@ -16,7 +16,7 @@ static const char *const PH_WORDS[PS_STRS] = { "x", "y", "width", "height", "alp
     "flash.display.Shape", "graphics", "clear", "beginFill", "drawEllipse", "endFill", "moveTo", "lineTo" };
 enum { PV_ROOT, PV_SHAPE, PV_GFX, PV_FIELD = 5 };
 /* the News tile: the 23 first children of the home screen are fixed, then the icons; News is the tenth (gta6-phone-menu) */
-enum { PH_ICONS = 23, PH_NEWS = 9, PH_MOST = 17 };
+enum { PH_ICONS = 23, PH_NEWS = 9, PH_MOST = 17, PH_ROWS = 5 };
 #define PH_SX (512.f / 864.f)
 #define PH_SY (1024.f / 1536.f)
 #define PH_GRACE 120ul
@@ -36,7 +36,7 @@ static struct {
     /* the home screen */
     int apps, sel; float box[4]; unsigned long home, focus;
     /* the menu */
-    int open, row, armour; uint32_t held, wait; unsigned long seen[16], since, again, type_at;
+    int open, row, top, armour; uint32_t held, wait; unsigned long seen[16], since, again, type_at;
 } ph;
 
 /* ---- the block ---- */
@@ -210,48 +210,66 @@ static const struct { uint8_t t; const char *name; } PR_T[] = { { 0, "Lugn" }, {
     { 5, "Follow" }, { 6, "Polis" }, { AD_PARTNER, "Jason" }, { AD_MAX, "Jason 432" }, { AD_RACING, "Racing" } };
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))
 static int pr_type(void) { uint32_t t = g_ad_type == AD_OWN ? AD_RACING : g_ad_type; for (int i = 0; i < PR_TN; i++) if (PR_T[i].t == t) return i; return 0; }
-static void pr_value(int r, char *s, size_t n) {
-    static const char *const way[3] = { "Av", "Auto Drive", "Alltid" };
-    int m = ad.mode;
+static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
+    static const char *const way[3] = { "Av", "Auto", "Alltid" };
+    int m = ad.mode, on = 0;
     switch (r) {
-    case PR_WAY: snprintf(s, n, "%s", m == AD_WAY ? "Kör" : ""); break;
-    case PR_TYPE: snprintf(s, n, "< %s >", PR_T[pr_type()].name); break;
-    case PR_AROUND: snprintf(s, n, "%s", m == AD_AROUND ? "Kör" : ""); break;
-    case PR_RACE: snprintf(s, n, "%s", m == AD_RACE ? "Kör" : ""); break;
-    case PR_ARMOUR: snprintf(s, n, "< %s >", ph.armour ? "Ta bort" : "Sätt på"); break;
-    case PR_GIVE: snprintf(s, n, "< %s >", way[g_way > 2 ? 1 : g_way]); break;
-    case PR_FAIR: snprintf(s, n, "< %s >", g_fair ? "På" : "Av"); break;
-    default: s[0] = 0;
+    case PR_WAY: on = m == AD_WAY; break;
+    case PR_TYPE: snprintf(s, n, "%s", PR_T[pr_type()].name); return 0;
+    case PR_AROUND: on = m == AD_AROUND; break;
+    case PR_RACE: on = m == AD_RACE; break;
+    case PR_ARMOUR: snprintf(s, n, "%s", ph.armour ? "Ta bort" : "Sätt på"); return 0;
+    case PR_GIVE: snprintf(s, n, "%s", way[g_way > 2 ? 1 : g_way]); return g_way != 0;
+    case PR_FAIR: snprintf(s, n, "%s", g_fair ? "På" : "Av"); return g_fair != 0;
     }
+    snprintf(s, n, "%s", on ? "Kör" : "Nu");
+    return on;
 }
-static void ph_page(void) {
-    char v[48];
+static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
+static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
+    static const char *const hint[PR_N] = { "X Starta   O Tillbaka", "V/H Ändra   O Tillbaka", "X Starta   O Tillbaka", "X Starta   O Tillbaka",
+        "V/H Välj   X Gör   O Tillbaka", "V/H Ändra   O Tillbaka", "V/H Ändra   O Tillbaka", "X Stoppa   O Tillbaka" };
+    char v[64];
+    int run = ad.mode != AD_OFF;
+    if (ph.row < ph.top) ph.top = ph.row;
+    if (ph.row >= ph.top + PH_ROWS) ph.top = ph.row - PH_ROWS + 1;
     ph.nwant = 0;
-    ph_box(0, 0, 512, 1024, 0x0e0f13, 1.f);
-    ph_box(0, 0, 512, 150, 0x16171d, 1.f);
-    ph_text(24, 66, 460, 64, "left", 42, "F5F5F7", "VIREE VI");
-    for (int r = 0; r < PR_N; r++) {
-        float y = 168.f + (float)r * 90.f;
-        int on = r == ph.row;
-        pr_value(r, v, sizeof v);
-        ph_box(16, y, 480, 82, on ? 0xeceef2 : 0x17181f, 1.f);
-        ph_text(32, y + 21, 290, 50, "left", 30, on ? "111216" : "E5E7EB", PR_NAME[r]);
-        ph_text(270, y + 23, 212, 46, "right", 26, on ? "C2225C" : "A1A5B0", v);
+    ph_box(0, 0, 512, 1024, 0x0e0f13, .99f);
+    ph_box(0, 0, 512, 162, 0x16171d, 1.f);
+    ph_box(0, 162, 512, 2, 0x2c2e38, 1.f);
+    ph_text(24, 68, 340, 64, "left", 42, "F5F5F7", "VIREE VI");
+    ph_text(364, 66, 124, 84, "right", 26, "A1A5B0", "");
+    snprintf(ph.want[ph.nwant - 1].html, PH_HTML, "<p align=\"right\"><font face=\"$font30\" size=\"26\" color=\"#A1A5B0\">%d / %d<br><font size=\"22\" color=\"#%s\">%s</font></font></p>",
+             ph.row + 1, PR_N, run ? "34C759" : "8E919B", run ? "Kör" : "Redo");
+    for (int i = 0; i < PH_ROWS; i++) {
+        int r = ph.top + i, sel = r == ph.row, on = pr_value(r, v, sizeof v);
+        size_t len = strlen(v);
+        float y = 180.f + (float)i * 122.f;
+        ph_box(20, y, 456, 114, sel ? 0xeceef2 : 0x17181f, 1.f);
+        ph_text(38, y + 33, 294, 54, "left", 34, sel ? "111216" : "E5E7EB", PR_NAME[r]);
+        ph_text(346, y + 26, 114, 62, "center", len >= 8 ? 22 : len >= 6 ? 26 : 30, on ? "FFFFFF" : sel ? "111216" : "A1A5B0", v);
+        ph_back(on ? 0x157443 : sel ? 0xc8ccd6 : 0x2c2e38);
     }
-    ph_text(20, 902, 476, 40, "left", 22, "A1A5B0", g_ad_say);
-    if (g_va_say[0]) {
-        snprintf(v, sizeof v, "%s%.36s", !strncmp(g_va_say, "on ", 3) ? "Pansar: på" : "Pansar: ", !strncmp(g_va_say, "on ", 3) ? "" : !strcmp(g_va_say, "off") ? "av" : g_va_say);
-        ph_text(20, 938, 476, 40, "left", 22, "A1A5B0", v);
-    } else ph_text(20, 938, 476, 40, "left", 22, "A1A5B0", "");
+    ph_box(484, 180, 6, 602, 0x262830, 1.f);
+    ph_box(484, 180.f + 602.f * (float)ph.top / PR_N, 6, 602.f * PH_ROWS / PR_N, 0xa1a5b0, 1.f);
+    ph_box(0, 798, 512, 2, 0x2c2e38, 1.f);
+    if (ph.row == PR_ARMOUR) snprintf(v, sizeof v, "Pansar: %.48s", !g_va_say[0] ? "-" : !strncmp(g_va_say, "on ", 3) ? "på" : !strcmp(g_va_say, "off") ? "av" : g_va_say);
+    else snprintf(v, sizeof v, "%.56s", g_ad_say[0] ? g_ad_say : "Auto Drive: av");
+    size_t len = strlen(v);
+    ph_text(20, 816, 472, 68, "center", len >= 46 ? 18 : len >= 36 ? 20 : len >= 30 ? 23 : 26, run ? "34C759" : "8E919B", v);
+    ph_back(0x16171d);
+    ph_text(20, 896, 472, 62, "center", 26, "A1A5B0", hint[ph.row]);
+    ph_back(0x16171d);
 }
 static void ph_shape(int sel) { /* our icon over the one of News: a disc with VI in it */
     static const float P[4][8] = { { 2.f, 5.f, 5.6f, 5.f, 10.6f, 19.f, 7.4f, 19.f }, { 11.6f, 5.f, 15.2f, 5.f, 10.6f, 19.f, 7.4f, 19.f },
                                    { 17.6f, 5.f, 21.f, 5.f, 21.f, 19.f, 17.6f, 19.f } };
     float x = ph.box[0], y = ph.box[1], w = ph.box[2] - x, h = ph.box[3] - y, p[2];
-    #define DISC(in, color) do { ph_do(PV_GFX, PS_FILL, (float[2]){ (float)(color), 1.f }, 2); \
-        ph_do(PV_GFX, PS_ELLIPSE, (float[4]){ x + (in), y + (in) * 1.125f, w - 2.f * (in), h - 2.25f * (in) }, 4); ph_do(PV_GFX, PS_END, NULL, 0); } while (0)
-    if (sel) { DISC(-1.5f, 0xf5f5f7); DISC(2.5f, 0xc2225c); DISC(6.5f, 0xe83677); }
-    else { DISC(-.5f, 0xc2225c); DISC(4.f, 0xe83677); }
+    #define DISC(by, color) do { ph_do(PV_GFX, PS_FILL, (float[2]){ (float)(color), 1.f }, 2); \
+        ph_do(PV_GFX, PS_ELLIPSE, (float[4]){ x + (by), y + (by) * 1.125f, w - 2.f * (by), h - 2.25f * (by) }, 4); ph_do(PV_GFX, PS_END, NULL, 0); } while (0)
+    uint32_t out = ad.mode != AD_OFF ? 0x1f7a38 : 0xc2225c, in = ad.mode != AD_OFF ? 0x2fb350 : 0xe83677; /* green while it drives */
+    if (sel) { DISC(-1.5f, 0xf5f5f7); DISC(2.5f, out); DISC(6.5f, in); }
+    else { DISC(-.5f, out); DISC(4.f, in); }
     #undef DISC
     for (int k = 0; k < 3; k++) {
         ph_do(PV_GFX, PS_FILL, (float[2]){ (float)0xffffff, 1.f }, 2);
@@ -406,7 +424,7 @@ static int ph_step(unsigned long now) {
         else if (k) ph_press(k, now);
         if (ph.type_at && now - ph.type_at >= 700ul) pr_typed();
     } else if (ph.focus && now - ph.focus < PH_GRACE && (k & PB_CROSS)) {
-        ph.open = 1; ph.row = 0; ph.wait |= PB_CROSS;
+        ph.open = 1; ph.row = ph.top = 0; ph.wait |= PB_CROSS;
         if (ph.opens < 20) logmsg("OK", "phone: the menu is open");
     }
     m |= ph.wait & (PB_CIRCLE | PB_CROSS);
