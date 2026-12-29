@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.97
+
+- **Flee the Cops** (asked for by the user): the button Get away from the police on the page Car is replaced by it, and the phone's menu has it too, as a row of its own after Drive the Race. It is the flight of v2.0.96: the game's own while they see you, our roads when they have lost you. The setting that does it by itself with stars is called Flee the Cops automatically. Not confirmed on a console.
+
 ## v2.0.96
 
 - **Only two driving types** (asked for by the user: "jag vill bara ha autodrive 2.0 och speed it up jason"): AutoDrive 2.0 (key `racing`, the one that is chosen from the start) and Speed it up (Jason) (key `partner`), in the phone, on the page Car and in config.txt. RydeMe's becomes Jason's, every other one AutoDrive 2.0. Learn from the game's driver is gone too (asked for by the user).
