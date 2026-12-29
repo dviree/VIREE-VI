@@ -3,7 +3,7 @@
 VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`PPSA38500`). Output: `src/PPSA38500.xml`.
 
 ## Working with the user
-- The user writes Swedish, is terse and gets irritated when intent is misread. Answer in Swedish, short and concrete.
+- The user writes Swedish, is terse and gets irritated when intent is misread. Answer in Swedish, short and concrete. Every text in the product (phone menu, web page, notifications) is in English.
 - Do exactly what was asked. Do not add other VI-Patch patches on your own ("vi ska inte ha alla hans patches").
 - Never claim something works on hardware unless the user confirmed it. Emulator tests are not hardware.
 

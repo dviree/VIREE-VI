@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.94
+
+- **All menus in English**: the menu in the phone and the web page (asked for by the user). The names of the settings in config.txt are the same.
+
 ## v2.0.93
 
 - **The menu in the phone looks like the one of gta6-phone-menu** (gabeparra, MIT; asked for by the user): five large rows at a time with a bar beside them, a count at the top, the values in boxes (green when on), a line for what goes on and one for the buttons. Our icon is green while Auto Drive drives. The rows are ours, the cheats and vehicles of that menu are not in. Not tried on a console.
