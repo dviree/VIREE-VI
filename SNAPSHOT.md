@@ -53,6 +53,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.110: Semi Auto Drive (`g_semi`, `se_look`/`own_feet`/`se_take`/`se_wait` in calls.h, `own_feet()` in driver.cpp, `ad.hands`). Host tested only.
 - v2.0.109: `catch_slides` (HP_CFG[17], web hp17, `hs_tail`), race taken over mid-course is no grid (`rc_go`). A log of v2.0.106 (2026-12-29): attach fine, Jason lights the nitrous (seen in the log), traction/stability/brakes are off there, steadying 2/2.
 - v2.0.108: `fast_reverse` (HP_CFG[16], web hp16, `hs_back` in helps.h). CI runs `tests/all.sh` (all tests at once, about 1.5 min). Host tested only.
 - v2.0.107: driver.cpp `joinCourse` (`joins`, `ramp`): from a grid beside the course a curve into it, frozen at the start; no `otherRoad` meanwhile; given up after 1 s without a way. own_host part 13 (parts 0-16). assist.cpp `joined`, `kGrid`. Host tested only.

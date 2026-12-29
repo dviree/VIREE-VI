@@ -1,10 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Catch slides** (page Car, Driving help, off until you turn it on): when the back of the car steps out, it is pushed back in. Your steering is left alone, and the handbrake still slides. Not confirmed on a console yet.
-
-## Fixed
-- **Drive the race with Speed it up (Jason)**: taken over in the middle of a race, he could stand still behind a car for good, as if he waited for the start. He now gets loose.
+- **Semi Auto Drive** (page Car, or Semi Auto in the phone; off until you turn it on): help Auto Drive without turning it off. The left stick gives you the car, and a second after you let go it drives on. With AutoDrive 2.0, R2 and L2 alone give gas and brake while it goes on steering. Stop ends the drive. Not confirmed on a console yet.
 
 ## Download
 Use **one** of them, not both:

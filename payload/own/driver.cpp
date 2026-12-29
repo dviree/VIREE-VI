@@ -771,6 +771,10 @@ struct OwnDriver {
         else if (trouble.tight || holdsBack) told = {0, 0, 0.4};
         else told = hands.look(pose, planner.grip, dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
         if (holds) told = {0, 0, 0.3};
+        // Semi Auto Drive: with a trigger the player's foot is on that pedal and this goes on steering; with the stick the car is theirs at once.
+        const int feet = own_feet();
+        if (feet == 3) return told = {}, g_controls.letGo(vehicle);
+        if (feet) told.gas = feet == 1 ? 1 : 0, told.brake = feet == 2 ? 0.8 : 0, holds = false;
         if (!g_controls.tell(vehicle, told, holds)) return blame("the controls can't be told anything", false);
         watchAnswers(dt, odd || blind);
         if (!stop) stopFrom = -1;

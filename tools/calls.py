@@ -13,7 +13,7 @@ import build as b2
 import leonida
 
 OUT = os.path.join(b2.ROOT, 'payload', 'calls_code.h')
-CAVE, END, PADR = 0x08ecbdf0, 0x08ecbf40, 0x10c
+CAVE, END, PADR = 0x08ecbdf0, 0x08ecbf40, 0x108
 CTL, TAIL, ARGS, PADBLK = 0x0e6e2cb0, 0x0e6e2fe0, 0x0e6e3f60, 0x0e6e292c
 HOOK, UNLOCK, PAD_SLOT = 0x06a7ebff, 0xff0, 0x0a346878
 SYMS = {'CTL': CTL, 'PADHIT': CTL + 2, 'FUNC': CTL + 4, 'PADNEXT': CTL + 8, 'PADBLK': PADBLK, 'TAIL': TAIL, 'ARGS': ARGS, 'IMAGE': 0,

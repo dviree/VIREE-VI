@@ -81,7 +81,7 @@ int ptwalk_write(uint32_t pid,uint64_t a,const void*d,uint64_t n){(void)pid; uin
 #include "../payload/main.c"
 #undef main
 /* the own driver itself is tested in own_host.cpp; here: one that says what the test wants */
-volatile int g_own_stop, g_own_state, g_own_turn; volatile uint32_t g_own_line; static volatile int ow_want, ow_runs, ow_starts, ow_asks; static struct own_trip ow_trip;
+volatile int g_own_stop, g_own_state, g_own_turn; volatile uint32_t g_own_line; static volatile int ow_want, ow_runs, ow_starts, ow_asks; static struct own_trip ow_trip; static volatile int ow_feet;
 /* and Race Assist in assist_host.cpp; here: one that says what the test wants */
 static volatile struct { int begins, ends, slot, steps, nitros, lit; int gas, brake, nitro, drives, away, told, tells; } wa; static struct as_in wa_in; static struct as_set wa_set;
 void as_begin(const struct own_trip *t, double now){ (void)now; if(t->id!=0x40002) printf("FAIL assist: which car\n"); wa.begins++; } void as_end(void){ wa.ends++; }
@@ -91,7 +91,7 @@ int as_nitro(const struct as_in *i, const struct as_set *s, int lit){ wa_in=*i; 
 const char *own_why(void){ return "why not"; }
 void own_drive(const struct own_trip *t){ static struct own_op o[2]; struct own_op h[1]={{0}}; ow_trip=*t; ow_starts++; ow_runs=1; int held=0;
   while(!g_own_stop){ int w=ow_want; g_own_state=w; if(w>=OWN_GAVE_UP) break; if(w==OWN_DRIVES&&!held){ h[0].fn=0x6001000; h[0].a[0]=5; own_hold(h,1,h,1); own_values(0,6,0); held=1; }
-    memset(o,0,sizeof o); o[0].fn=0x6002000; o[1].fn=0x6002000; o[1].a[3]=own_out(1,2); if(!own_ask(o,2)&&o[0].ret[0]==0x99&&o[1].out[2][0]==7.f) ow_asks++; g_own_line++; }
+    memset(o,0,sizeof o); o[0].fn=0x6002000; o[1].fn=0x6002000; o[1].a[3]=own_out(1,2); if(!own_ask(o,2)&&o[0].ret[0]==0x99&&o[1].out[2][0]==7.f) ow_asks++; ow_feet=own_feet(); g_own_line++; }
   if(held) own_release(); ow_runs=0; }
 
 static void set_cycle(uint32_t cyc){
@@ -1406,13 +1406,24 @@ int main(void){
           HLP(1400); CHECK(hs.runs, "helps: ours again afterwards"); cg.paused=1; HLP(2000); CHECK(hs.runs, "helps: paused: waits"); cg.paused=0; HLP(4000); CHECK(hw.power==2.f, "helps: goes on"); helps_gone(); CHECK(!hs.runs&&!ey.power.fn, "helps: the game was closed: nothing of it goes on"); HLP(2400); CHECK(hs.runs&&hw.power==2.f, "helps: and in the next one again");
           g_launch=2; g_bikes=0; g_ind=0; config_save(); config_defaults(); CHECK(g_launch==1&&g_corner==1&&!g_bikes&&g_wet&&!g_power&&g_strong&&!g_tyres&&g_belt&&g_ind, "helps: as in the source unless changed"); config_load(); CHECK(g_launch==2&&!g_ind&&g_power==3&&!g_belt, "helps: kept in config.txt"); CHECK(help_key("steady_launch",9)&&g_launch==1&&!help_key("nobelt",1), "helps: a number that is none");
           helps_off(77); CHECK(!hs.runs&&hw.power==1.f&&!ey.power.fn, "helps: this ELF ends: the power back"); for(int i=0;i<9;i++) *HP_CFG[i].v=0; config_save(); memset(&hp,0,sizeof hp); hp.pid=77; hp.in=-1; cg.car=kc; cg.speed=ks; g_way=0; g_flee=1; g_ad_type=AD_OWN; ow_want=OWN_DRIVES; }
+        { /* Semi Auto Drive */
+          #define HAND(bits,ms) do{ for(int t_=0;t_<(ms);t_+=50){ __sync_fetch_and_or((uint16_t*)(MEM+SC_CTL+2),(uint16_t)(bits)); (usleep)(10000); if(t_%200==0) DRV(200); else (usleep)(25000); } }while(0)
+          #define REST(ms) do{ for(int t_=0;t_<(ms);t_+=200){ DRV(200); (usleep)(200000); } }while(0)
+          g_semi=1; g_ad_ask=1; DRV(1400); SEE(1); DRV(800); CHECK(ad.own==2, "semi: our own driver has the car"); int st_=ow_starts;
+          HAND(0x201,400); CHECK(ow_feet==1 && ad.own==2 && ow_starts==st_ && !ad.hands, "semi: R2: more gas, it goes on steering"); HAND(0x101,400); CHECK(ow_feet==2 && ad.own==2, "semi: L2: brakes, it goes on steering"); (usleep)(300000); CHECK(!ow_feet, "semi: let go: its own pedals");
+          cg.autos=0; HAND(3,1600); CHECK(ad.mode==AD_WAY && ad.hands==1 && !ow_runs && !cg.autos, "semi: the stick: you have the car, nobody else drives, the drive is not over"); HLP(1400); CHECK(hs.mine, "semi: your own driving helps count then");
+          REST(600); CHECK(ad.hands, "semi: just let go: still yours"); REST(1000); DRV(800); SEE(1); DRV(800); CHECK(!ad.hands && ad.mode==AD_WAY && ad.own==2 && ow_starts==st_+1, "semi: a second later it drives on");
+          g_ad_type=AD_PARTNER; g_ad_ask=4; DRV(1200); cg.autos=0; cg.n=0; HAND(0x201,800); CHECK(ad.hands==1 && ASKED(SC_CLEAR) && !cg.autos && ad.mode==AD_WAY, "semi: Jason: a trigger too gives you the car"); REST(1800); CHECK(!ad.hands && cg.autos, "semi: Jason drives on"); 
+          HAND(3,800); float px_=cg.pos[0], py_=cg.pos[1]; cg.pos[0]=ad.to[0]; cg.pos[1]=ad.to[1]; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"you are there"), "semi: you drive it to the waypoint yourself: over"); cg.pos[0]=px_; cg.pos[1]=py_;
+          g_ad_ask=1; DRV(1400); HAND(3,600); g_ad_ask=3; DRV(400); CHECK(ad.mode==AD_OFF, "semi: Stop ends it, also while you drive"); g_ad_ask=1; DRV(1400); HAND(3,600); uint64_t c_=cg.car; cg.car=0; DRV(1200); CHECK(ad.mode==AD_OFF, "semi: out of the car: over"); cg.car=c_;
+          g_semi=0; g_ad_type=AD_OWN; memset(MEM+SC_CTL+2,0,2); }
         g_ad_ask=1; DRV(1400); SEE(1); DRV(800); CHECK(ad.own==2, "own: once more"); { uint16_t one=1; memcpy(MEM+SC_CTL+2,&one,2); } DRV(400); CHECK(ad.mode==AD_OFF && !ow_runs && strstr(g_ad_say,"you are driving"), "own: a stick: yours at once"); { uint16_t no=0; memcpy(MEM+SC_CTL+2,&no,2); }
         { const uint32_t GM=0xd21e000; const uint64_t SL=0xc000000; U64(RC_ROUTES)=GM; U64(GM+0x30)=SL; U32(SL+RC_SLOT+0x10)=100; MEM[SL+RC_SLOT+RC_KIND]=3; for(int i=0;i<100;i++) CIRC(i,0); ONIT(0); cg.hx=1; cg.hy=0; cg.speed=0;
           g_ad_ask=8; DRV(1400); SEE(1); cg.autos=0; DRV(6000); CHECK(ad.mode==AD_RACE && ad.own==2 && ow_trip.race==1 && ow_trip.slot==1 && !cg.autos, "own: a race: from the grid on"); { int r_=ow_runs; g_ad_ask=8; DRV(200); CHECK(ad.mode==AD_RACE && ad.own==2 && ow_runs==r_ && strstr(g_ad_say,"waits for the start"), "own: a race: asked once more on the grid: does not start over"); }
           static float p[2560][4]; uint32_t sum=0, was; CHECK(own_route(1,p,2560,&sum)==100 && p[50][2]==9.f && (was=sum, own_route(1,p,2560,&sum)==100) && was==sum, "own: the course"); U32(SL+RC_SLOT+0x10)=99; own_route(1,p,2560,&sum); CHECK(sum!=was, "own: another course");
           cg.speed=50; { int bad=0; for(int k=0;k<96;k+=2){ ONIT(k); DRV(400); bad+=ad.mode!=AD_RACE||ad.own!=2; } CHECK(!bad && !cg.autos, "own: a race: round and round"); }
           ow_want=OWN_NEEDS; cg.speed=30; SEE(2); cg.autos=0; ONIT(5); DRV(2400); CHECK(ad.mode==AD_RACE && ad.own==1 && ad.test && cg.autos && cg.aspeed<16.8f && cg.aspeed>16.5f, "own: a race: 60 km/h until the test is done, as elsewhere");
-          ow_want=OWN_DRIVES; SEE(2); DRV(800); CHECK(ad.own==2 && !ad.test, "own: a race: then the car is ours");
+          ow_want=OWN_DRIVES; SEE(2); DRV(800); CHECK(ad.own==2 && !ad.test, "own: a race: then the car is ours"); { g_semi=1; int st_=ow_starts; HAND(3,800); CHECK(ad.hands && ad.mode==AD_RACE, "semi: a race: yours"); REST(1800); SEE(1); DRV(800); CHECK(!ad.hands && ad.mode==AD_RACE && ad.own==2 && ow_starts==st_+1, "semi: a race: along its course again"); g_semi=0; }
           U32(SL+RC_SLOT+0x10)=0; cg.temp=0; DRV(7000); CHECK(ad.mode==AD_STOPPING && !ow_runs && cg.temp==1, "own: the race is over: stops"); DRV(5000); CHECK(ad.mode==AD_OFF, "own: and is off");
           { int way=cg.way; U32(SL+RC_SLOT+0x10)=100; ONIT(0); cg.speed=0; cg.way=0; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_OFF && strstr(g_ad_say,"put a waypoint"), "own: no mark: says so");
             g_ad_type=AD_RACING; g_ad_ask=1; DRV(800); CHECK(ad.mode==AD_RACE, "racing: no mark, but in a race: along its course"); g_ad_ask=3; DRV(6000);
@@ -1493,7 +1504,7 @@ int main(void){
       { float x=20*(1*200+40)*(512.f/864.f)/20; CHECK(pw.disc[0][0]>x-1 && pw.disc[0][0]<x && pw.o[2].in && pw.o[2].on, "phone: right on that tile"); }
       { uint32_t c=ND+14*0x40*3+0x10+0x40; FOCUS(9); PH(200); CHECK(pw.discs==3 && pg_shown()==1 && pg_seen("VIREE VI") && !U32(c) && U32(SC_PADBLK)==PB_CROSS, "phone: ours has the focus: larger, its name, Cross is ours"); FOCUS(8); PH(200); CHECK(pw.discs==2 && !pg_shown() && U32(c)==0x10000 && !U32(SC_PADBLK), "phone: another has it: its own name again"); }
       KEY(PB_CROSS); CHECK(!ph.open, "phone: Cross on another app is the game's"); FOCUS(9); PH(200); cg.car=0xCA; KEY(PB_CROSS);
-      CHECK(ph.open && pg_shown()==25 && pg_seen("1 / 9<br>") && pg_seen("X Start") && !pg_seen(">Stop<") && pg_seen("Drive to Waypoint") && pg_seen("Flee the Cops") && !pw.discs && U32(SC_PADBLK)==(PB_ALL|0x8000), "phone: Cross: the menu, and no button for the game");
+      CHECK(ph.open && pg_shown()==25 && pg_seen("1 / 10<br>") && pg_seen("X Start") && !pg_seen(">Stop<") && pg_seen("Drive to Waypoint") && pg_seen("Flee the Cops") && !pw.discs && U32(SC_PADBLK)==(PB_ALL|0x8000), "phone: Cross: the menu, and no button for the game");
       { int bad=0,last=0; for(int i=1;i<=pw.n;i++) if(pw.o[i].kind==1){ bad+=pw.o[i].order<last; last=pw.o[i].order; if(pw.o[i].on) bad+=pw.o[i].num[0]+pw.o[i].num[2]>512.5f||pw.o[i].num[1]+pw.o[i].num[3]>1024.5f||pw.o[i].num[6]!=1; } CHECK(!bad, "phone: every part is on the screen, one over the other as they come"); }
       { int r=pw.runs; PH(1000); CHECK(pw.runs==r, "phone: nothing changes: nothing is drawn"); }
       down=PB_CROSS; PH(600); down=0; PH(150); CHECK(g_ad_ask==1, "phone: Cross, held: drives to the marker, once"); g_ad_ask=0;
@@ -1503,7 +1514,7 @@ int main(void){
       down=PB_DOWN; PH(1000); down=0; PH(150); CHECK(ph.row>=PR_ARMOUR && ph.row<PR_N, "phone: held: goes on"); while(ph.row!=PR_FLEE) KEY(ph.row<PR_FLEE?PB_DOWN:PB_UP); g_ad_ask=0; KEY(PB_CROSS); CHECK(g_ad_ask==7 && pg_seen("Flee the Cops"), "phone: flee the cops"); g_ad_ask=0; ad.mode=AD_FLEE; PH(100); CHECK(pg_seen(">On<"), "phone: it says so"); ad.mode=AD_OFF; KEY(PB_DOWN);
       KEY(PB_CROSS); CHECK(g_va_ask==1 && pg_seen(">Fit<"), "phone: armour on"); g_va_ask=0; KEY(PB_RIGHT); CHECK(!g_va_ask && pg_seen("Remove"), "phone: armour: the other way"); KEY(PB_CROSS); CHECK(g_va_ask==2, "phone: armour off"); g_va_ask=0;
       KEY(PB_DOWN); { int w=g_way; KEY(PB_RIGHT); CHECK((int)g_way==(w+1)%3, "phone: the traffic"); } KEY(PB_DOWN); { int w=g_fair; KEY(PB_CROSS); CHECK((int)g_fair==!w, "phone: fair races"); config_load(); CHECK((int)g_fair==!w, "phone: kept too"); }
-      KEY(PB_DOWN); KEY(PB_CROSS); CHECK(ph.row==PR_STOP && ph.top==4 && pg_shown()==25 && pg_seen(">Stop<") && !pg_seen("Driving Type") && g_ad_ask==3, "phone: stop"); g_ad_ask=0; KEY(PB_DOWN); CHECK(ph.row==0 && ph.top==0 && pg_seen("Driving Type"), "phone: round again");
+      KEY(PB_DOWN); CHECK(ph.row==PR_SEMI && !g_semi, "phone: Semi Auto: off"); KEY(PB_RIGHT); CHECK(g_semi, "phone: Semi Auto: on"); KEY(PB_LEFT); CHECK(!g_semi, "phone: and off"); KEY(PB_DOWN); KEY(PB_CROSS); CHECK(ph.row==PR_STOP && ph.top==5 && pg_shown()==25 && pg_seen(">Stop<") && !pg_seen("Driving Type") && g_ad_ask==3, "phone: stop"); g_ad_ask=0; KEY(PB_DOWN); CHECK(ph.row==0 && ph.top==0 && pg_seen("Driving Type"), "phone: round again");
       snprintf(g_ad_say,sizeof g_ad_say,"get in <a> car & first"); PH(100); CHECK(pg_seen("get in &lt;a&gt; car + first"), "phone: what Auto Drive says, whatever is in it"); g_ad_say[0]=0;
       ad.pad=1; *(uint16_t*)(MEM+SC_CTL+2)|=0x80; CHECK(!pd_down() && U32(SC_CTL)>>16&0x80, "phone: its buttons are not for hotels and Skip Trip"); ad.pad=0;
       strcpy((char*)MEM+NM,"memory:$3,777088,0:str(1063842)"); PH(2300); KEY(PB_CROSS); CHECK(ph.paused && !g_ad_ask && !U32(SC_PADBLK), "phone: the map is over it: its buttons are the game's"); strcpy((char*)MEM+NM,"memory:$1,824569,0:str"); PH(2300);

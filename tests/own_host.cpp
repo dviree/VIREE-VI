@@ -215,6 +215,8 @@ int own_cars(own_car* c, int) {
     }
     return n;
 }
+int g_feet;  // Semi Auto Drive: what the player does
+int own_feet(void) { return g_feet; }
 int own_kind(const uint64_t e[2]) { return e[0] >= 0x600 && e[0] < 0x700 ? 3 : e[0] >= 0x500 && e[0] < 0x600 ? 2 : 0; }
 int own_entity(uint64_t obj, uint64_t e[2]) { if (obj < 0x2000) return -1; e[0] = 0x500 + (obj - 0x2000) / 0x100, e[1] = 0; return 0; }
 int own_model(uint64_t model, uint64_t* key) { return *key = model << 32, 0; }
@@ -362,6 +364,19 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     for (double d : {-1., 0., 1.}) w.folk.push_back({4.5, d});
     go("they stand right in front of it", 60);
     CHECK(w.far > w.length() - 40 && !w.walls && w.t < 45, "racing: sets off all the same");
+    }
+    PART {  // Semi Auto Drive
+    double far[4], top[4];
+    for (int feet : {0, 1, 2, 3}) {
+        g_file.clear(), g_file["hands"] = "1", road({{700, 0}, {200, 0.15}, {2500, 0}}), g_feet = feet;
+        go(feet == 0 ? "by itself" : feet == 1 ? "the player holds R2" : feet == 2 ? "the player holds L2" : "the player steers", 14);
+        far[feet] = w.far, top[feet] = w.top;
+        printf("     %.0f m, %.0f km/h at most, %.0f now, steering told %.2f\n", w.far, w.top * 3.6, w.v * 3.6, w.steer);
+        CHECK(!w.walls && !w.bad, "semi: stays on the road");
+    }
+    g_feet = 0;
+    CHECK(far[1] >= far[0] - 5 && far[1] > 300, "semi: R2: all the gas, and it steers through the bend");
+    CHECK(far[2] < 100 && far[3] < 200, "semi: L2: it stands; the stick: it leaves the car alone");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;
