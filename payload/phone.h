@@ -383,7 +383,7 @@ static void ph_draw(int home, unsigned long now) {
 }
 
 /* ---- buttons ---- */
-static void ph_block(uint32_t m) { if (m != ph.block) { wr(ph.pid, ph.base + SC_PADBLK, &m, 4); ph.block = m; } }
+static void ph_block(uint32_t m) { if (m != ph.block) { pb_set(0, m); ph.block = m; } }
 static uint32_t ph_keys(unsigned long now) { /* the ones pressed since the last look */
     uint16_t v = 0, w;
     uint32_t was = ph.held, up;

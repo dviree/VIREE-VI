@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.99
+
+- **The screen stayed black after the trip to the gym** (reported by the user, The Y Hotel, D-pad Up): D-pad Up also opens the phone, so the phone opened on the same press as the trip began. The trip went well, the screen never came back. As in Derksniff's mod the buttons of the choice are now kept from the game while it is shown, and until the button is let go. No trip starts while the phone is up. After every trip the ELF looks whether the screen is light again, and takes the fade back once more if not; the log says it. Not confirmed on a console.
+
 ## v2.0.98
 
 - **VIREE VI's icon in the phone beside FruitBasket** (reported by the user: the menu in the place of News did not work): FruitBasket adds parts of its own to the home screen (a card, a name, a second page), and our icon was only found by counting the game's own 23 parts. With FruitBasket in the game it is now found by the shape of the icons. Menu in the phone no longer needs to be off. The log says what the home screen looks like then ("phone: another home screen"). Not confirmed on a console.

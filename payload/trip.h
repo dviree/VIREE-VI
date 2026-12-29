@@ -109,6 +109,7 @@ static void tv_begin(unsigned long now) {
         sc_call(tf.fn[TF_FADE], (uint64_t[10]){ TV_FADE_ID, TV_FADE_MS, 0, 0, 0, 0, 0, 21 }, NULL);
     }
 }
+static int ph_open(void); /* phone.h: the phone is up, the buttons are for that */
 static void tv_skip(uint32_t pid, uint64_t base, unsigned long now) {
     struct ent me, car;
     float to[4], at[4];
@@ -116,6 +117,7 @@ static void tv_skip(uint32_t pid, uint64_t base, unsigned long now) {
     int c;
     if (tv.step) return;
     if (sc_open(pid, base)) { tv_told("WARN", "another mod is in the way"); return; }
+    if (ph_open()) { tv_told("WARN", "put the phone away first"); return; }
     if (tf_open() < 0 || !tv_has(TF_PLACE) || fl_open() < 0) { tv_told("WARN", "not in this version of the game"); return; }
     if ((c = sc_car(&me, &car))) { tv_told("WARN", c < 0 ? "the game is paused" : "get in a car first"); return; }
     if ((c = sc_drives(me, car)) != 1) { tv_told("WARN", c < 0 ? "the game is paused" : "sit in the driver's seat first"); return; }
@@ -152,6 +154,18 @@ static int tv_inside(struct ent me, const float to[4], float p[4]) {
     memcpy(p, r, 16);
     if (p[2] > to[2] + .6f) return 1;
     return tv_has(TF_GROUND) && tv_ground(p, 1.f, 3.f, &z) && z > p[2] - .4f;
+}
+/* The console, v2.0.98, The Y Hotel, D-pad Up to the gym: the phone opened on the same press, the trip went well and the screen stayed
+ * black until the game was closed. So: is it light again afterwards? If not, the fade is taken back once more, and the log says it. */
+static struct { uint32_t pid; int looks; unsigned long next; } li;
+static void li_look(unsigned long now) {
+    uint64_t r[2];
+    if (!li.looks || li.pid != sc.pid || (long)(now - li.next) < 0) return;
+    li.next = now + 1500ul;
+    if (!tv_has(TF_FADED) || sc_call(tf.fn[TF_FADED], (uint64_t[10]){ 0 }, r)) return;
+    if (!(r[0] & 0xff)) { if (li.looks < 6) logmsg("OK", "travel: the screen is light again"); li.looks = 0; return; }
+    logmsg("WARN", "travel: the screen is still dark: the fade is taken back again%s", --li.looks ? "" : ", for the last time");
+    sc_call(tf.fn[TF_REVOKE], (uint64_t[10]){ TV_FADE_ID, TV_FADE_MS, 21 }, NULL);
 }
 static void ht_landed(void);
 static void ht_home(uint32_t pid, uint64_t base, unsigned long now);
@@ -253,6 +267,7 @@ static void tv_tick(unsigned long now) {
         }
         if (tv_back()) { tv.next = now + 300ul; return; } /* paused: again */
         tv.step = TV_NONE;
+        if (tv_has(TF_FADE) && tv_has(TF_REVOKE)) { li.pid = sc.pid; li.looks = 6; li.next = now + 2000ul; }
         if (tv.say) tv_told("WARN", tv.say);
         else { snprintf(g_tv_say, sizeof g_tv_say, "there"); logmsg("OK", "travel: %s: there, %lu ms", tv.name, now - tv.since); }
         if (!tv.car) ht_landed();
@@ -285,6 +300,7 @@ static struct {
     uint32_t pid; int on, at, primed; /* on: 1 + the hotel whose choices are up; at: the place stood on, 0 = none */
     unsigned long next, quiet, stairs; struct ent me; float pos[4], head;
     const char *what[4]; struct spot to[4];
+    uint32_t block; int kept; unsigned long upto; /* the buttons kept from the game; kept: still, after a choice */
 } ht;
 /* the last hotel trip: the way back when the place turns out to be a trap (the console, v2.0.80: stuck in the room), and where the player ended up */
 static struct { uint32_t pid; int back, looks; unsigned long next; struct ent me; float from[4], head, to[4]; } lt;
@@ -312,10 +328,15 @@ static void lt_look(unsigned long now) { /* three times: does the player stand w
         ht_home(sc.pid, sc.base, now);
     }
 }
+/* As the source: "D-pad Up is the phone", so the buttons of the choice are not the game's while it is up, and after a press not until the
+ * button is let go. Not while the phone is up: they are the phone's then. */
+static void ht_block(uint32_t m) { if (m != ht.block) { ht.block = m; pb_set(1, m); } }
+static uint32_t ht_keys(void);
+static void ht_free(void) { ht.kept = 0; ht_block(0); if (ad.mode == AD_OFF && sc.in > 0) ad_pad(0); }
 static void ht_drop(void) {
     if (!ht.on) return;
     ht.on = 0;
-    if (ad.mode == AD_OFF && sc.in > 0) ad_pad(0);
+    if (!ht.kept) ht_free();
 }
 static int ht_here(const struct spot *s, const float p[4], float h, int turned) {
     float x = p[0] - s->x, y = p[1] - s->y, z = p[2] - s->z, d = h - s->h;
@@ -341,12 +362,14 @@ static void ht_offer(int h, int out, int i) {
     for (int q = 0; q < 4; q++) if (ht.what[q]) k += (size_t)snprintf(s + k, sizeof s - k, " | D-pad %s: %s", HK[q].key, ht.what[q]);
     ad_pad(1);
     ad_touched(1);
+    ht_block(ph_open() ? 0 : ht_keys());
     logmsg("INFO", "travel: at %s", s);
     notify_raw("VIREE VI | %s", s);
 }
 static void ht_go(int q, unsigned long now) {
     uint64_t r[2];
     if (!ht.on || q < 0 || q > 3 || !ht.what[q]) return;
+    if (ph_open()) { tv_told("WARN", "put the phone away first"); return; }
     if (tv.step || sc_ent(SC_VEH, ht.me, 0, r) || r[0]) return;
     if (sc_ent(SC_POS, ht.me, 0, r)) return;
     memset(&tv, 0, sizeof tv);
@@ -354,6 +377,7 @@ static void ht_go(int q, unsigned long now) {
     tv.who = ht.me; tv.back = ht.head;
     tv.to[0] = ht.to[q].x; tv.to[1] = ht.to[q].y; tv.to[2] = ht.to[q].z; tv.head = ht.to[q].h;
     snprintf(tv.name, sizeof tv.name, "%s, %s", HT[ht.on - 1].name, ht.what[q]);
+    ht.kept = 1; ht.upto = 0;
     ht_drop();
     tv_begin(now);
 }
@@ -371,7 +395,7 @@ static void ht_home(uint32_t pid, uint64_t base, unsigned long now) { /* back to
     ht_drop();
     tv_begin(now);
 }
-static int ph_open(void); /* phone.h: the phone is up, the buttons are for that */
+static uint32_t ht_keys(void) { uint32_t m = 0; for (int q = 0; q < 4; q++) if (ht.what[q]) m |= HK[q].bit; return m; }
 static uint32_t pd_down(void) { /* what has been pressed since the last look */
     uint16_t v = 0, w;
     if (!ad.pad || ph_open() || rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) || !(v & ~0x6301)) return 0;
@@ -385,7 +409,13 @@ static void ht_tick(uint32_t pid, uint64_t base, unsigned long now) {
     float near = 1e9f, x, y;
     int at = 0, turned;
     if (ht.pid != pid) { memset(&ht, 0, sizeof ht); ht.pid = pid; ht.next = now + 30000ul; }
+    if (ht.kept) { /* the trip is over: until the button is let go */
+        if (!ht.upto) ht.upto = now + 5000ul;
+        if ((pd_down() & ht.block) && (long)(now - ht.upto) < 0) return;
+        ht_free();
+    }
     if (!g_hotel || ad.mode != AD_OFF || tv.step) { ht_drop(); return; }
+    if (ht.on) ht_block(ph_open() ? 0 : ht_keys());
     if (ht.on && (b = pd_down())) {
         if (b & PD_TRIANGLE) { ht.quiet = now + 20000ul; ht_drop(); return; } /* the game's own elevator: its floors are on the D-pad too */
         for (int q = 0; q < 4; q++) if ((b & HK[q].bit) && ht.what[q]) { ht_go(q, now); return; }
@@ -479,7 +509,7 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (a == 1) tv_skip(pid, base, now);
     else if (a == 6) ht_home(pid, base, now);
     else if (a > 1) ht_go(a - 2, now);
-    if (!tv.step) lt_look(now);
+    if (!tv.step) { lt_look(now); li_look(now); }
     if (!tv.step && (ad.mode == AD_WAY || ad.mode == AD_FLEE) && sk_pressed(now)) tv_skip(pid, base, now);
     if (tv.step) { tv_tick(now); return 1; }
     ht_tick(pid, base, now);
@@ -490,5 +520,6 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
 static void travel_off(void) { /* this ELF ends */
     if (tv.step) { if (tv.car && tv.moved && tv.held) tv_place(tv.from, tv.back, 1); for (int i = 0; i < 5 && tv_back(); i++) usleep(100000); tv.step = TV_NONE; }
     if (fp.n) { fp.n = 0; fp_set(0, 1); }
+    if (ht.kept) ht_free();
     ht_drop();
 }

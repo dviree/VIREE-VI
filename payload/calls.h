@@ -21,8 +21,19 @@ static uint64_t sc_f(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 static void ey_out(uint32_t pid, uint64_t base), ey_stop(void); /* eyes.h */
 static uint16_t sc_state(void) { uint16_t s = 0xffff; rd(sc.pid, sc.base + SC_CTL, &s, 2); return s; }
 
+/* The buttons that are kept from the game: the phone's menu (0) and the hotels (1) each say theirs, from a thread each */
+static uint32_t pb_part[2];
+static pthread_mutex_t pb_lock = PTHREAD_MUTEX_INITIALIZER;
+static void pb_none(void) { pthread_mutex_lock(&pb_lock); pb_part[0] = pb_part[1] = 0; pthread_mutex_unlock(&pb_lock); }
+static void pb_set(int who, uint32_t m) {
+    pthread_mutex_lock(&pb_lock);
+    pb_part[who] = m;
+    m = pb_part[0] | pb_part[1];
+    wr(sc.pid, sc.base + SC_PADBLK, &m, 4);
+    pthread_mutex_unlock(&pb_lock);
+}
 static int sc_open(uint32_t pid, uint64_t base) {
-    if (sc.pid != pid) { memset(&sc, 0, sizeof sc); sc.pid = pid; sc.base = base; }
+    if (sc.pid != pid) { memset(&sc, 0, sizeof sc); sc.pid = pid; sc.base = base; pb_none(); }
     if (sc.in) return sc.in > 0 ? 0 : -1;
     uint8_t cur[sizeof SC_CODE], b[48];
     ey_out(pid, base); /* left there by an ELF that ended */
