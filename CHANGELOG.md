@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.114
+
+- AutoDrive 2.0 is called **AutoDrive V** in the phone, on the web page and in the log. `autodrive_type=racing` as before.
+
 ## v2.0.113
 
 - **Drive to Waypoint in a race** goes along the race's course with both driving types, whatever mark is on the map, as long as the car is within 120 m of the course. Before, Speed it up (Jason) made for the mark (log of v2.0.112), and was not driven off from a stand either.

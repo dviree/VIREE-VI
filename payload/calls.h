@@ -184,7 +184,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     { "police", "police", 0, 0.f }, { "partner", "Speed it up (Jason)", 0x44180014u, 0.f },
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
     { "own", "own driver", 0x44180014u, 0.f },
-    { "racing", "AutoDrive 2.0", 0, 0.f } }; /* AD_RACING */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
+    { "racing", "AutoDrive V", 0, 0.f } }; /* AD_RACING */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
 #define AD_GPS 0x4000000u
 /* Jason or Lucia at the wheel with the player in the back seat, read from the game by kazby (PartnerDrive, notes only, no
  * code): the same call as RydeMe's; as usual pace 2, 35 m/s; hurried pace 3, 80 m/s, sent right after the usual one */
