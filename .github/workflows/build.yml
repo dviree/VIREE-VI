@@ -57,7 +57,7 @@ jobs:
           gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host
           g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/assist_host.cpp payload/own/assist.cpp -o /tmp/xp_assist && /tmp/xp_assist
           g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/own_host.cpp payload/own/driver.cpp -o /tmp/xp_own
-          for k in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do /tmp/xp_own $k & p="$p $!"; done; for i in $p; do wait $i; done
+          for k in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do /tmp/xp_own $k & p="$p $!"; done; for i in $p; do wait $i; done
 
       - name: Build payload ELF
         run: |

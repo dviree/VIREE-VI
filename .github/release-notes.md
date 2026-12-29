@@ -1,10 +1,12 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Drive the race: a proper start**: where the grid is beside the course (Beach Blast), our driver thought that it was stuck, crept and sometimes backed up. Now it drives straight into the course. Not confirmed on a console yet.
+- **Race Assist helps from the grid too**, not only once you are on the course. Not confirmed on a console yet.
 - **Race Assist** (page Race, off until you turn it on): in a race you only steer. Gas and brakes are done for you, by the bends of the course, the grip and how your car brakes. Press L2 and it lets go at once. Four modes, and live numbers on the page. Not confirmed on a console yet.
 - **Race Advantage** (page Race, off until you turn it on): only in races, engine x1.25, brakes x1.5, traction and stability control. Your own settings are back after the race. Not confirmed on a console yet.
 - **Brake strength**: x1.25 to x3 can now be told apart. The steps were nearly the same at speed before. Not confirmed on a console yet.
-- **Speed it up (Jason) uses nitrous** in cars that have it, on straights and to get past others (after AutoDriveUnlocked 2.0, MIT). Can be turned off on the page Race. Not confirmed on a console yet.
+- **Speed it up (Jason) uses nitrous** in cars that have it, on straights and to get past others (after AutoDriveUnlocked 2.0, MIT). Can be turned off on the page Race; rests near the waypoint. Not confirmed on a console yet.
 
 What came in earlier releases: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
 

@@ -1,6 +1,9 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.107** waits for a log of a race: "from the grid onto the course in N s", no "has to get out of something at 1926, 296". The log of 2026-12-29 17:02 was still v2.0.104.
+0. **Confirmed by that log**: launch control (holds 5610, 0-100 in 2.4 to 4.5 s), brakes x3 (215-0 in 30 m, 1.08 s), brake for bends (246 to 88 km/h), driving times.
+0. **Learning each bend** (GPT's branch race-assist-partner-nitro has it, 32 m cells, -6 % after a slide, +1 % after a clean one; ours learns the car only): promised for Race Assist. Do not merge that branch, it does the same as v2.0.106 otherwise. Autosport (Eddlm): no code used; if any is, its licence text has to come along; the user wants no credit named before it is tested.
 0. **ASKED 2026-12-29, left, in this order**: (a) semi Auto Drive: the user steers or gives gas and Auto Drive stays on, takes over again when let go (now any touch ends it: calls.h `ad_touched`, "off, you are driving"); (b) apps in FruitBasket, one each for Car, Race, Patches, Weather and Radio.
 0. **v2.0.106** waits for a log: "race assist: ...", "nitrous: this car has it / Jason lights it / does not light / is empty after", "driving times: ... brakes xN" for two levels of brake strength.
 0. **v2.0.105** (past those who halt in a race; page Race) waits for a log of a race: no more "kept by car" three times at one place, no "it got nowhere".

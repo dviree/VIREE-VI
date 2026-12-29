@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.107
+
+- **Drive the race: a proper start** (the user's log of v2.0.104, Beach Blast, four starts): the grid is 26 m beside the course and points 57 degrees off its way. Our driver took itself for lost there, crept for the line at 24 km/h, or backed up behind the car in front. Now a curve leads from the grid into the course, and it drives along that. In the simulator it is 79 m further 8 s after the start.
+- **Race Assist** helps from such a grid too: it let go further than 18 m from the course.
+- **Nitrous with Speed it up (Jason)** rests near the waypoint, where he slows down.
+
 ## v2.0.106
 
 - **Race Assist** (page Race; `race_assist` and eleven more in config.txt, off by default): you steer, it does the gas and the brakes in a race with a course. The speeds come from the bends of the course (or of the practised racing line on the 18 courses that have one), the grip, the rain and what it has learned of the car. It tells the car only its throttle and brakes; there is no code in it that steers, pulls the handbrake or backs up. L2 is yours at once, R2 counts while pressed. It waits for the start, brakes for others only when there is no room to get past, and lets go when the race is over, off the course, in another car or when turned off. Brake for bends rests meanwhile. The page shows what it sees and does.

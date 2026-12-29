@@ -172,6 +172,12 @@ int main(int argc, char**) {
     start(400, 0), w.v = 40, w.cars.push_back({520, 0, 15}); { bool for_him = false; for (int i = 0; i < 40; i++) frame(), for_him |= !strncmp(O.why, "car", 3), g_show && printf("%.2f s %.1f v %.1f his %.1f %.1f why %s\n", w.t, w.s, w.v, w.cars[0].s, w.cars[0].v, O.why); CHECK(!for_him, "somebody slow far ahead, room beside him: no braking"); }
     start(500, 0), w.v = 45; for (double d : {-8., -5.4, -2.7, 0., 2.7, 5.4, 8.}) w.cars.push_back({620, d, 12}); go(5); CHECK(!w.hits && w.v < 20, "a road full of them: brakes and stays behind");
     S.avoid = 0; start(500, 0), S.avoid = 0, w.v = 45; for (double d : {-5.4, -2.7, 0., 2.7, 5.4}) w.cars.push_back({620, d, 12}); go(10); CHECK(w.hits, "with that off: it does not");
+    { double g = 0, d = 0; start(5, 0); w.find({1926, 296}, &g, &d); start(g, d); w.nose += 1; // Beach Blast's grid
+      go(2); const bool waits = w.v < 0.5 && !O.drives;
+      { const Vec p = w.point(g + 6, d + 6); (void)p; w.cars.push_back({g + 12, d, 8}); } go(2.5);
+      const bool off = O.drives && w.v > 5; w.cars.clear(); go(6);
+      printf("     the grid 26 m beside the course: %.0f km/h, %.1f m beside it, %s\n", w.v * 3.6, w.d, O.state);
+      CHECK(waits, "the grid beside the course: waits"); CHECK(off, "the others go: so does it"); CHECK(O.drives && std::fabs(w.d) < 5 && w.v > 15, "and it helps all the way onto the course"); }
     // Nitrous for the game's driver: round the course at what the bends give.
     { start(5, 0); int lights = 0, bends = 0, all = 0, was = 0; double fill = 1; bool lit = false;
       for (w.v = 20; w.t < 120;) {
