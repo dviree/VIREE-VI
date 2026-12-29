@@ -293,6 +293,7 @@ struct Plan {
 class Planner {
 public:
     Weights w;
+    bool race = false;           // under way in a race: to stand behind somebody who doesn't go on is no way
     double every = 0.1;          // s since the plan before this one: what is counted in plans here is meant for ten a second
     double grip = 9, brake = 5;  // m/s2: with those the last plan was made
 
@@ -481,7 +482,7 @@ private:
         // First to find out where that is, and then once more, slowing down for it.
         for (int round = 0; round < 2; round++) {
             p = Plan(), p.to = to, p.s[0] = 0, p.d[0] = me.d, p.v[0] = p.least = me.v;
-            double cost = 0, s = 0, v = me.v, hit = 1e9, slim = 1e9, unsure = 1e9;
+            double cost = 0, stays = 0, s = 0, v = me.v, hit = 1e9, slim = 1e9, unsure = 1e9;
             is = {me.d, me.vd, 0};
             for (int k = 0; k < Plan::kTicks; k++) {
                 const double t = k * Plan::kTick, d = ds[k];
@@ -554,9 +555,9 @@ private:
                 if (had_) cost += w.change * std::min(std::fabs(to - last_), 3.) + (std::fabs(to - last_) > 1.5 ? (std::fabs(me.d - last_) > 1 ? w.back : 0) + w.again * std::max(1 - since_ / 30., 0.) : 0);
                 cost += (course_ ? kCourseLine : w.line) * bold_ * std::fabs(to);
                 cost += meets(s, to, v, me);
-                cost -= w.on * goesOn(s, to, v, me);
+                { const double on = goesOn(s, to, v, me); cost -= w.on * on; stays = race && v < 3 && on < 15 ? 80 : 0; }
                 if (!wayBack(s, to)) cost += w.cut;
-                return better(best, p, cost - s - w.end * v, cost < 100 + w.cut, s, v, Plan::kTicks, ds);
+                return better(best, p, cost + stays - s - w.end * v, cost < 100 + w.cut, s, v, Plan::kTicks, ds);
             }
             wall = hit, narrow = slim, doubt = unsure;
         }
@@ -713,6 +714,7 @@ public:
         bool ok = true;                 // the planner has a way
         bool waits = false;             // it stands behind somebody who may well go on
         double patience = 9;            // s that it waits there
+        bool race = false;              // nobody waits for the others there: it backs off as far as it takes to get past them
         bool tight = false;             // it has a way, but stands too close to something to steer past that
         double gets = 99;               // m that the plan gets on in its five seconds
         bool straight = false;          // something solid is right beside it, where its tail would swing to
@@ -731,9 +733,9 @@ public:
             on = true, tries++, far_ = lost ? 3.5 : std::min(4. + 3 * tries, 16.), held_ = 0, begin(l, stuck || waited_ >= 0 || l.tight || l.ahead < 4);
         }
         // Done: it is back, and has backed off far enough from what it stood in front of.
-        if (!back_ && std::fabs(l.d) < 9 && std::fabs(l.aside) < 0.8 && l.ok && !l.tight && !l.between) {
+        if (!back_ && std::fabs(l.d) < 9 && std::fabs(l.aside) < 0.8 && l.ok && !l.tight && !l.between && (!l.race || std::fabs(l.aim) < 0.2)) {  // and in a race its nose points at the way past
             // A way that ends right in front of where it stood is none: a little further back then, but not for ever.
-            if (l.gets < 4 && !l.waits && tries < 5 && l.behind > 2.5 && std::fabs(l.v) < 3) return tries++, far_ = std::min(far_ + 3, 16.), begin(l, true), true;
+            if (l.gets < (l.race ? 9 : 4) && (!l.waits || l.race) && tries < 5 && l.behind > 2.5 && std::fabs(l.v) < 3) return tries++, far_ = std::min(far_ + 3, 16.), begin(l, true), true;
             on = false, still_ = l.now, waited_ = -1;
         }
         return on;

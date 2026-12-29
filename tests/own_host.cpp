@@ -16,7 +16,7 @@ using gps::Vec;
 static const uint64_t OUT = 0x7000000000ull;
 static bool g_show;
 static std::map<std::string, std::string> g_file;
-struct Other { double s, d, v; bool parked; };
+struct Other { double s, d, v; bool parked; double halts = 1e9; };  // halts: where he brakes, and stays
 static struct World {
     std::vector<Vec> way;            // the lane that the game's line is in; another one of the same direction at +3.7
     std::vector<double> at;          // m to each of its points
@@ -124,7 +124,7 @@ static void step(double dt) {
         const Vec back = w.point(s, d > 0 ? w.hi - 0.2 : w.lo + 0.2); w.x = back.x, w.y = back.y;
     }
     for (Other& o : w.cars) {
-        if (!o.parked) { o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
+        if (!o.parked) { if (o.s > o.halts) o.v = std::max(o.v - 9 * dt, 0.); o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
         if (std::fabs(o.s - s) < 4.8 && std::fabs(o.d - d) < 1.9) {
             if (w.sinceHit > 45) { w.hits++; if (g_show) printf("%.1f HIT s %.0f d %.1f v %.1f his %.1f d %.1f\n", w.t, s, d, w.v, o.v, o.d); }
             w.sinceHit = 0; if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
@@ -307,6 +307,19 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         printf("     the last lap: %.1f s\n", w.lap);
         CHECK(w.laps >= 2 && !w.bad && w.walls <= 1, known ? "racing line: round and round, off the walls" : "no racing line: goes round all the same");
         CHECK(known ? w.lap < 89 : w.lap > 89, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
+    }
+    for (int wide = 0; wide < 3; wide++) PART {  // v2.0.104 on the console: behind somebody who stands on the course, 10 s
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        w = World(), w.race = true, w.grid = 5, w.lo = -12, w.hi = 12;  // 22 m of free road there, as its log says
+        for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+        w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+        w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+        double s = 0, d = 0; w.find({1798, 957}, &s, &d);
+        for (int i = 0; i <= wide + 1; i++) w.cars.push_back({s - 640 + 3 * i, d - 3.3 + 3.3 * i, wide == 3 ? 0. : 21., false, s - 10});  // they drive there, brake and stay
+        static const char* const what[] = {"two of the others halt in the way", "three of them", "four of them"};
+        go(what[wide], 90);
+        CHECK(w.gone + w.s > 1200 && !w.walls && w.hits <= 1 && !w.bad, "in a race: past others who halt there");
+        printf("     the last lap: %.1f s\n", w.lap);
     }
     PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
     g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";

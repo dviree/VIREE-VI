@@ -424,6 +424,7 @@ struct OwnDriver {
         if (!g_controls.way || probing) return notGood = probing ? nullptr : badForTest(mine), findOut(t);
         if (!on) begin(t, mine.d);
 
+        planner.race = t.race && started;
         const auto think = [&] { return planOn(planner, mine, t); };
         plan = think();
         if (lookAlong(at)) plan = think();  // something new stands there
@@ -436,12 +437,14 @@ struct OwnDriver {
 
         // Whether it has to be got out of somewhere first.
         const double d = mine.d;
-        const Vec goes = line.goes(0), aim = line.at(std::fmin(std::fmax(9, std::fabs(d) * 0.8), line.length() - 4), 0) - me;
+        const double toGap = t.race && (rescue.on || pose.v < 6) && std::fabs(plan.to) < 12 ? plan.to : 0;  // in a race it gets out towards the way past, not towards the line
+        const Vec goes = line.goes(0), aim = line.at(std::fmin(std::fmax(9, std::fabs(d - toGap) * 0.8), line.length() - 4), toGap) - me;
         trouble.now = g_clock, trouble.v = along(), trouble.d = d, trouble.ok = plan.ok;
         trouble.aside = std::atan2(gps::dot(gps::leftOf(goes), nose), gps::dot(goes, nose)), trouble.aim = std::atan2(gps::dot(gps::leftOf(nose), aim), gps::dot(nose, aim));
         trouble.waits = (!strcmp(plan.why, "car") || !strcmp(plan.why, "oncoming")) && !(pose.v < 1.5 && inFront(3.4) == Front::Parked);  // even where that stands only half in its way
         bool car = false;
-        trouble.patience = pose.v < 1.5 && freeSide(d) != 0 ? 3 : 9;  // with a free lane beside it nobody waits for long
+        trouble.race = t.race;
+        trouble.patience = t.race ? 0.8 : pose.v < 1.5 && freeSide(d) != 0 ? 3 : 9;  // with a free lane beside it nobody waits for long, and in a race not at all
         trouble.ahead = trouble.behind = 10;  // when it is faster nobody asks
         if (pose.v < 5) {
             double behind = 10, ahead = 10;
@@ -459,7 +462,7 @@ struct OwnDriver {
         // Whether there is room to steer past what it stands in front of. Behind a car it waits, as that will go on.
         const double aside2 = std::fabs(plan.to - d), circle = 1 / std::fmax(pilot::Hands::turnsBy(3) * hands.car.turning(3), 0.05);
         const bool close = (pose.v < 2.5 && trouble.ahead < 1.6 && plan.v[pilot::Plan::kTicks] > 2) || (pose.v < 3.5 && trouble.ahead < 9.5 && aside2 > 0.6 && trouble.ahead < 0.8 * std::sqrt(std::fmax(4 * circle * std::fmin(aside2, circle) - aside2 * aside2, 0)));
-        trouble.tight = close && !car, holdsBack = close && car && trouble.ahead < 2;
+        trouble.tight = close && (!car || t.race), holdsBack = close && car && trouble.ahead < 2;
         trouble.gets = plan.s[pilot::Plan::kTicks];
         // Its tail swings out to the side that the line isn't on.
         trouble.straight = false;

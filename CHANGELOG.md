@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.105
+
+- **Races: no more waiting behind others** (the user's log of v2.0.104, Beach Blast: three stops of about 10 s behind cars that stood on the course, until "it got nowhere"): in a race AutoDrive 2.0 waits 0.8 s in place of up to 9. With room beside them it drives past at once. Without, it backs off, turns towards the way past them and goes. Before, to stand behind somebody cost it nearly nothing when it chose its way, and it backed towards the racing line, back behind the same car. In the simulator it gets past three and four cars that halt right in front of it; the old one stayed behind the four. Not confirmed on a console yet.
+- **A page of its own for races** on the web page: Drive the race, Stop, Fair races, Launch control, Launch revs and Driving times, moved there from the page Car.
+
 ## v2.0.104
 
 - **From Driving Overhaul (atef1995, GPL-3.0-or-later)**, page Car, Driving help, all off until turned on, for cars you drive yourself. The thresholds and curves are the mod's.
