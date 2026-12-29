@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.93
+
+- **The menu in the phone looks like the one of gta6-phone-menu** (gabeparra, MIT; asked for by the user): five large rows at a time with a bar beside them, a count at the top, the values in boxes (green when on), a line for what goes on and one for the buttons. Our icon is green while Auto Drive drives. The rows are ours, the cheats and vehicles of that menu are not in. Not tried on a console.
+
 ## v2.0.92
 
 - **VIREE VI in the game's phone, in the place of News** (`phone_menu`, on; page Bil turns it off), asked for by the user. Drive to the waypoint, the type, drive around, the race, armour, traffic makes way, fair races, stop. After gta6-phone-menu (gabeparra, MIT), which is made for the older game update; the addresses of the newer one are from OpenLeonidaMenu (jamesst20, MIT). Ours has another list of rows and another icon, and its drawing is a list of calls made by the ELF, because there is next to no room for code in the game. While the menu is open the D-pad, Cross, Circle and Square do not reach the game; when the phone is put away they all do. Not tried on a console.
