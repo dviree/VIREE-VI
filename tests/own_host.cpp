@@ -24,7 +24,7 @@ static struct World {
     std::vector<Vec> folk;           // m along and beside: they stand there
     int ran = 0; double least = 99;  // over how many; the slowest it was near one
     bool over = false;
-    double hill = 0, lo = -4.5, hi = 7.5;
+    double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
     double lap = 0, lapAt = 0; int laps = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
@@ -107,10 +107,10 @@ static void step(double dt) {
         const double off = std::remainder(std::atan2(to.y, to.x) - w.nose, 2 * M_PI);
         w.v += std::clamp(16.6 - w.v, -4 * dt, 3 * dt), w.turns = std::clamp(off * 2, -0.6, 0.6);
     } else {
-        const double v = std::fabs(w.v), grip = 13 / std::max(v, 1.), wants = std::clamp(w.steer * pilot::Hands::turnsBy(v) * car.turning(v) * w.v, -grip, grip);
+        const double v = std::fabs(w.v), grip = w.holds / std::max(v, 1.), wants = std::clamp(w.steer * pilot::Hands::turnsBy(v) * car.turning(v) * w.v, -grip, grip);
         w.turns += (wants - w.turns) * std::min(1., dt / 0.12);
         // Less than no gas backs up, and the brakes stop it either way, as in the source's own test drive.
-        const double pushes = w.gas >= 0 ? w.gas * 6.5 * (1 - v / 62) : w.v > -7 ? 4 * w.gas : 0, stops = (13 * std::max(w.brake, w.hand) + 0.02 * v) * dt;
+        const double pushes = w.gas >= 0 ? w.gas * 6.5 * (1 - v / 62) : w.v > -7 ? 4 * w.gas : 0, stops = (w.stops * std::max(w.brake, w.hand) + 0.02 * v) * dt;
         w.v += pushes * dt, w.v = w.gas == 0 && std::fabs(w.v) < stops ? 0 : w.v - std::copysign(std::min(stops, std::fabs(w.v)), w.v);
         if (w.hand > 0.5 && std::fabs(w.v) < 0.5) w.v = 0;
     }
@@ -306,7 +306,7 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         go(known ? "Beach Blast, its racing line" : "Beach Blast, as a course nobody knows", 260);
         printf("     the last lap: %.1f s\n", w.lap);
         CHECK(w.laps >= 2 && !w.bad && w.walls <= 1, known ? "racing line: round and round, off the walls" : "no racing line: goes round all the same");
-        CHECK(known ? w.lap < 86 : w.lap > 87, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
+        CHECK(known ? w.lap < 89 : w.lap > 89, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
     }
     PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
     g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";

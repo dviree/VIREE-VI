@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Racing lines**: Drive the Race with AutoDrive 2.0 drives the practised racing line on 18 courses, such as Beach Blast, Airport Run and Freeway Run (after Formula GTA). Other courses as before. Not confirmed on a console yet.
+- **Racing lines**: Drive the Race with AutoDrive 2.0 drives the practised racing line on 18 courses, such as Beach Blast, Airport Run and Freeway Run (after Formula GTA). It brakes earlier for bends now, after it went wide and got stuck behind a barrier. Other courses as before. Not confirmed on a console yet.
 - **Drive the Race** lost the course where start and finish meet: from the grid the car drove up to 440 m off the course. Now it goes on into the next lap. Not confirmed on a console yet.
 - **After the game was closed** the driving help went on asking the closed game and filled the log with "DMAP write failed". It stops now.
 - **Black screen after a hotel trip** (D-pad Up, the gym): the same press opened the phone. The game no longer gets the button. Not confirmed on a console yet.

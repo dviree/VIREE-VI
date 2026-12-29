@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.102
+
+- **AutoDrive 2.0 went wide in the bends of a race** (the user's log of v2.0.101, Beach Blast: twice 5 to 9 m outside the line after the same bend, behind the barrier, once until it stood still): on a course with a racing line it now takes bends with 70 % of the grip it thinks the car has (was 85 %) and brakes with 65 % (was 80 %). In the simulator no wall is touched with a good, a middling and a poor car. Not confirmed on a console yet.
+- **Drive the Race pressed again on the grid** no longer starts the driver over: it says that it waits for the start.
+
 ## v2.0.101
 
 - **Racing lines** (asked for by the user): Drive the Race with AutoDrive 2.0 knows 18 courses (Beach Blast, Airport Run, Freeway Run, Little Cuba Run, Mural Tour, Port Cruise, Rialto Run, Shoreline, The Tunnel, Street race, and the loops in Gellhorn) and drives their practised racing line, with how fast each place can be taken. Lines from [Formula GTA](https://github.com/pancakeofwallst/formulagta) by pancakeofwallst (GPL-3.0-or-later). The course is known by its shape; on any other one it drives as before. On a known course it no longer slows down for road that it has not looked at yet, and uses more of the car's grip and brakes. In our simulator a lap of Beach Blast takes about 80 s in place of 91 s. Not confirmed on a console yet.
