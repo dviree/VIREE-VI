@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Faster reversing** (page Car, Driving help, off until you turn it on): hold L2 and the car pulls harder backwards, up to about 60 or 90 km/h. Not confirmed on a console yet.
 - **Drive the race: a proper start**: where the grid is beside the course (Beach Blast), our driver thought that it was stuck, crept and sometimes backed up. Now it drives straight into the course. Not confirmed on a console yet.
 - **Race Assist helps from the grid too**, not only once you are on the course. Not confirmed on a console yet.
 - **Race Assist** (page Race, off until you turn it on): in a race you only steer. Gas and brakes are done for you, by the bends of the course, the grip and how your car brakes. Press L2 and it lets go at once. Four modes, and live numbers on the page. Not confirmed on a console yet.
