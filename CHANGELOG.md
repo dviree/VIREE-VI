@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.118
+
+- **Auto drive in the cinematic camera, the fourth speed** (`payload/cine.h`): R2 after Speed 3 did start Speed it up (Jason), but the game leaves that camera when its own drive is switched off, and the next R2 then ended the drive as "you are driving" (logs of v2.0.101 and v2.0.114: on for 9 and 2 s). Now R2 does not end it; the stick, L2 or holding Circle does. A notification says when Speed 3 is reached.
+- Launch control took the R2 and L2 that choose the speed there. It, the traction and stability control, the stronger brakes and Gearbox Sport now rest while the game's own auto drive has the car.
+- The stick was lost in the look for the D-pad (`payload/trip.h`) and read as the brakes, also by Semi Auto Drive.
+
 ## v2.0.117
 
 - **Driving type Follow** is back in the list (`autodrive_type=follow`): the driving flags and the racing mode Jason and Lucia have when they follow in a car of their own. New: in a race it follows the line on the map by itself (`payload/race.h`, `rc_follow`): the game's cruise task with the flag for the route on the map (0x4000000). That a mission's route counts too is after better-driving (sephirods, MIT). If it leaves the line by more than 25 m, Jason's driving follows it with a goal up to 3 km ahead; if that does too, it goes from point to point. A way that failed in two races is left out until the ELF is started again. In the log: "follow: ...". Our own driver drives it off the grid, as for Jason. Speed it up (Jason) itself is unchanged.

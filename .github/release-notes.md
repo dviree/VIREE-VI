@@ -1,8 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Driving type Follow** is back: drives the way Jason and Lucia do when they follow you. In a race it now follows the line on the map by itself.
-- **Gearbox: Sport** (Car, Driving help): each gear is held longer, the more throttle the higher the revs. Off until you turn it on.
+- **Fourth speed in the cinematic camera**: R2 after Speed 3 starts Speed it up (Jason), and pressing R2 again no longer turns it off. The stick, L2 or holding Circle does. Needs a waypoint.
+- **Semi Auto Drive**: the stick could be read as the brakes. Fixed.
 
 Not confirmed on a console yet.
 

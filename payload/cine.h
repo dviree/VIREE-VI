@@ -23,7 +23,7 @@ static uint32_t cn_keys(unsigned long now) { /* L2, R2: only a new press; Circle
     uint16_t v = 0, w;
     uint32_t was = cn.held, k;
     if (!ad.pad || rd(sc.pid, sc.base + SC_CTL + 2, &v, 2)) return 0;
-    w = v & ~(CN_L2 | CN_R2 | CN_CIRCLE);
+    w = v & ~(ad.fourth && !ad.cine && ad.mode != AD_OFF ? CN_CIRCLE : CN_L2 | CN_R2 | CN_CIRCLE); /* the camera was left: L2 and R2 are for ad_taken */
     if (w != v) wr(sc.pid, sc.base + SC_CTL + 2, &w, 2);
     cn.held = v & (CN_L2 | CN_R2);
     k = cn.held & ~was;
@@ -65,7 +65,7 @@ static void cn_take(uint32_t pid, uint64_t base, unsigned long now) {
     ad_start(pid, base, AD_WAY, now);
     ad_as = 0;
     if (ad.mode != AD_WAY) { logmsg("INFO", "cinematic: ours did not start"); if (cn.calm) ad_pad(1); return; }
-    ad.cine = 1; cn.calm = cn.left = cn.armed = 0; cn.since = 0; cn.up = now; cn.car = car;
+    ad.cine = ad.fourth = 1; cn.calm = cn.left = cn.armed = 0; cn.since = 0; cn.up = now; cn.car = car;
     cn.held = CN_L2 | CN_R2;
     logmsg("OK", "cinematic: Speed it up (Jason) drives now%s", cn.block ? ", the game's own is switched off" : "; the game's own cannot be switched off");
 }
@@ -96,6 +96,8 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (ad.cine && ad.mode != AD_OFF) {
         if (k & CN_CIRCLE) { ad_end("OK", "off"); if (cn.block) ad_pad(1); return; }
         if ((k & CN_L2) && ad.mode == AD_WAY && !ad.backing) { if (cn_back()) logmsg("INFO", "cinematic: the game's Speed 3 is not known: on as it is"); return; }
+    } else if (ad.fourth && ad.mode != AD_OFF) { /* the camera was left */
+        if (k & CN_CIRCLE) { ad_end("OK", "off"); if (cn.block) ad_pad(1); return; }
     } else if (cn.calm && ad.mode == AD_OFF) {
         if (k & CN_CIRCLE) { cn_done("off"); return; }
         if (k & CN_R2) { cn_take(pid, base, now); return; }
@@ -104,6 +106,7 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else if (cn.at < 3) cn.at++;
         else { cn_take(pid, base, now); return; }
         logmsg("INFO", "cinematic: Speed %d", cn.at);
+        if (cn.at == 3) notify_raw("VIREE VI | Speed 3. R2 once more: Speed it up (Jason)");
     }
     if (cn.block && ad.mode == AD_OFF && !cn.calm && now - cn.up >= 800ul && !cn_block(0)) ad_pad(0); /* Circle is up: the game may have its own back */
     if ((long)(now - cn.next) < 0) return;
@@ -130,9 +133,9 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
         }
         if (cam || !cn.fn[CN_CAMERA]) { cn.left = 0; return; }
         if (++cn.left < 2) return;
-        ad.cine = 0;
+        ad.cine = 0; ad.grace = now + 1500ul;
         ad_touched(1);
-        logmsg("INFO", "cinematic: the camera was left: Auto Drive drives on, a stick or trigger ends it");
+        logmsg("INFO", "cinematic: the camera was left: Speed it up drives on; the stick, L2 or Circle ends it, R2 does not");
         return;
     }
     if ((on = cn_is(CN_DRIVES)) < 0) return;
