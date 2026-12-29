@@ -14,6 +14,8 @@
 #define NR_WARP 0x06cc52b0u  /* REMOVE_VEHICLE_STUCK_CHECK */
 #define NR_LAW 0x06cc4a70u   /* is it a car of the law */
 #define NR_N 32
+#define NR_LEAST 58.f        /* 209 km/h: Easy is 130 */
+#define NR_MOST 90.f         /* 324 km/h: Easy is 200 */
 #define NR_LEVELS 5
 #define NR_NORMAL 3
 static const struct { const char *name; float most, pull; } NR_L[NR_LEVELS] = {
@@ -58,7 +60,9 @@ static int nr_hold(int i, struct ent me, unsigned long now) {
         if ((uint32_t)r[0] & 1) { nr.c[i].state = -1; return 0; }
         if (sc_ent(NR_EST, nr.c[i].e, 0, r)) return -1;
         memcpy(&v, r, 4);
-        nr.c[i].est = v >= 12.f && v < 200.f ? v : 0.f;
+        /* what the game says is far off at times (the console, v2.0.114: 113 to 177 km/h, then 309 to 551, for the cars of one race: held to 70 km/h they
+         * were in everybody's way) */
+        nr.c[i].est = !(v >= 12.f) || v >= 200.f ? 0.f : v < NR_LEAST ? NR_LEAST : v > NR_MOST ? NR_MOST : v;
         if (sc_ent(NR_WARP, nr.c[i].e, 0, NULL)) return -1;
         nr.c[i].lvl = -1;
     }

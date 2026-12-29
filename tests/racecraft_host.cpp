@@ -40,7 +40,7 @@ int main() {
     racecraft::Bends b;
     b.open("x"); CHECK(through(b, 0) && b.known.size() == 1 && b.known[0].k > 1.02, "gone through as planned: a little faster the next time");
     for (int i = 0; i < 9; i++) through(b, 0);
-    CHECK(b.known.size() == 1 && b.known[0].k <= 1.1 + 1e-9 && b.known[0].k > 1.08, "and never past its limit");
+    CHECK(b.known.size() == 1 && b.known[0].k <= 1.2 + 1e-9 && b.known[0].k > 1.18, "and never past its limit");
     { pilot::Line l = lineAt(100); b.into(&l); CHECK(std::fabs(l.gained(230) - b.known[0].k) < 1e-9 && l.gained(60) == 1 && l.takes(76, 9) > std::sqrt(9 / std::fabs(l.bends[76])), "only that bend is taken faster"); }
     b.close(); racecraft::Bends again; again.open("x"); CHECK(again.known.size() == 1 && std::fabs(again.known[0].k - b.known[0].k) < 0.006, "kept in the file"); printf("     %s\n", g_file["x"].c_str());
     const double was = b.known[0].k; CHECK(through(b, -3.5, 20, -0.5) && b.known[0].k < was - 0.04, "carried wide over the edge: slower");

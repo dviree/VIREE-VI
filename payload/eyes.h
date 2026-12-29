@@ -270,7 +270,8 @@ static int ey_start(int race) {
     if (!obj || rd(sc.pid, obj + 0x9c, &ey.t.id, 4)) { logmsg("WARN", "own driver: the car was not found"); return -1; }
     ey.t.me[0] = ad.me.a; ey.t.me[1] = ad.me.b; ey.t.car[0] = ad.car.a; ey.t.car[1] = ad.car.b;
     ey.t.race = ey.t.slot = race;
-    ey.t.over = ad.wants == AD_RACING;
+    ey.t.over = AD_FAST(ad.wants);
+    ey.t.craft = ad.wants == AD_FIVE;
     memcpy(ey.t.to, ad.to, 12);
     g_own_stop = 0; g_own_state = OWN_IDLE;
     pthread_attr_init(&at);

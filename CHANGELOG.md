@@ -2,6 +2,14 @@
 
 What each release said when it came out.
 
+## v2.0.115
+
+- `autodrive_type=five` is **AutoDrive V**: in a race it learns the bends, attacks, defends and minds crests (racecraft.h). `racing` is **AutoDrive 2.0** again, without that. All below but the learning goes for both.
+- **Race Difficulty**: the game's estimate of what a car can do is far off at a race's start (113 to 177 km/h, later 299 to 555 for the same race), so rivals were held to 70 to 110 km/h and the road was blocked. Now taken as 209 to 324 km/h: Easy is 130 to 200.
+- **Speed it up (Jason) in a race**: at the start the game itself has the car for some seconds; his driving is asked for again after 5 s instead of the slow cruise task for the rest of the race.
+- On a course with a practised racing line, nothing that seems to stand on the line itself is braked for (Airport Run: 14 km/h, then stuck), unless the car has just hit something.
+- Bends are learned by 6 % a lap instead of 3, up to 120 % instead of 110. Simulator, Beach Blast: 83.6 s instead of 85.7 s a lap, no wall.
+
 ## v2.0.114
 
 - AutoDrive 2.0 is called **AutoDrive V** in the phone, on the web page and in the log. `autodrive_type=racing` as before.

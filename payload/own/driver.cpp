@@ -430,8 +430,9 @@ struct OwnDriver {
         if (!on) begin(t, mine.d);
 
         planner.race = t.race && started;
-        if (planner.race && !astray && !joins) craft(mine);
-        else bends.leave(), duel = {}, planner.push = 1, planner.lean = 0;
+        crafty = t.craft && planner.race;
+        if (crafty && !astray && !joins) craft(mine);
+        else line.gain.clear(), line.crest.clear(), bends.leave(), duel = {}, planner.push = 1, planner.lean = 0;
         const auto think = [&] { return planOn(planner, mine, t); };
         plan = think();
         if (lookAlong(at)) plan = think();  // something new stands there
@@ -445,7 +446,7 @@ struct OwnDriver {
         }
         hands.take(plan, line, g_clock);
         hurry.look(plan, mine.v, every);
-        if (planner.race && !astray && !joins) judge(at);
+        if (crafty && !astray && !joins) judge(at);
 
         // Whether it has to be got out of somewhere first.
         const double d = mine.d;
@@ -554,6 +555,7 @@ struct OwnDriver {
     }
     racecraft::Bends bends;
     racecraft::Duel duel;
+    bool crafty = false;  // AutoDrive V in a race
     racecraft::Guard guard;
 
     // The grid may be beside the course (Beach Blast: 26 m, and 57 degrees off its way). It isn't lost there: from the car a curve leads into the course, and it
@@ -829,7 +831,7 @@ struct OwnDriver {
         else if (along() < -0.5) told = {0, 0, 0.6};
         else if (trouble.tight || holdsBack) told = {0, 0, 0.4};
         else told = hands.look(pose, planner.grip * std::fmax(line.gained(0) * line.gained(0), 1), dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
-        guard.look(!blind && carried(), dt);
+        guard.look(crafty && !blind && carried(), dt);
         if (!blind && !rescue.on && started) guard.onto(&told);
         if (holds) told = {0, 0, 0.3};
         // Semi Auto Drive: with a trigger the player's foot is on that pedal and this goes on steering; with the stick the car is theirs at once.
@@ -1397,6 +1399,12 @@ private:
             }
         }
         for (const Found& f : found) mark(f);
+        // Where a practised line goes, there is room for a car: what seems to stand on it is a ramp, or something that gives way (the console, v2.0.114: it
+        // crept along at 14 km/h on Airport Run). Unless it has just hit something; and what it has hit stands there, see touch().
+        if (!line.pace.empty() && g_clock - hitAt > 8) {
+            const double half = hands.car.width / 2 + 0.9;
+            for (pilot::Slice& s : slices) s.solid &= ~pilot::cells(-half, half), s.maybe &= ~pilot::cells(-half, half);
+        }
         touch(at);
     }
 

@@ -233,3 +233,4 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - Racing changes are measured over eight starting orders (part "among six others"), not one: a single run differs by 100 m by chance.
 - Not confirmed on a console.
 - v2.0.114: the user named it **AutoDrive V** (was AutoDrive 2.0 in every text; the key is still `racing`). The FruitBasket apps say it from port6 on.
+- v2.0.115: the user wants THREE types (this replaces "only two"): AutoDrive 2.0 (`racing`), Speed it up (Jason) (`partner`), AutoDrive V (`five`, AD_FIVE, `own_trip.craft`: the racing AI in races). Known course: solid cells on the line are cleared (driver.cpp, before `touch`).

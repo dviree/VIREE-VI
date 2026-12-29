@@ -33,7 +33,7 @@ inline std::vector<Bend> bendsOf(const Line& line) {
 // matter where the course begins. One that was gone through as planned is taken a little faster the next time; one where the car was carried wide, slower.
 class Bends {
 public:
-    double least = 0.8, most = 1.1, up = 0.03;
+    double least = 0.8, most = 1.2, up = 0.06;
     struct One { Vec at; double turn = 0, k = 1, bad = 9; };  // bad: so fast it was too much
     std::vector<One> known;
     std::string key;

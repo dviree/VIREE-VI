@@ -26,6 +26,7 @@ struct own_trip {
     int slot, race;         /* which of the game's routes; race: along its course, as often as it goes round */
     float to[3];
     int over;               /* type racing: people on foot are nothing to steer or brake for (the user's choice, unlike AutoDriveUnlocked's own driver) */
+    int craft;              /* AutoDrive V: in a race, what racecraft.h knows */
 };
 struct own_car { uint64_t obj, model; uint32_t id; float at[3], way[2]; };
 

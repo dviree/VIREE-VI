@@ -185,7 +185,7 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
             logmsg("INFO", "race: the others are off and this car stands: the cruise task instead");
             rc.moved = 1;
             if (ad.ap > 0) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
-            ad.ap = -1;
+            ad.ap = -1; ad.aplast = now;
             rc_send(at, v, now);
         } else if (now - rc.sent > 3000ul) rc_send(at, v, now);
         return 1;

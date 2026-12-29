@@ -13,7 +13,7 @@ run "gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o $D/ptw -lpt
 run "gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o $D/host -lpthread && $D/host"
 run "$CXX tests/assist_host.cpp payload/own/assist.cpp -o $D/assist && nice -n 19 $D/assist"
 run "$CXX tests/racecraft_host.cpp -o $D/craft && $D/craft"
-run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 18 | nice -n 19 xargs -P 4 -I{} $D/own {}"
+run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 20 | nice -n 19 xargs -P 4 -I{} $D/own {}"
 for x in "$@"; do run "$x"; done
 bad=0
 for i in "${!pids[@]}"; do
