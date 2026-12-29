@@ -99,7 +99,7 @@ struct Assist {
         if (n < 2) {
             if (!route.empty() && drove) own_log("INFO", "race assist: the course is gone");
             drove = false;
-            return void((route.clear(), games.clear(), line = pilot::Line(), sum = 0, started = stuck = false, seen.clear()));
+            return void((route.clear(), games.clear(), line = pilot::Line(), sum = 0, started = stuck = joined = false, seen.clear()));
         }
         if (is != sum || lined != set.line) take(p, n, me, nose, set.line != 0), sum = is, lined = set.line;
         // Who is near, and how fast: from two looks, as the game's list only says where they are.
@@ -243,6 +243,8 @@ struct Assist {
         const double vd = pose.v * gps::dot(gps::leftOf(goes), moves), most = set.most ? set.most / 3.6 : 1e3;
         was = d, aside = std::fabs(std::atan2(gps::dot(gps::leftOf(goes), moves), gps::dot(goes, moves)));
         strays += (std::clamp((std::fabs(d) - 1.2) / 1.5, 0., 1.) - strays) * (std::fabs(d) > 2 ? 0.08 : 0.006);  // soon, and back over some bends
+        // From beside the course into it: as fast as that turn can be taken.
+        const double in = !joined && aside > 0.25 ? std::sqrt(grip * std::max(std::fabs(d), 8.) / (1 - std::cos(std::min(aside, 1.6)))) : 1e3;
         const Threat t = set.avoid ? threat(d, vd) : Threat();
         pilot::Plan p;
         double v = pose.v, at = 0;
@@ -252,6 +254,7 @@ struct Assist {
                 const double after = k * pilot::Plan::kTick, bend = limitAt(at + v * pilot::Plan::kTick);
                 double may = bend;
                 const char* by = "bend";
+                if (in < may && k < 10) may = in;
                 if (most < may) may = most, by = "speed limit";
                 if (t.is) if (const double c = t.v + std::sqrt(2 * brake * std::max(t.s + t.v * after - at, 0.)); c < may) may = c, by = "car ahead";
                 const double next = std::clamp(may, v - 0.95 * hands.car.brakes * pilot::Plan::kTick, v + hands.car.pulls * pilot::gasGives(v) * pilot::Plan::kTick);
@@ -265,6 +268,8 @@ struct Assist {
         hands.take(p, line, now), graspNow = grip;
     }
     bool drove = false, lights = false;
+    bool joined = false;  // it has been on the course: the grid may be beside it (Beach Blast: 26 m, and 57 degrees off its way)
+    static constexpr double kGrid = 45;
     int told = 0;
     double litAt = -99, restTill = -99, begun = -99;
     double strays = 0.5;  // 1: the player doesn't keep to the practised line
@@ -359,7 +364,7 @@ struct Assist {
             bool go = pose.v > 1.5 || in.r2;
             double s = 0, d = 0;
             for (const Seen& o : seen)
-                if (o.moves && gps::length(o.at - pose.at) < 45 && gps::length(o.v) > 4 && line.length() >= 24 && (s = -99, line.find(o.at, &s, &d), s > -40 && std::fabs(d) < 9) && gps::dot(o.v, line.goes(std::clamp(s, 0., line.length()))) > 4) go = true;
+                if (o.moves && gps::length(o.at - pose.at) < 45 && gps::length(o.v) > 4 && line.length() >= 24 && (s = -99, line.find(o.at, &s, &d), s > -40 && std::fabs(d) < (joined ? 9 : kGrid)) && gps::dot(o.v, line.goes(std::clamp(s, 0., line.length()))) > 4) go = true;
             if (!go) return rest("waits for the start");
             started = true, stood = -1, own_log("OK", "race assist: off it goes");
         }
@@ -369,7 +374,8 @@ struct Assist {
             return rest("you give gas");
         }
         if (!ready) return rest("the course is not here");
-        if (std::fabs(was) > kOff) return rest("off the course");
+        if (std::fabs(was) < 6) joined = true;
+        if (std::fabs(was) > (joined ? kOff : kGrid)) return rest("off the course");
         if (pose.v > 3 && aside > 1.3) return rest("the other way");
         if (ahead < -0.5) return rest("you back up");
         if (!in.ground) return rest("in the air");

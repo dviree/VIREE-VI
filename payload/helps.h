@@ -398,7 +398,7 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int c, fresh;
     if (hp.pid != pid) { if (hs.runs) { hs.stop = 2; pthread_join(hs.th, NULL); hs.runs = 0; } ov_pad = 0; ey.power.fn = 0; memset(&hp, 0, sizeof hp); hp.pid = pid; hp.next = now + 30000ul; hp.wait = now; }
     hs.mine = ad.mode == AD_OFF;
-    hs.jason = sc.pid != pid || ad.type != AD_PARTNER || ad.own == 2 || ad.backing ? 0 : ad.mode == AD_WAY ? 1 : ad.mode == AD_RACE ? 2 : 0;
+    hs.jason = sc.pid != pid || ad.type != AD_PARTNER || ad.own == 2 || ad.backing || ad.slow ? 0 : ad.mode == AD_WAY ? 1 : ad.mode == AD_RACE ? 2 : 0;
     if (sc.pid == pid && ad.mode != AD_OFF && ad.own == 2) {
         if (g_ind || hp.ind) { if (tf_open()) hp_blink(g_ind ? g_own_turn : 0); }
     } else if (hp.ind) { if (sc.pid == pid && ad.car.a && ln_obj(ad.car)) hp_blink(0); else hp.ind = 0; }

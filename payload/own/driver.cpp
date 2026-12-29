@@ -364,6 +364,9 @@ struct OwnDriver {
     pilot::Rescue rescue;
 
     bool started = false;      // the race has
+    bool joins = false;        // it is on its way from the grid into the course, along `ramp`
+    std::vector<Vec> ramp;
+    double joinBad = 0, startedAt = 0;
     bool isCarNow() const { return isCar || !vehicle.valid(); }
     double sees() const { return known; }
     int state() const { return on ? rescue.on ? 3 : astray ? 4 : 2 : probing ? 1 : 0; }
@@ -415,6 +418,7 @@ struct OwnDriver {
             double s0 = 0, d0 = 0, s1 = 0, d1 = 0;
             if (line.length() >= 24 && oncoming < 1e8) line.find(me, &s0, &d0), now.find(me, &s1, &d1), oncoming += std::fabs(d1 - d0) < 8 ? d1 - d0 : 0;
             line = now;
+            if (t.race) joinCourse(now, me, nose);
         }
         else if (on && g_clock - lineSeen > 8) return void(lost = "the GPS line is gone");
         else if (!on && g_controls.way && g_clock - std::fmax(lineSeen, asked) > 3) return void(quits = "there is no GPS line");
@@ -428,7 +432,11 @@ struct OwnDriver {
         const auto think = [&] { return planOn(planner, mine, t); };
         plan = think();
         if (lookAlong(at)) plan = think();  // something new stands there
-        if (otherRoad(t, at, nose, gps)) {
+        if (joins) {
+            // Something stands in the way in: then as anywhere else. Only behind the others it has to wait for them.
+            joinBad = plan.ok && (endsAt(plan) > 3 || !strcmp(plan.why, "car")) ? 0 : joinBad + (started ? every : 0);
+            if (joinBad > 1) joins = false, log("own driver: the way from the grid isn't free (%s)", *plan.why ? plan.why : "none");
+        } else if (otherRoad(t, at, nose, gps)) {
             mine = lookFrom(at, nose), plan = think();
             if (lookAlong(at)) plan = think();
         }
@@ -487,6 +495,51 @@ struct OwnDriver {
         if (flatDist(at, anchor) > 15) anchor = at, anchored = g_clock;
         if (g_clock - anchored > 40) lost = "it got nowhere";
         if (g_clock > nextSave) save();
+    }
+
+    // The grid may be beside the course (Beach Blast: 26 m, and 57 degrees off its way). It isn't lost there: from the car a curve leads into the course, and it
+    // drives along that until it is on it.
+    static double endsAt(const pilot::Plan& p) { return p.s[pilot::Plan::kTicks]; }
+    void joinCourse(const pilot::Line& now, Vec me, Vec nose) {
+        double s = 0, d = 0;
+        now.find(me, &s, &d);
+        const Vec goes = now.goes(s);
+        const double aside = std::fabs(std::atan2(gps::dot(gps::leftOf(goes), nose), gps::dot(goes, nose)));
+        if (!started) {
+            ramp.clear(), joinBad = 0, startedAt = g_clock;
+            if ((joins = std::fabs(d) > 5 && std::fabs(d) < 60 && aside < 2.2)) {
+                double straightest = 1e9;
+                for (double ahead = std::fmax(1.2 * std::fabs(d), 18); ahead < std::fmin(3.5 * std::fabs(d) + 30, now.length() - 60); ahead += 6) {
+                    const Vec to = now.at(s + ahead, 0), way = now.goes(s + ahead);
+                    const double pull = 1.1 * gps::length(to - me);
+                    std::vector<Vec> c{me - nose * 30};
+                    for (int i = 0; i <= 24; i++) {
+                        const double x = i / 24., x2 = x * x, x3 = x2 * x;
+                        c.push_back(me * (2 * x3 - 3 * x2 + 1) + nose * (pull * (x3 - 2 * x2 + x)) + to * (3 * x2 - 2 * x3) + way * (pull * (x3 - x2)));
+                    }
+                    double worst = 0;
+                    for (size_t i = 2; i + 1 < c.size(); i++) {
+                        const Vec in = c[i] - c[i - 1], out = c[i + 1] - c[i];
+                        worst = std::fmax(worst, std::fabs(std::atan2(gps::dot(gps::leftOf(in), out), gps::dot(in, out))) / std::fmax(gps::length(out), 0.1));
+                    }
+                    // The shortest that can be driven at a pace; a little straighter isn't worth more metres.
+                    if (worst < 0.8 * straightest) {
+                        straightest = worst, ramp = c;
+                        for (double k = s + ahead + 6; k < now.length(); k += 6) ramp.push_back(now.at(k, 0));
+                    }
+                    if (straightest < 0.03) break;
+                }
+                joins = !ramp.empty();
+            }
+        } else if (joins && ((std::fabs(d) < 2.5 && aside < 0.3) || g_clock - startedAt > 15)) {
+            joins = false;
+            if (notes++ < 300) log("own driver: from the grid onto the course in %.1f s", g_clock - startedAt);
+        }
+        if (!joins) return;
+        pilot::Line in;
+        in.set(ramp, me, nose, 420);
+        if (in.length() < 60) joins = false;
+        else line = in;
     }
 
     // Everything that a plan on `line` needs: what stands along it, and who drives there.

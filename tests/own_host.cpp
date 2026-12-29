@@ -321,6 +321,19 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         CHECK(w.gone + w.s > 1200 && !w.walls && w.hits <= 1 && !w.bad, "in a race: past others who halt there");
         printf("     the last lap: %.1f s\n", w.lap);
     }
+    PART {  // Beach Blast's grid as on the console: 26 m beside the course and 57 degrees off its way
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        w = World(), w.race = true, w.grid = 5, w.lo = -34, w.hi = 12;
+        for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+        w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+        double s = 0, d = 0; w.find({1926, 296}, &s, &d);
+        w.x = 1926, w.y = 296, w.s = s, w.d = d, w.nose = w.course = w.heading(s) + 1;
+        printf("     the grid: %.0f m along, %.1f m beside, nose %.0f degrees\n", s, d, w.nose * 57.3);
+        go("the grid beside the course", 13);
+        w.find({w.x, w.y}, &s, &d);
+        printf("     8 s after the start: %.0f m, %.1f m beside, %.0f km/h\n", w.gone + w.s, d, w.v * 3.6);
+        CHECK(!w.walls && !w.bad && std::fabs(d) < 4 && w.v > 30, "from the grid straight into the course");
+    }
     PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
     g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
     road({{800, 0}, {120, 0.5}, {600, 0}}), w.s = 60;
