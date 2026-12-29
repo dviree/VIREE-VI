@@ -110,6 +110,8 @@ static int rc_go(const float at[4], unsigned long now) {
     if (fn) memcpy(dir, r, 8);
     float off = rc_place(at, dir);
     rc.moved = rc.turns = rc.off = rc.laps = 0; rc.gone = 0;
+    ad.leads = 0; ad.leadto = 0;
+    nr_rank(1);
     { /* in the middle of it: no grid, so standing still is being stuck (a log: 20 s behind a car) */
         float from = 0.f, left = 0.f;
         for (int i = 0; i + 1 < rc.n; i++) {
@@ -133,7 +135,7 @@ static int rc_lead(const float at[4], float v, unsigned long now) {
             logmsg("INFO", "race: our own driver cannot drive it off: the game's has to");
             return 0;
         }
-        if (ad.own != 2 || v < 14.f) return 0;
+        if (ad.own != 2 || v < 14.f || (long)(ad.leadto - now) > 0) return 0;
         ad.lead = ad.wants = 0; ad.nolead = now + 5000ul;
         ow_off();
         ad.ap = 0; ad.still = 0; rc.moved = 1;
@@ -190,6 +192,7 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
         } else if (now - rc.sent > 3000ul) rc_send(at, v, now);
         return 1;
     }
+    nr_rank(0);
     if (ad.backing) return 0;
     left = ad_dist(at, ad.to);
     if (left < (v * 9.f < 300.f ? 300.f : v * 9.f) && now - rc.sent > 1500ul && (rc.round || rc.goal < rc.n - 1)) {

@@ -20,6 +20,7 @@
 #include "side_road.h"
 
 volatile int g_own_stop, g_own_state, g_own_turn;
+volatile float g_own_chase;
 volatile uint32_t g_own_line;
 
 namespace {
@@ -433,7 +434,7 @@ struct OwnDriver {
         planner.race = t.race && started;
         crafty = t.craft && planner.race;
         if (crafty && !astray && !joins) craft(mine);
-        else line.gain.clear(), line.crest.clear(), bends.leave(), duel = {}, planner.push = 1, planner.lean = 0;
+        else line.gain.clear(), line.crest.clear(), bends.leave(), duel = {}, planner.push = 1, planner.lean = 0, planner.chase = 0;
         const auto think = [&] { return planOn(planner, mine, t); };
         plan = think();
         if (lookAlong(at)) plan = think();  // something new stands there
@@ -514,6 +515,9 @@ struct OwnDriver {
             const double edge = duel.lean + std::copysign(me.width / 2 + 0.3, duel.lean);
             if (i < slices.size() && slices[i].known && (~slices[i].paved & pilot::cells(std::fmin(edge, 0), std::fmax(edge, 0)))) duel.quit(g_clock), duel.news = nullptr;
         }
+        // Behind, it drives nearer to what the car can do; a little at a time, and not right after it hit something.
+        const double chase = g_clock - hitAt < 5 ? 0 : std::clamp(double(g_own_chase), 0., 1.);
+        planner.chase += std::clamp(chase - planner.chase, -0.05, 0.02);
         planner.push = duel.push, planner.lean = duel.lean;
         if (duel.news && notes++ < 300) log("own driver: %s", duel.news);
     }
@@ -912,7 +916,7 @@ private:
     std::vector<pilot::Other> others;
     double known = 0, oncoming = 1e9, oncomingSeen = -99, lineSeen = -99, gpsSeen = -99;
     std::deque<std::pair<double, double>> speeds;  // when, and m/s: the last tenth of a second
-    double since = 0, metres = 0, nextSave = 0, watched = 0, hitAt = -9, lastV = 0, anchored = 0, stopFrom = -1, stopSpeed = 0, nitrousAt = -99, wheelsAt = -99, nextWhy = 0;
+    double since = 0, metres = 0, nextSave = 0, watched = 0, hitAt = -9, stoodAt = -9, lastV = 0, anchored = 0, stopFrom = -1, stopSpeed = 0, nitrousAt = -99, wheelsAt = -99, nextWhy = 0;
     bool wheelsKnown = false;
     Pos anchor;
     int notes = 0;
@@ -938,7 +942,7 @@ private:
     double forward = 0;
 
     void begin(const Trip& t, double d) {
-        on = true, owes = false, proven = g_controls.way, since = anchored = g_clock, metres = 0, frames = 0, noBrakes = strays = 0, hitAt = -9, lastV = pose.v, coords(t.vehicle, &anchor);
+        on = true, owes = false, proven = g_controls.way, since = anchored = g_clock, metres = 0, frames = 0, noBrakes = strays = 0, hitAt = stoodAt = -9, lastV = pose.v, coords(t.vehicle, &anchor);
         same[0] = same[1] = same[2] = 0, hands.start(), rescue.forget(g_clock), hurry.is = 0, lost = nullptr;
         g_clearTasks = true;
         if (notes++ < 300) log("own driver on at %.0f km/h, %.1f m beside the GPS line: %s", pose.v * 3.6, d, g_controls.name(g_controls.way));
@@ -1020,6 +1024,7 @@ private:
         if (dt <= 0 || over > 0.4 || gone < (told.brake > 0.05 ? 1.8 : 1.2) + (1.25 * pilot::brakesGive(told.brake) * hands.car.brakes + 3) * over) return;
         const bool again = g_clock - hitAt < 1;
         hitAt = g_clock, speeds.clear();
+        if (pose.v < 5) stoodAt = g_clock;
         if (again || notes++ >= 300) return;
         log("hit something at %.0f, %.0f, %.0f: from %.0f to %.0f km/h", at.x, at.y, at.z, (pose.v + gone) * 3.6, pose.v * 3.6);
         explain();
@@ -1401,8 +1406,9 @@ private:
         }
         for (const Found& f : found) mark(f);
         // Where a practised line goes, there is room for a car: what seems to stand on it is a ramp, or something that gives way (the console, v2.0.114: it
-        // crept along at 14 km/h on Airport Run). Unless it has just hit something; and what it has hit stands there, see touch().
-        if (!line.pace.empty() && g_clock - hitAt > 8) {
+        // crept along at 14 km/h on Airport Run). Unless something has just stopped it, a bump does not count
+        // (v2.0.115: 114 to 107 km/h, and 10 s later it stood still before what lay about); and what it has hit stands there, see touch().
+        if (!line.pace.empty() && g_clock - stoodAt > 8) {
             const double half = hands.car.width / 2 + 0.9;
             for (pilot::Slice& s : slices) s.solid &= ~pilot::cells(-half, half), s.maybe &= ~pilot::cells(-half, half);
         }

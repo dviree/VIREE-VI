@@ -13,6 +13,7 @@
 #define NR_EST 0x06cd0b60u   /* GET_VEHICLE_ESTIMATED_MAX_SPEED */
 #define NR_WARP 0x06cc52b0u  /* REMOVE_VEHICLE_STUCK_CHECK */
 #define NR_LAW 0x06cc4a70u   /* is it a car of the law */
+extern volatile float g_own_chase; /* own.h */
 #define NR_N 32
 #define NR_LEAST 58.f        /* 209 km/h: Easy is 130 */
 #define NR_MOST 90.f         /* 324 km/h: Easy is 200 */
@@ -22,9 +23,9 @@ static const struct { const char *name; float most, pull; } NR_L[NR_LEVELS] = {
     { "Very Easy", .5f, -25.f }, { "Easy", .62f, -15.f }, { "Medium", .8f, -5.f }, { "Normal", 1.05f, 0.f }, { "Hard", 1.15f, 10.f } };
 static struct {
     uint32_t pid;
-    int in, on, n, turn, cars, off, mute, from, seen, script, told, said; /* seen, script: in this round through the list; vehicles near, and those of a script */
+    int in, on, n, turn, cars, off, mute, from, seen, script, told, said, ranks; /* seen, script: in this round through the list; vehicles near, and those of a script */
     unsigned long next, race;
-    struct { uint64_t obj; struct ent e; int state, lvl, went; float max, est, p[2]; unsigned long again; } c[NR_N]; /* state: 0 new, 1 held, -1 not one of them */
+    struct { uint64_t obj; struct ent e; int state, lvl, went, side; float max, est, p[2]; unsigned long again; } c[NR_N]; /* state: 0 new, 1 held, -1 not one of them */
 } nr;
 
 /* is there a race? Read only: nothing is asked of the game outside of one */
@@ -98,6 +99,39 @@ static int nr_gone(void) {
         if (nr.c[i].went >= 3) off = 1;
     }
     return off;
+}
+/* race.h, in a race, every 800 ms: who of them is ahead of us along the course and who behind, up to 1500 m each way; one that got further away stays
+ * where it was seen last. AutoDrive V drives harder for it (g_own_chase). fresh: a new race */
+static void nr_rank(int fresh) {
+    static int was;
+    int ahead = 0, behind = 0;
+    if (fresh) { for (int i = 0; i < NR_N; i++) nr.c[i].side = 0; was = -1; g_own_chase = 0.f; return; }
+    if (nr.pid != sc.pid || rc.n < 2) { g_own_chase = 0.f; return; }
+    for (int i = 0; i < nr.n; i++) {
+        uint32_t id;
+        float p[3], least = 40.f, off = 0.f;
+        int side = 0;
+        if (nr.c[i].state > 0 && ln_obj(nr.c[i].e) == nr.c[i].obj && !gw_place(nr.c[i].obj, &id, p)) {
+            for (int way = 1; way >= -1; way -= 2) {
+                float len = 0.f;
+                for (int k = rc.at, j = 0; j < (rc.round ? rc.n / 2 : rc.n) && len < 1500.f; j++) {
+                    float d = gw_len(rc.p[RC(k)][0] - p[0], rc.p[RC(k)][1] - p[1]);
+                    int to = k + way;
+                    if (d < least) { least = d; off = way * len; side = 1; }
+                    if (to < 0 || to >= rc.n) { if (!rc.round) break; to = to < 0 ? rc.n - 1 : 0; }
+                    len += gw_len(rc.p[RC(to)][0] - rc.p[RC(k)][0], rc.p[RC(to)][1] - rc.p[RC(k)][1]);
+                    k = to;
+                }
+            }
+            if (side && (off > 6.f || off < -6.f)) nr.c[i].side = off > 0.f ? 1 : -1;
+        }
+        ahead += nr.c[i].side > 0; behind += nr.c[i].side < 0;
+    }
+    g_own_chase = !ahead ? 0.f : behind ? .5f : 1.f;
+    if (was != ahead * 100 + behind) {
+        was = ahead * 100 + behind;
+        if (nr.ranks++ < 60) logmsg("INFO", "race: %d ahead, %d behind%s", ahead, behind, !ahead ? "" : behind ? ": a little harder" : ": last, so harder");
+    }
 }
 static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
     uint8_t on;

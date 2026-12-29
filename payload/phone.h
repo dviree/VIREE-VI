@@ -268,9 +268,11 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
     s->bg = 0; s->embed = 1;
     snprintf(s->html, sizeof s->html, "<p align=\"%s\"><font face=\"$font30\" size=\"%d\" color=\"#%s\">%s</font></p>", align, size, color, c);
 }
-enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_STOP, PR_N };
-static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Stop" };
+enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_STOP, PR_N };
+static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Stop" };
 static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" }, { AD_FIVE, "V" } };
+static const int PR_MONEY[2][3] = { { 100000, 10000, 50000 }, { 300000, 50000, 100000 } };
+static uint8_t pr_money[2]; /* which of them */
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))
 static int pr_type(void) { uint32_t t = g_ad_type; for (int i = 0; i < PR_TN; i++) if (PR_T[i].t == t) return i; return 0; }
 static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
@@ -283,6 +285,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
     case PR_RACE: on = m == AD_RACE; break;
     case PR_FLEE: on = m == AD_FLEE; break;
     case PR_ARMOUR: snprintf(s, n, "%s", ph.armour ? "Remove" : "Fit"); return 0;
+    case PR_CASH: case PR_BANK: r -= PR_CASH; snprintf(s, n, "$%dK", PR_MONEY[r][pr_money[r]] / 1000); return 0;
     case PR_GIVE: snprintf(s, n, "%s", way[g_way > 2 ? 1 : g_way]); return g_way != 0;
     case PR_FAIR: snprintf(s, n, "%s", g_fair ? "On" : "Off"); return g_fair != 0;
     case PR_RIVAL: snprintf(s, n, "%s", NR_L[g_rival < NR_LEVELS ? g_rival : 1].name); return g_rival != NR_NORMAL;
@@ -294,7 +297,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
 static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
 static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
     static const char *const hint[PR_N] = { "X Start   O Back", "L/R Change   O Back", "X Start   O Back", "X Start   O Back", "X Start   O Back",
-        "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
+        "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
     char v[64];
     int run = ad.mode != AD_OFF;
     if (ph.row < ph.top) ph.top = ph.row;
@@ -322,6 +325,7 @@ static void ph_page(void) { /* as the source's: a head with a count, five rows, 
     ph_box(484, 180.f + 602.f * (float)ph.top / PR_N, 6, 602.f * PH_ROWS / PR_N, 0xa1a5b0, 1.f);
     ph_box(0, 798, 512, 2, 0x2c2e38, 1.f);
     if (ph.row == PR_ARMOUR) snprintf(v, sizeof v, "Armour: %.48s", !g_va_say[0] ? "-" : !strncmp(g_va_say, "on ", 3) ? "on" : !strcmp(g_va_say, "off") ? "off" : g_va_say);
+    else if (ph.row == PR_CASH || ph.row == PR_BANK) snprintf(v, sizeof v, "%.56s", g_mo_say[0] ? g_mo_say : "The game puts it in and saves it");
     else snprintf(v, sizeof v, "%.56s", g_ad_say[0] ? g_ad_say : "Auto Drive: off");
     size_t len = strlen(v);
     ph_text(20, 816, 472, 68, "center", len >= 46 ? 18 : len >= 36 ? 20 : len >= 30 ? 23 : 26, run ? "34C759" : "8E919B", v);
@@ -425,6 +429,10 @@ static void ph_press(uint32_t k, unsigned long now) {
     case PR_RIVAL: g_rival = (g_rival + (d < 0 ? NR_LEVELS - 1u : 1u)) % NR_LEVELS; pr_keep("race_difficulty", g_rival); return;
     case PR_SEMI: g_semi = !g_semi; pr_keep("semi_auto_drive", g_semi); return;
     case PR_ARMOUR: if (d) ph.armour = !ph.armour; else g_va_ask = ph.armour ? 2 : 1; break;
+    case PR_CASH: case PR_BANK: {
+        int b = ph.row == PR_BANK;
+        if (d) pr_money[b] = (uint8_t)((pr_money[b] + (d < 0 ? 2 : 1)) % 3); else g_mo_ask = b ? -PR_MONEY[1][pr_money[1]] : PR_MONEY[0][pr_money[0]];
+        break; }
     case PR_WAY: if (!d) g_ad_ask = 1; break;
     case PR_AROUND: if (!d) g_ad_ask = 2; break;
     case PR_RACE: if (!d) g_ad_ask = 8; break;

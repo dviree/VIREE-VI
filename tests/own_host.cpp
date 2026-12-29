@@ -54,6 +54,7 @@ static struct World {
             if (const double q = gps::dot(e, e); q < best) best = q, *s = at[i] + k * l, *d = gps::dot(e, gps::leftOf(w)) / l;
         }
     }
+    std::vector<double> bumps;  // at so many m it loses 10 km/h at once, on something small
     std::vector<double> ramps;  // only the rays meet them: 10 m wide, across the course at so many m
     bool ramp(Vec p) const {
         if (ramps.empty()) return false;
@@ -125,6 +126,7 @@ static void step(double dt) {
     w.nose += w.turns * dt, w.course = w.nose;
     w.x += std::cos(w.course) * w.v * dt, w.y += std::sin(w.course) * w.v * dt, w.top = std::max(w.top, w.v);
     if (w.first < 0 && g_own_state == OWN_DRIVES) w.first = w.t;
+    if (!w.bumps.empty() && w.s > w.bumps[0] && w.s < w.bumps[0] + 40) w.v = std::max(w.v - 2.8, 1.), w.bumps.erase(w.bumps.begin());
     w.sinceWall++, w.sinceHit++;
     if ((d > w.hi || d < w.lo) && std::fabs(w.v) > 1) {
         if (w.sinceWall > 45) { w.walls++; if (g_show) printf("%.1f WALL s %.0f d %.1f v %.1f\n", w.t, s, d, w.v); }
@@ -261,6 +263,7 @@ static int part = -1, now_ = 0;
 int main(int argc, char** argv) { // a number: only that part; a second argument: with the log
     g_show = argc > 2;
     if (argc > 1) part = atoi(argv[1]);
+    if (getenv("CHASE")) g_own_chase = atof(getenv("CHASE"));
     const std::vector<std::pair<double, double>> town = {{400, 0}, {96, -1.57}, {304, 0}, {64, 1.57}, {504, 0}, {80, 0.8}, {80, -0.8}, {504, 0}, {56, -1.57}, {304, 0}};
     PART {
     road(town), go("an empty road, nothing known yet", 200);
@@ -380,6 +383,16 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         go("ramps on the racing line", 190);
         printf("     the last lap: %.1f s\n", w.lap);
         CHECK(w.laps >= 1 && w.lap < 95 && !w.walls && !w.bad, "over them, along its line");
+    }
+    PART {  // v2.0.115 on the console: a bump from 114 to 107 km/h, and then it stood still before what lay on its line
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.ramps = {500, 1100, 1700}, w.bumps = {440, 1030, 1640};
+        for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+        w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+        w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+        go("a bump before each of them", 190);
+        printf("     the last lap: %.1f s, %d bumps left\n", w.lap, int(w.bumps.size()));
+        CHECK(w.laps >= 1 && w.bumps.empty() && w.lap < 95 && !w.walls && !w.bad, "a bump: it goes on along its line");
     }
     PART {  // up to v2.0.78 it thought for 2 s at a time here, and stood for good
     g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";

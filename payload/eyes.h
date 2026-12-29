@@ -22,6 +22,8 @@ static struct {
     struct { volatile uint32_t fn; uint64_t car[2]; volatile float x; } power; /* helps.h: with every list */
 } ey;
 
+static pthread_mutex_t ey_lock = PTHREAD_MUTEX_INITIALIZER; /* one list at a time: the driver, the helps and money.h */
+
 static int ey_wr(uint64_t a, const void *v, uint32_t n) {
     for (uint32_t k = 0; k < n; k += 0x800) if (wr(ey.pid, a + k, (const uint8_t *)v + k, n - k < 0x800 ? n - k : 0x800)) return -1;
     return 0;
@@ -132,11 +134,23 @@ static int ey_run(const struct own_op *o, int n, const struct own_op *h, int m) 
     if (!rd(ey.pid, ey.b + 0x30, &took, 4)) ey.load = (double)took / 1.6e6;
     return 0;
 }
-int own_ask(struct own_op *o, int n) { return ey_run(o, n, ey.hold, ey.n) || ey_rd(ey.b + 0x100, o, (uint32_t)n * 0x100u) ? -1 : 0; }
+static int ey_ask(struct own_op *o, int n, int hold) {
+    pthread_mutex_lock(&ey_lock);
+    int bad = ey_run(o, n, ey.hold, hold ? ey.n : 0) || ey_rd(ey.b + 0x100, o, (uint32_t)n * 0x100u);
+    pthread_mutex_unlock(&ey_lock);
+    return bad ? -1 : 0;
+}
+static int ey_only(const struct own_op *h, int m) { /* no questions, only what is held */
+    pthread_mutex_lock(&ey_lock);
+    int bad = ey_run(NULL, 0, h, m);
+    pthread_mutex_unlock(&ey_lock);
+    return bad;
+}
+int own_ask(struct own_op *o, int n) { return ey_ask(o, n, 1); }
 static void ey_quiet(void) { /* nothing is held any more. What does not end by itself is ended, also when the game was paused just then */
     int m = ey.m;
     ey.n = ey.m = 0;
-    for (int i = 0; m && i < 5 && ey_run(NULL, 0, ey.off, m); i++) usleep(20000);
+    for (int i = 0; m && i < 5 && ey_only(ey.off, m); i++) usleep(20000);
 }
 void own_hold(const struct own_op *o, int n, const struct own_op *off, int m) {
     ey_quiet();

@@ -14,17 +14,17 @@ XP_VERSION ?= dev
 CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(patsubst v%,%,$(XP_VERSION))"'
 LIBS := -lSceSystemService -lSceUserService -lSceAppInstUtil
 SRCS := main.c core/ps5_sys.c core/ptwalk.c
-OBJS := $(SRCS:.c=.o) own/driver.o own/assist.o
+OBJS := $(SRCS:.c=.o) own/driver.o own/nitro.o
 HDRS := bends.h overhaul.h patches.h patches_b3.h fg.h radio.h station.h station_code.h web.h web_ui.h tile.h snow.h rain.h extras.h sticks.h leonida_code.h stuck.h focus.h water_sun.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
 
-OWN_HDRS := own.h own/race_lines.h own/course.h own/assist.h own/gps_line.h own/pilot.h own/racecraft.h own/side_road.h
+OWN_HDRS := own.h own/race_lines.h own/course.h own/nitro.h own/gps_line.h own/pilot.h own/racecraft.h own/side_road.h
 
 all: $(ELF)
 
 own/%.o: own/%.cpp $(OWN_HDRS)
 	$(CXX) -std=c++20 -Wall -Wextra -O2 -fno-exceptions -fno-rtti -I. -c $< -o $@
 
-main.o: own/assist.h helps.h trip.h cine.h phone.h rubber.h calls.h eyes.h eyes_code.h flee.h give_way.h race.h own.h
+main.o: own/nitro.h helps.h trip.h cine.h phone.h rubber.h calls.h eyes.h eyes_code.h flee.h give_way.h race.h own.h
 
 %.o: %.c $(HDRS)
 	$(CC) $(CFLAGS) -c $< -o $@

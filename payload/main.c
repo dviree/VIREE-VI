@@ -128,17 +128,10 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" },
     { "fast_reverse", &g_back, 2, 0, "you reverse faster: 0 = the car's own, 1 = up to about 60 km/h, 2 = up to about 90" },
     { "catch_slides", &g_tail, 2, 0, "when the back of the car slides out it is pushed back in: 0 = off, 1 = light, 2 = strong" } };
-/* own/assist.h: Race Assist (you steer, it does the gas and the brakes); Race Advantage; and what belongs to Auto Drive beside it. Page Race */
-static uint32_t g_ra, g_ra_mode = 3, g_ra_most, g_ra_gas = 1, g_ra_brake = 1, g_ra_grip = 95, g_ra_margin = 10, g_ra_avoid = 1, g_ra_line = 1, g_ra_learn = 1, g_ra_rain = 1, g_ra_hands = 1, g_ra_adv, g_jn = 1;
-#define RA_N 14
+/* own/nitro.h: what belongs to Auto Drive in a race, set on the page Race */
+static uint32_t g_jn = 1;
+#define RA_N 1
 static const struct { const char *key; uint32_t *v, least, most, own; const char *what; } RA_CFG[RA_N] = {
-    { "race_assist", &g_ra, 0, 1, 0, "1 = in a race you only steer: gas and brakes by themselves" }, { "race_assist_mode", &g_ra_mode, 1, 4, 3, "1 comfort, 2 sport, 3 racing, 4 aggressive racing" },
-    { "race_assist_max_speed", &g_ra_most, 0, 500, 0, "km/h; 0 = no limit" }, { "race_assist_auto_throttle", &g_ra_gas, 0, 1, 1, "1 = gas by itself" }, { "race_assist_auto_brake", &g_ra_brake, 0, 1, 1, "1 = brakes by itself" },
-    { "race_assist_corner_grip", &g_ra_grip, 50, 120, 95, "% of the mode's cornering" }, { "race_assist_brake_margin", &g_ra_margin, 0, 60, 10, "% earlier than the brakes would do" },
-    { "race_assist_collision_avoidance", &g_ra_avoid, 0, 1, 1, "1 = brakes for somebody you cannot get round any more" }, { "race_assist_racing_line", &g_ra_line, 0, 1, 1, "1 = the speeds of the practised racing line, where there is one" },
-    { "race_assist_adaptive_learning", &g_ra_learn, 0, 1, 1, "1 = learns how each car brakes, holds and pulls" }, { "race_assist_rain_adjustment", &g_ra_rain, 0, 1, 1, "1 = slower in the rain" },
-    { "race_assist_manual_override", &g_ra_hands, 0, 1, 1, "1 = your gas (R2) counts while you press it; your brake (L2) always does" },
-    { "race_advantage", &g_ra_adv, 0, 1, 0, "1 = in a race engine x1.25, brakes x1.5, traction and stability control, unless yours are set higher" },
     { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" } };
 static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
@@ -351,6 +344,7 @@ static int config_load(void) {
         else if (!strcmp(p, "sprint_indoors")) { g_sprint = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "max_focus_save")) { g_focus = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "leonida_weather_fix")) { g_stuck = v ? 1 : 0; seen_wf = 1; missing--; }
+        else if (!strncmp(p, "race_assist", 11) || !strcmp(p, "race_advantage")) old_keys = 1; /* taken out in v2.0.116 */
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
