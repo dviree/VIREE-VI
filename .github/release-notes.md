@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Flee the Cops**: a button in the phone's menu and on the page Car, in place of Get away from the police.
 - **Only two driving types**: AutoDrive 2.0 (our own driver, as fast as the car goes) and Speed it up (Jason). The other types are gone from the phone and the page Car. A type you had that is gone becomes AutoDrive 2.0. Learn from the game's driver is gone too.
 - **Read the police has its own log** (`police.log`): every reading is added and stays after a restart. Page Log, button Police log.
 - **Away from the police, in two parts**: while they see you the game's own flight drives, at 162 km/h and as bold as it gets (as LPDFR lets suspects flee); when they have lost you our own way takes over, away from where they search. Not confirmed on a console yet.
@@ -25,7 +26,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Own driver**: the steering test is done at 60 km/h at most, as in AutoDriveUnlocked, once, in a race too; after it there is no limit. It reads the game's memory in a quicker way, as the test was cut short every time. Not confirmed on a console yet.
 - The page Car shows the speed too. The speed slider is gone.
 - **Auto Drive in races**: the button **Drive the race** drives along the race's own course, now without slowing down for each point on it. Not confirmed on a console yet.
-- **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Get away from the police**).
+- **Auto Drive, away from the police**: with stars it drives away from the police until they are gone, then on. Also as a button on the web page (**Flee the Cops**).
 - **Auto Drive**: goes round a car in the way at once instead of waiting behind it, and does not back into a car behind. Every car makes way, the police and standing ones too; only the story's own are left alone.
 - **Run indoors**: hotels, safe houses and shops (after Derksniff's mod and VISE, MIT). The new part is not confirmed on a console yet.
 - **Auto Drive**: the traffic makes way (it never found the other cars before), and a car that braked just before a crash backs up and drives on.
