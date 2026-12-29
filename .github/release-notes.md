@@ -1,10 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Add Money** (newer game update): up to $100,000 in cash or $300,000 to the bank at a press, as often as you like. On the page **Car** of the web UI, or **Add Cash** and **Add to Bank** in the phone's VIREE VI menu. The game makes the deposit itself, so it is saved like any other money.
-- **Easier to steer**: Catch slides no longer works against your steering, and stronger brakes no longer turn a small slide into a big one.
-- **AutoDrive V** drives harder when it is behind and no longer stops after a bump. **Speed it up (Jason)** keeps its pace at a race's start.
-- **Removed**: Race Assist and Race Advantage. Nitrous with Speed it up (Jason) is still there.
+- **Driving type Follow** is back: drives the way Jason and Lucia do when they follow you. In a race it now follows the line on the map by itself.
+- **Gearbox: Sport** (Car, Driving help): each gear is held longer, the more throttle the higher the revs. Off until you turn it on.
 
 Not confirmed on a console yet.
 

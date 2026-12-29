@@ -78,16 +78,16 @@ static int rc_ahead(const float at[4], float v) {
     }
     return i;
 }
-/* ---- follow: Speed it up (Jason) along the race's line by himself (asked for by the user, 2026-12-29) ----
+/* ---- the type Follow along the race's line by itself (asked for by the user, 2026-12-29) ----
  * The driving flag 0x4000000 lets the game's driver follow the route on the map; better-driving (sephirods, MIT) does it with a mission's too, and a
- * race's course is one. 1: his own driving with that flag, and a goal so far ahead that he never slows down for it. 2: the cruise task with that flag, which needs
- * no goal. 0: from one point of the course to the next, as before. When he leaves the course the next way takes over at once; one that failed
- * in two races isn't tried again until this ELF is started anew. */
+ * race's course is one. 2: the cruise task with that flag and Follow's own ones, which needs no goal. 1: Jason's driving with that flag, and a goal so far
+ * ahead that he never slows down for it. 0: from one point of the course to the next, as Jason. When it leaves the course the next way takes over at once;
+ * one that failed in two races isn't tried again until this ELF is started anew. */
 #define FW_FAR 3000.f
 #define FW_OFF 25.f
 static int g_fw_bad[3];
-static int rc_follow(void) { return ad.type == AD_PARTNER && !ad.wants ? rc.fw : 0; }
-static void rc_way(void) { rc.fw = g_fw_bad[1] < 2 ? 1 : g_fw_bad[2] < 2 ? 2 : 0; rc.on = rc.away = 0; rc.held = 0.f; }
+static int rc_follow(void) { return ad.type == AD_FOLLOW && !ad.wants ? rc.fw : 0; }
+static void rc_way(void) { rc.fw = g_fw_bad[2] < 2 ? 2 : g_fw_bad[1] < 2 ? 1 : 0; rc.on = rc.away = 0; rc.held = 0.f; }
 static float rc_len(int i, int e) { float l = 0.f; for (; i < e; i++) l += gw_len(rc.p[RC(i + 1)][0] - rc.p[RC(i)][0], rc.p[RC(i + 1)][1] - rc.p[RC(i)][1]); return l; }
 static int rc_far(void) {
     int i = rc.at, end = rc.round ? rc.at + rc.n * 3 / 5 : rc.n;
@@ -101,7 +101,7 @@ static int rc_send(const float at[4], float v, unsigned long now) {
     ad_target(to, at);
     ad.tries = tries;
     rc.sent = now; rc.goal = i;
-    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away%s", (double)v * 3.6, rc.at, rc.n, i % rc.n, (double)ad_dist(at, to), rc_follow() == 1 ? ", he follows the line" : rc_follow() ? ", the cruise task follows the line" : "");
+    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away%s", (double)v * 3.6, rc.at, rc.n, i % rc.n, (double)ad_dist(at, to), rc_follow() == 1 ? ", Jason's driving follows the line" : rc_follow() ? ", follows the line" : "");
     return ad_task();
 }
 /* does he keep to it? 1 = the next way has taken over */
@@ -109,15 +109,15 @@ static int rc_holds(const float at[4], float v, float off, unsigned long now) {
     int w = rc_follow();
     if (!w || ad.own == 2) { rc.on = rc.away = 0; return 0; }
     if (off < 12.f) {
-        if (rc.on && rc.held < 1000.f && (rc.held += v * .8f) >= 1000.f) logmsg("OK", "follow: he has kept to the race's line for a kilometre (way %d)", w);
+        if (rc.on && rc.held < 1000.f && (rc.held += v * .8f) >= 1000.f) logmsg("OK", "follow: it has kept to the race's line for a kilometre (way %d)", w);
         rc.on = 1; rc.away = 0;
     }
-    else if (off > FW_OFF && rc.on && !ad.hit) rc.away++;
-    if (rc.away >= 3) {
+    else if (off > FW_OFF && !ad.hit) rc.away++;
+    if (rc.away >= (rc.on ? 3 : 10)) { /* not on it yet, from a grid beside it or after the way before: 8 s to get there */
         g_fw_bad[w]++;
-        rc.fw = w == 1 && g_fw_bad[2] < 2 ? 2 : 0; rc.on = rc.away = 0; rc.held = 0.f;
+        rc.fw = w == 2 && g_fw_bad[1] < 2 ? 1 : 0; rc.on = rc.away = 0; rc.held = 0.f;
         if (w == 2) ad.ap = 0;
-        logmsg("WARN", "follow: way %d left the race's line (%.0f m beside it): %s", w, (double)off, rc.fw ? "the cruise task follows it now" : "from point to point now");
+        logmsg("WARN", "follow: way %d left the race's line (%.0f m beside it): %s", w, (double)off, rc.fw ? "Jason's driving follows it now" : "from point to point now");
         rc_send(at, v, now);
         return 1;
     }
@@ -166,7 +166,7 @@ static int rc_go(const float at[4], unsigned long now) {
     logmsg("INFO", "race: a course of %d points, kind %d, %s, you are %.0f m from it, at %d", rc.n, rc.kind, rc.back ? "read backwards" : "forwards", (double)off, rc.at);
     return rc_send(at, 0.f, now);
 }
-/* Speed it up (Jason): the game's own driving takes a car over that rolls, but in a race it never got one going that stood (the console,
+/* Speed it up (Jason), and Follow: the game's own driving takes a car over that rolls, but in a race it never got one going that stood (the console,
  * v2.0.104 to v2.0.109: 20 s in the middle of Beach Blast, 10 and 19 s on Little Cuba Run's grid; our own driver left that same grid). So
  * ours drives it off, and hands it over at 50 km/h. 1 = handed over in this look */
 static int rc_lead(const float at[4], float v, unsigned long now) {
@@ -185,7 +185,7 @@ static int rc_lead(const float at[4], float v, unsigned long now) {
         rc_send(at, v, now);
         return 1;
     }
-    if (ad.wants || ad.type != AD_PARTNER || v >= 3.f || (long)(now - ad.nolead) < 0 || (rc.moved && !(ad.still && now - ad.still > 2500ul))) return 0;
+    if (ad.wants || (ad.type != AD_PARTNER && ad.type != AD_FOLLOW) || v >= 3.f || (long)(now - ad.nolead) < 0 || (rc.moved && !(ad.still && now - ad.still > 2500ul))) return 0;
     ad.lead = 1; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0;
     logmsg("INFO", "race: it stands: our own driver drives it off");
     return 0;

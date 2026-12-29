@@ -111,8 +111,8 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail;
-#define HP_N 18
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear;
+#define HP_N 19
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
@@ -127,7 +127,8 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "launch_revs", &g_revs, 3, 1, "held at: 0 = 45, 1 = 60, 2 = 75, 3 = 90 % of the fastest the engine turns" },
     { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" },
     { "fast_reverse", &g_back, 2, 0, "you reverse faster: 0 = the car's own, 1 = up to about 60 km/h, 2 = up to about 90" },
-    { "catch_slides", &g_tail, 2, 0, "when the back of the car slides out it is pushed back in: 0 = off, 1 = light, 2 = strong" } };
+    { "catch_slides", &g_tail, 2, 0, "when the back of the car slides out it is pushed back in: 0 = off, 1 = light, 2 = strong" },
+    { "gearbox", &g_gear, 1, 0, "0 = the car's own, 1 = sport: each gear is held longer, the more throttle the longer" } };
 /* own/nitro.h: what belongs to Auto Drive in a race, set on the page Race */
 static uint32_t g_jn = 1;
 #define RA_N 1

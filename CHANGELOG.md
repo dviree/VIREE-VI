@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.117
+
+- **Driving type Follow** is back in the list (`autodrive_type=follow`): the driving flags and the racing mode Jason and Lucia have when they follow in a car of their own. New: in a race it follows the line on the map by itself (`payload/race.h`, `rc_follow`): the game's cruise task with the flag for the route on the map (0x4000000). That a mission's route counts too is after better-driving (sephirods, MIT). If it leaves the line by more than 25 m, Jason's driving follows it with a goal up to 3 km ahead; if that does too, it goes from point to point. A way that failed in two races is left out until the ELF is started again. In the log: "follow: ...". Our own driver drives it off the grid, as for Jason. Speed it up (Jason) itself is unchanged.
+- **Gearbox: Sport** (`gearbox=1`, off by default; page Car, Driving help; `payload/overhaul.h`, `ov_sport`): each gear is held longer, the more throttle the higher the revs. Through the game's own function for the highest gear allowed (`0x06cc9b80`); a gear is let go when the revs no longer rise. Not while Auto Drive drives. In the log: "gearbox: sport: ...".
+
 ## v2.0.116
 
 - **Add Money** (`payload/money.h`, newer game update; after OpenLeonidaMenu's `addMoney` by James St-Pierre, MIT): asks the game for its own deposit, on its script thread. Cash up to $100,000 and bank up to $300,000 at once, the bank up to the game's $2,000,000. Page Car (`/api/car?c=cash&n=100000`, `c=bank`), and the rows Add Cash and Add to Bank in the phone. The balance is read before and after, and both are in the log.

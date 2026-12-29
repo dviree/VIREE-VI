@@ -180,7 +180,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     { "driver", "hurry up", 0, 0.f }, /* what ln_look read: g_tx_flags, g_tx_kmh */
     /* the flags Jason and Lucia follow in a car of their own with (distrlct1/kerosene-convoy, a trace of TASK_VEHICLE_CHASE);
      * as driving bits: 1, 2, 8, 16, 32, 64, 256, 512, 2048, 4096, 65536, 262144. Nobody is followed */
-    { "follow", "follow", 0x51b7bu, 0.f },
+    { "follow", "Follow", 0x51b7bu, 0.f },
     { "police", "police", 0, 0.f }, { "partner", "Speed it up (Jason)", 0x44180014u, 0.f },
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
     { "own", "own driver", 0x44180014u, 0.f },
@@ -193,7 +193,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_RECKLESS 0x0018033cu /* flee.h: LPDFR's kReckless */
 #define AD_PT_USUAL 0x04199003u
 #define AD_PT_FLAGS 0x44180014u
-#define AD_FW_FLAGS (0x109037u | AD_GPS) /* better-driving's mode Race */
+#define AD_FOLLOW 5       /* offered again (the user, 2026-12-29); in a race it follows the line on the map (race.h, rc_follow) */
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
@@ -224,7 +224,7 @@ static struct {
 
 static int ad_type(const char *s) { for (int i = 0; i < 12; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
 /* only these three can be chosen (the user, 2026-12-29); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
-static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : t == AD_FIVE ? AD_FIVE : AD_RACING; }
+static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : t == AD_FIVE || t == AD_FOLLOW ? (uint32_t)t : AD_RACING; }
 #define AD_FAST(t) ((t) == AD_RACING || (t) == AD_FIVE)
 static const char *ad_key(uint32_t t) { return AD[t < 12 ? t : 0].key; }
 static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || AD_FAST(t) ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
@@ -326,7 +326,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
     if ((was - v) / dt > AD_CRASH)
         logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
     if (ad.own == 2) return; /* the game's driver has nothing to be told */
-    if (ad.type && ad.type != 2 && !AD_AP(ad.type) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
+    if (ad.type && ad.type != 2 && !AD_AP(ad.type) && !(ad.type == AD_FOLLOW && ad.mode == AD_RACE) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
 }
 
 /* RydeMe's own driving (the game's 0x6c5a1d0, hash 0xB79C24D385DE0363, called as kerosene-convoy's trace has it): an
@@ -397,7 +397,7 @@ static void ad_ap_look(float v, unsigned long now) {
     } else if (++ad.aplost < 3) return;
     /* a race's first seconds: the game takes nothing for this car yet, and its cruise task brakes (the console, v2.0.115: 142 to 77 km/h). So our own
      * driver has it along the course for 5 s, and then he is asked once more */
-    if (ad.mode == AD_RACE && k != AD_APTASK && v > 5.f && ad.type == AD_PARTNER && !ad.wants && !ad.backing && ad.leads < 8) {
+    if (ad.mode == AD_RACE && k != AD_APTASK && v > 5.f && (ad.type == AD_PARTNER || ad.type == AD_FOLLOW) && !ad.wants && !ad.backing && ad.leads < 8) {
         logmsg("INFO", "race: %s does not have the car yet (task 0x%x, %.0f km/h): our own driver has it for 5 s", AD[ad.type].name, k, (double)v * 3.6);
         ad.leads++; ad.lead = 1; ad.leadto = now + 5000ul; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0; ad.ap = 0;
         return;
@@ -423,15 +423,15 @@ static int ad_task(void) {
     int far = ad.mode == AD_WAY || ad.mode == AD_FLEE || ad.mode == AD_RACE;
     int fw = ad.mode == AD_RACE ? rc_follow() : 0;
     uint32_t gone = ad.mode == AD_FLEE || (ad.mode == AD_RACE && !fw) ? AD_GPS : 0; /* away from the police, or to one point of the course after another: no route of the map */
-    uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
+    uint32_t t = ad.type == AD_FOLLOW && ad.mode == AD_RACE && fw != 2 ? AD_PARTNER : ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
     ad.hold = 0.f;
     if (ad.ap > 0 && (!AD_AP(t) || !far || ad.straight)) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; }
     /* at a race's start the game itself has the car for some seconds, and takes nothing (the console, v2.0.114): asked for again */
     if (ad.mode == AD_RACE && ad.ap < 0 && AD_AP(t) && ad.next - ad.aplast > 5000ul) ad.ap = 0;
     uint64_t v = sc_f(ad_speed());
-    if (fw == 2) { /* the cruise task along the course, as better-driving (sephirods, MIT) drives along a mission's route */
+    if (fw == 2) { /* the cruise task along the course, as better-driving (sephirods, MIT) drives along a mission's route; 4: round those that move, too */
         if (ad.ap > 0) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
-        ad.ap = 0; ad.push = 0; ad.flags = f = AD_FW_FLAGS;
+        ad.ap = 0; ad.push = 0; ad.flags = f = AD[AD_FOLLOW].flags | 4u | AD_GPS;
         int no = sc_call(SC_WANDER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, v, f, 1 }, NULL);
         no |= sc_ent(SC_DSTYLE, ad.me, f, NULL) | sc_ent(SC_DSPEED, ad.me, v, NULL);
         logmsg(no ? "WARN" : "OK", "autodrive: the cruise task, along the race's line, %.0f km/h%s", (double)ad_speed() * 3.6, no ? ": no answer" : "");
@@ -518,7 +518,7 @@ static void ad_start(uint32_t pid, uint64_t base, int mode, unsigned long now) {
     if (mode == AD_WAY && (c = ad_way(to)) != 1) { ad_pad(0); ad_say("WARN", c < 0 ? "the game is paused" : "put a waypoint on the map first"); return; }
     if (mode == AD_WAY && ad_dist(at, to) < 15.f) { ad_pad(0); ad_say("INFO", "you are already there"); return; }
     if (mode == AD_RACE) {
-        if (ad.type != AD_MAX) ad.type = AD_PARTNER;
+        if (ad.type != AD_MAX && ad.type != AD_FOLLOW) ad.type = AD_PARTNER;
         ad.mode = AD_RACE;
         ad.since = ad.next = now;
         ad_pad(1);
@@ -679,7 +679,7 @@ static void ad_tick(unsigned long now) {
     }
     if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = ad.near = ad.rounded = ad.blocked = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
     if (!ad.still) { ad.still = now; if (ad.brk && now - ad.brk < 2500ul) ad.near = 1; }
-    int haste = AD_AP(ad.type) || ad.type == 6; /* these do not wait at red lights */
+    int haste = AD_AP(ad.type) || ad.type == 6 || (ad.type == AD_FOLLOW && ad.mode == AD_RACE); /* these do not wait at red lights */
     unsigned long stood = now - ad.still;
     if (haste && !ad.hit && !ad.push && !ad.rounded && stood >= 800ul && now - ad.since > 3000ul && ad_round(now)) return;
     if (ad.push && !ad.hit && now - ad.pushed < 3000ul) return; /* it gets the time to go round */
@@ -1041,14 +1041,14 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
         g_ad_ask = 0;
         if (a == 5) ln_ask(pid, base, now);
         else if (a == 6) pl_ask(pid, base, now);
-        else if (a == 8 && ad.mode == AD_RACE && !ad.gave && !rc_moved() && ad.wants && g_ad_type == (uint32_t)(ad.lead ? AD_PARTNER : ad.wants)) ad_say("OK", "ready, waits for the start"); /* once more on the grid: starting over would only cost the start */
+        else if (a == 8 && ad.mode == AD_RACE && !ad.gave && !rc_moved() && ad.wants && g_ad_type == (uint32_t)(ad.lead ? (int)ad.type : ad.wants)) ad_say("OK", "ready, waits for the start"); /* once more on the grid: starting over would only cost the start */
         else if (a <= 2 || a == 7 || a == 8) { ln.on = 0; ad_start(pid, base, a == 7 ? AD_FLEE : a == 8 ? AD_RACE : a, now); }
         else if (ad.mode == AD_OFF) ;
         else if (a == 3) ad_end("OK", "off");
         else if (ad.mode == AD_STOPPING) ;
         else if (ad.mode == AD_FLEE) fl.type = (int)g_ad_type; /* for afterwards */
-        else if (ad.wants && g_ad_type == (uint32_t)(ad.lead ? AD_PARTNER : ad.wants) && !ad.gave) ; /* that it does */
-        else if (ad.mode == AD_RACE) { ow_off(); ad.gave = ad.lead = 0; ad_set(g_ad_type == AD_MAX || g_ad_type == AD_OWN || AD_FAST(g_ad_type) ? g_ad_type : AD_PARTNER); if (ad.type == 2) ad.type = AD_PARTNER; ad_task(); }
+        else if (ad.wants && g_ad_type == (uint32_t)(ad.lead ? (int)ad.type : ad.wants) && !ad.gave) ; /* that it does */
+        else if (ad.mode == AD_RACE) { ow_off(); ad.gave = ad.lead = 0; ad_set(g_ad_type == AD_MAX || g_ad_type == AD_OWN || g_ad_type == AD_FOLLOW || AD_FAST(g_ad_type) ? g_ad_type : AD_PARTNER); if (ad.type == 2) ad.type = AD_PARTNER; ad_task(); }
         else if (g_ad_type == 6 && !g_pl_flags) ad_say("WARN", "read the police first");
         else if (g_ad_type == 4 && !g_tx_flags) ad_say("WARN", "learn from a driver first");
         else { ow_off(); ad.gave = 0; ad_set(g_ad_type); ad.straight = 0; ad.best = ad.mark; ad.moved = 0; ad_task(); }

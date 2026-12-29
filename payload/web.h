@@ -521,8 +521,8 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("auto_flash", v);
     }
-    if (web_q(q, "help", v, sizeof(v)) && strlen(v) == HP_N) /* helps.h: one digit each */
-        for (int i = 0; i < HP_N; i++) {
+    if (web_q(q, "help", v, sizeof(v)) && strlen(v) >= 18) /* helps.h: one digit each; new ones come last, so an older or a newer app than this ELF gets through what both know (18: the first that was out) */
+        for (int i = 0; i < HP_N && v[i]; i++) {
             char d[2] = { v[i], 0 };
             uint32_t to = (uint32_t)(v[i] - '0');
             if (to > HP_CFG[i].most || to == *HP_CFG[i].v) continue;
