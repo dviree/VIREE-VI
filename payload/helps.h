@@ -199,6 +199,10 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (fresh && hp.told++ < 5) logmsg("OK", "driving helps: on this vehicle: belt %u, sturdy %u, tyres %u, steadying %u/%u, power %u; it is %s", g_belt, g_strong, g_tyres, g_launch, g_corner, g_power,
                                        hp.kind == 1 ? "a car" : hp.kind == 2 ? "a motorcycle" : "something else");
 }
+static void helps_gone(void) { /* the game was closed: its thread went on asking the game that was gone, 20 times a second, until the next one was attached (v2.0.99's log) */
+    if (hs.runs) { hs.stop = 1; pthread_join(hs.th, NULL); hs.runs = 0; }
+    ey.power.fn = 0; ey.power.x = 1.f;
+}
 static void helps_off(uint32_t pid) { /* this ELF ends */
     hs_stop(0);
     if (hp.pid != pid || sc.pid != pid || hp.in <= 0) return;

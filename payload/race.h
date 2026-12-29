@@ -9,7 +9,7 @@
 #define RC_MOST 2559
 
 static struct {
-    int n, at, back, kind, moved, turns, off, goal; uint32_t sum, type;
+    int n, at, back, round, kind, moved, turns, off, goal, laps; uint32_t sum, type;
     unsigned long look, sent, gone;
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
@@ -35,12 +35,17 @@ static int rc_read(void) {
     for (int i = 0; i < n; i++) if (!__builtin_isfinite(b[i][0]) || !__builtin_isfinite(b[i][1]) || !__builtin_isfinite(b[i][2])) return -1;
     for (int i = 0; i < n; i++) { rc.p[i][0] = b[i][0]; rc.p[i][1] = b[i][1]; rc.z[i] = b[i][2]; }
     rc.n = n; rc.sum = sum; rc.kind = kind; rc.at = -1;
+    /* A course that ends where it begins is driven round and round: the grid stands before the line, so the end of the list is the start of
+     * the lap (the console, v2.0.99: at 472 of 510 on the grid, sent to 509 and then 440 m off the course) */
+    float all = 0.f;
+    for (int i = 1; i < n && all < 1000.f; i++) all += gw_len(rc.p[i][0] - rc.p[i - 1][0], rc.p[i][1] - rc.p[i - 1][1]);
+    rc.round = all > 800.f && gw_len(rc.p[0][0] - rc.p[n - 1][0], rc.p[0][1] - rc.p[n - 1][1]) < 40.f;
     return n;
 }
-#define RC(i) (rc.back ? rc.n - 1 - (i) : (i))
+#define RC(i) (rc.back ? rc.n - 1 - (i) % rc.n : (i) % rc.n) /* on a round course i may be past the end: the next lap */
 /* where on it the car is. A course can cross itself and come back to its start: only a stretch ahead of the last place is looked at */
 static float rc_place(const float at[4], const float dir[2]) {
-    int from = rc.at < 0 ? 0 : rc.at, best = from;
+    int from = rc.at < 0 ? 0 : rc.at, best = from, end = rc.round && rc.at >= 0 ? from + rc.n : rc.n;
     float least = 1e9f, len = 0.f;
     if (rc.at < 0) { /* new: which way does it go? as the car points, on the stretch next to it */
         float side = 0.f;
@@ -51,20 +56,21 @@ static float rc_place(const float at[4], const float dir[2]) {
         rc.back = side < 0.f;
         least = 1e9f;
     }
-    for (int i = from; i < rc.n && len < 400.f; i++) {
+    for (int i = from; i < end && len < 400.f; i++) {
         const float *q = rc.p[RC(i)];
         float d = gw_len(q[0] - at[0], q[1] - at[1]);
         if (d < least) { least = d; best = i; }
-        if (rc.at >= 0 && i + 1 < rc.n) len += gw_len(rc.p[RC(i + 1)][0] - q[0], rc.p[RC(i + 1)][1] - q[1]);
+        if (rc.at >= 0 && i + 1 < end) len += gw_len(rc.p[RC(i + 1)][0] - q[0], rc.p[RC(i + 1)][1] - q[1]);
     }
+    if (best >= rc.n) { best -= rc.n; rc.goal -= rc.n; if (rc.laps++ < 20) logmsg("INFO", "race: over the line, round again"); }
     rc.at = best;
     return least;
 }
 /* the point to send it to: far, as the game's driver slows down for the end of its way, but not so far that there is a shorter way than the course */
 static int rc_ahead(const float at[4], float v) {
     float want = v * 14.f < 500.f ? 500.f : v * 14.f > 1200.f ? 1200.f : v * 14.f, len = 0.f;
-    int i = rc.at;
-    for (; i + 1 < rc.n && len < want; i++) {
+    int i = rc.at, end = rc.round ? rc.at + rc.n : rc.n;
+    for (; i + 1 < end && len < want; i++) {
         const float *p = rc.p[RC(i)], *q = rc.p[RC(i + 1)];
         len += gw_len(q[0] - p[0], q[1] - p[1]);
         if (len > 200.f && gw_len(q[0] - at[0], q[1] - at[1]) < .85f * len) return i + 1;
@@ -78,7 +84,7 @@ static int rc_send(const float at[4], float v, unsigned long now) {
     ad_target(to, at);
     ad.tries = tries;
     rc.sent = now; rc.goal = i;
-    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away", (double)v * 3.6, rc.at, rc.n, i, (double)ad_dist(at, to));
+    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away", (double)v * 3.6, rc.at, rc.n, i % rc.n, (double)ad_dist(at, to));
     return ad_task();
 }
 /* a race with a course on the map now? */
@@ -92,7 +98,7 @@ static int rc_go(const float at[4], unsigned long now) {
     if (fn && sc_ent(fn, ad.car, 0, r)) return -1;
     if (fn) memcpy(dir, r, 8);
     float off = rc_place(at, dir);
-    rc.moved = rc.turns = rc.off = 0; rc.gone = 0;
+    rc.moved = rc.turns = rc.off = rc.laps = 0; rc.gone = 0;
     rc.look = now + 800ul;
     logmsg("INFO", "race: a course of %d points, kind %d, %s, you are %.0f m from it, at %d", rc.n, rc.kind, rc.back ? "read backwards" : "forwards", (double)off, rc.at);
     return rc_send(at, 0.f, now);
@@ -137,10 +143,10 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     }
     if (ad.backing) return 0;
     left = ad_dist(at, ad.to);
-    if (left < (v * 9.f < 300.f ? 300.f : v * 9.f) && now - rc.sent > 1500ul && rc.goal < rc.n - 1) {
+    if (left < (v * 9.f < 300.f ? 300.f : v * 9.f) && now - rc.sent > 1500ul && (rc.round || rc.goal < rc.n - 1)) {
         int i = rc_ahead(at, v);
         const float *p = rc.p[RC(i)];
-        if (i > rc.goal && (i == rc.n - 1 || left < 100.f || gw_len(p[0] - ad.to[0], p[1] - ad.to[1]) > 80.f)) { rc_send(at, v, now); return 1; }
+        if (i > rc.goal && ((!rc.round && i == rc.n - 1) || left < 100.f || gw_len(p[0] - ad.to[0], p[1] - ad.to[1]) > 80.f)) { rc_send(at, v, now); return 1; }
     }
     return 0;
 }

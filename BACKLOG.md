@@ -1,6 +1,8 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **Races** (v2.0.100): round courses wrap (race.h `rc.round`); waits for a log with "race: over the line, round again" and the placing. Seen in v2.0.99's log: own driver tops 110-155 km/h in a race (sees ~200 m of road); steady_corner pushes up to 5 m/s2 when the user drives. FruitBasket port is at port3 now (notification with its version); waits for phoned.log.
+0. **Hotel trips in v2.0.99's log went through** (gym, lobby, walked on after both); the user has not said yet that the screen is light.
 0. **Traffic makes way rests during missions (v2.0.95)**: waits for a console log ("traffic: a mission: it drives as usual"). Not known: do small missions, races or strangers set the flag too?
 0. **Black screen after The Y Hotel's gym** (v2.0.99, waits for a log: "travel: the screen is light again" or "still dark"): v2.0.98's log: phone open on the same D-pad Up as the trip.
 0. **Menu in the phone beside FruitBasket** (v2.0.98): waits for a console log with "phone: another home screen" and what the user sees.
