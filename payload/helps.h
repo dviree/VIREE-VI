@@ -2,7 +2,7 @@
  * a seat belt (never thrown off or out), a sturdy vehicle (axles hold, wheels stay on, the engine does not wear out) and tyres that never burst.
  * A switch that was never on is never touched; one that is turned off is given back once. The game's scripts set them again now and then, so they
  * are sent again every 3 s. Steadying (a push against the sideways speed) and engine power need every frame: a thread of their own, through the own
- * driver's way into the game (eyes.h), never while that one drives. And the indicators, while our own driver has the car: where the way turns, and
+ * driver's way into the game (eyes.h), never while that one drives. Braking for bends (bends.h) goes with the same push. And the indicators, while our own driver has the car: where the way turns, and
  * when it changes lanes. */
 enum { HF_BELT, HF_AXLES, HF_WHEELS, HF_ENGINE, HF_TYRES, HF_MODEL, HF_CAR, HF_QUAD, HF_BIKE, HF_BICYCLE, HF_HIT, HF_RAIN, HF_PUSH, HF_N };
 static const uint64_t HF[HF_N] = { 0xE4B883B7859ACA96ull, 0x5BA55E03DADDAC37ull, 0xFD8A04887C6EC83Bull, 0x58E3D977B71B3EC8ull, 0xCAEF901A142F5B16ull,
@@ -67,16 +67,24 @@ static float hs_assist(uint32_t launch, uint32_t corner, float side, float ahead
     if (c > l) l = c;
     return side > 0.f ? -l : l;
 }
+#include "bends.h"
+static int cn_drives(void); /* cine.h: the game's own auto drive has the car */
 static void *hs_thread(void *x) {
-    struct own_op o[7];
+    static float route[RC_MOST][4];
+    struct own_op o[8];
+    float slows = 0.f, gone = 0.f, from = 0.f;
+    double looked = -9, frame = 0, eased = 0;
+    int slot = -1, bends = 0, on = 0;
     float v[4], f[4], push = 0.f, peak = 0.f, rain = 0.f, hand;
     double rest = 0, when = 0, told = own_now() + 60, rained = -9;
     int helped = 0, asked = 0;
     (void)x;
     while (!hs.stop) {
         double now = own_now();
-        int steady = hs.push && hs.mine && (g_launch || g_corner) && (hs.kind == 1 || (hs.kind == 2 && g_bikes));
+        int can = hs.push && hs.mine && (hs.kind == 1 || (hs.kind == 2 && g_bikes)), level = (int)g_bend % 3, brake = can && level && !cn_drives();
+        int steady = can && (g_launch || g_corner || brake);
         int wet = steady && g_wet && hs.rain && now - rained > 1;
+        if (!brake) { bn.n = 0; slows = 0.f; on = 0; looked = -9; }
         if (!steady && ey.power.x == 1.f) { usleep(50000); continue; }
         memset(o, 0, sizeof o);
         for (int i = 0; i < 5; i++) { o[i].a[0] = hs.car.a; o[i].a[1] = hs.car.b; }
@@ -84,22 +92,23 @@ static void *hs_thread(void *x) {
             o[0].fn = HS_VELOCITY; o[1].fn = HS_FORWARD; o[2].fn = HS_GROUNDED; o[4].fn = hs.hit;
             o[3].fn = HS_INPUT; o[3].a[2] = HS_HANDBRAKE; o[3].a[3] = own_out(3, 0);
             if (wet) o[5].fn = hs.rain;
-            if (push != 0.f && now - when < .1) { /* from the frame before */
-                float p[4] = { push, 0.f, 0.f, 0.f };
+            if (brake) { o[7].fn = SC_POS; o[7].a[0] = hs.car.a; o[7].a[1] = hs.car.b; }
+            if ((push != 0.f || slows != 0.f) && now - when < .1) { /* from the frame before */
+                float p[4] = { push, -slows, 0.f, 0.f }; /* to its right, and forwards */
                 o[6].fn = hs.push; o[6].a[0] = hs.car.a; o[6].a[1] = hs.car.b;
                 memcpy(&o[6].a[3], p, 16);
                 o[6].a[6] = o[6].a[7] = o[6].a[8] = 1;
-                helped++;
+                helped += push != 0.f;
                 if ((push < 0.f ? -push : push) > peak) peak = push < 0.f ? -push : push;
             }
         }
-        push = 0.f;
-        if (own_ask(o, 7)) { usleep(50000); continue; } /* paused */
+        push = 0.f; slows = 0.f;
+        if (own_ask(o, 8)) { usleep(50000); continue; } /* paused */
         asked++;
         now = own_now();
         if (now >= told) {
             if (helped) logmsg("INFO", "driving helps: steadied %d of %d frames in the last minute, strongest push %.1f m/s2", helped, asked, (double)peak);
-            told = now + 60; helped = asked = 0; peak = 0.f;
+            told = now + 60; helped = asked = 0; peak = 0.f; bends = 0;
         }
         if (!steady) continue;
         if (wet) { memcpy(&rain, o[5].ret, 4); rained = now; if (!__builtin_isfinite(rain) || rain < 0.f) rain = 0.f; if (rain > 1.f) rain = 1.f; }
@@ -107,8 +116,35 @@ static void *hs_thread(void *x) {
         memcpy(v, o[0].ret, 16); memcpy(f, o[1].ret, 16); hand = o[3].out[0][0];
         float flat = gw_len(f[0], f[1]), speed = gw_len(gw_len(v[0], v[1]), v[2]);
         if (!(speed < 150.f) || !(flat > .1f) || !(flat < 1.1f)) continue;
-        if (speed < 2.f) { usleep(ey.power.x == 1.f ? 60000 : 0); continue; }
-        if (now < rest || !(o[2].ret[0] & 0xff) || ((o[3].ret[0] & 0xff) && hand > .1f)) continue; /* a pulled handbrake asks for the slide */
+        if (speed < 2.f) { on = 0; usleep(ey.power.x == 1.f ? 60000 : 0); continue; }
+        if (now < rest || !(o[2].ret[0] & 0xff) || ((o[3].ret[0] & 0xff) && hand > .1f)) { on = 0; continue; } /* a pulled handbrake asks for the slide */
+        if (brake && speed > BN_LEAST) {
+            float at[4], go = gw_len(v[0], v[1]);
+            memcpy(at, o[7].ret, 16);
+            if (now - frame < .2) gone += speed * (float)(now - frame);
+            frame = now;
+            if (now - looked > .4 && go > 1.f && __builtin_isfinite(at[0]) && __builtin_isfinite(at[1])) {
+                int n = 0, s;
+                uint32_t sum;
+                looked = now; gone = 0.f;
+                for (s = 1; s >= 0 && !n; s--) { /* the mission's first: a race's course; else the way to the waypoint */
+                    int k = own_route(s, route, RC_MOST, &sum);
+                    if (k > 1 && (n = bn_look((const float (*)[4])route, k, at[0], at[1], v, go, level)) && s != slot) {
+                        slot = s;
+                        logmsg("OK", "bends: braking for them along %s, %d points", s ? "the race's course" : "the GPS line", k);
+                    }
+                }
+                if (!n) bn.n = 0;
+            }
+            if (v[0] * f[0] + v[1] * f[1] > .8f * flat * speed) slows = bn_push(gone, speed); /* not backwards, and not in a spin */
+            if (slows > 1.f) {
+                if (!on) { on = 1; from = speed; }
+                eased = now;
+            } else if (on && now - eased > .3) {
+                on = 0;
+                if (bends++ < 8) logmsg("INFO", "bends: braked from %.0f to %.0f km/h at %.0f, %.0f", (double)from * 3.6, (double)speed * 3.6, (double)at[0], (double)at[1]);
+            }
+        }
         push = hs_assist(g_launch, g_corner, (v[0] * f[1] - v[1] * f[0]) / flat, v[0] * f[0] + v[1] * f[1] + v[2] * f[2]);
         if (g_wet) push *= 1.f + .5f * rain;
         if (hs.kind == 2) push *= .5f;
@@ -133,7 +169,7 @@ static void hs_start(unsigned long now) { /* helps_tick: the player drives hp.ca
     if (same && x == 1.f && !ey.runs) hs_stop(0);
     if (ey.runs && ((x == 1.f) || same)) return;
     if (hs.runs && (hs.car.a != hp.car.a || hs.car.b != hp.car.b)) hs_stop(1);
-    if (x == 1.f && !((g_launch || g_corner) && hp.fn[HF_PUSH] && (hp.kind == 1 || (hp.kind == 2 && g_bikes)))) { if (hs.runs) hs_stop(0); return; }
+    if (x == 1.f && !((g_launch || g_corner || g_bend) && hp.fn[HF_PUSH] && (hp.kind == 1 || (hp.kind == 2 && g_bikes)))) { if (hs.runs) hs_stop(0); return; }
     if (ey.pid == sc.pid && ey.in < 0) return;
     if (!ey.runs && !hs.runs) {
         if ((long)(now - hp.wait) < 0) return;
@@ -180,7 +216,7 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
         if (g_ind || hp.ind) { if (tf_open()) hp_blink(g_ind ? g_own_turn : 0); }
     } else if (hp.ind) { if (sc.pid == pid && ad.car.a && ln_obj(ad.car)) hp_blink(0); else hp.ind = 0; }
     if ((long)(now - hp.next) < 0 || hp.in < 0) return;
-    if (!g_belt && !g_strong && !g_tyres && !g_launch && !g_corner && !g_power && !hp.belt && !hp.strong && !hp.tyres && !hs.runs && !ey.power.fn) return;
+    if (!g_belt && !g_strong && !g_tyres && !g_launch && !g_corner && !g_bend && !g_power && !hp.belt && !hp.strong && !hp.tyres && !hs.runs && !ey.power.fn) return;
     hp.next = now + 1000ul;
     if (sc_open(pid, base) || hp_open() < 0) return;
     if ((c = sc_car(&me, &car)) < 0) { hp.next = now + 3000ul; return; } /* paused, or loading */
@@ -196,7 +232,7 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (!fresh && (long)(now - hp.again) < 0 && hp.belt >= (int)g_belt && hp.strong >= (int)g_strong && hp.tyres >= (int)g_tyres) return;
     hp.again = now + 3000ul;
     if ((g_belt && hp_belt(1)) || (g_strong && hp_strong(1)) || (g_tyres && hp_tyres(1))) { hp.again = now; hp.next = now + 3000ul; return; }
-    if (fresh && hp.told++ < 5) logmsg("OK", "driving helps: on this vehicle: belt %u, sturdy %u, tyres %u, steadying %u/%u, power %u; it is %s", g_belt, g_strong, g_tyres, g_launch, g_corner, g_power,
+    if (fresh && hp.told++ < 5) logmsg("OK", "driving helps: on this vehicle: belt %u, sturdy %u, tyres %u, steadying %u/%u, braking for bends %u, power %u; it is %s", g_belt, g_strong, g_tyres, g_launch, g_corner, g_bend, g_power,
                                        hp.kind == 1 ? "a car" : hp.kind == 2 ? "a motorcycle" : "something else");
 }
 static void helps_gone(void) { /* the game was closed: its thread went on asking the game that was gone, 20 times a second, until the next one was attached (v2.0.99's log) */

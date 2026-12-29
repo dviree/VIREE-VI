@@ -125,12 +125,12 @@ static volatile int g_half; /* another driver with the player's first half, as o
 #define SIN 0x6f06000u /* sprint.h's pace: at SIN+i*0x100 */
 static volatile int sq_in, sq_set, sq_free; static volatile float sq_pace;
 #define HFN 0x6f04000u
-static struct { volatile int v[HF_N], n[HF_N], hand, hit, wet, up, pushes, powers; volatile float side, ahead, push, power; int kind; } hw;
+static struct { volatile int v[HF_N], n[HF_N], hand, hit, wet, up, pushes, powers; volatile float side, ahead, push, slow, power; int kind; } hw;
 static void helps_fn(int i, const uint64_t *a, uint64_t *r){ hw.n[i]++; if(i<=HF_TYRES){ if(a[1]!=1&&a[1]!=0x3F&&a[1]!=0) printf("FAIL helps: whom\n"); if(i==HF_BELT&&a[0]!=0x3E) printf("FAIL helps: whose belt\n"); if(i!=HF_BELT&&a[0]!=cg.car) printf("FAIL helps: which car\n"); hw.v[i]=(int)a[2]; }
   else if(i==HF_MODEL) r[0]=0x1234; else r[0]=a[0]==0x1234&&((i==HF_CAR&&hw.kind==1)||(i==HF_BIKE&&(hw.kind==2||hw.kind==3))||(i==HF_BICYCLE&&hw.kind==3)); }
-static int helps_op(struct own_op *o){ float f[4]={0}; if(o->fn==HS_VELOCITY){ f[0]=hw.ahead; f[1]=-hw.side; } else if(o->fn==HS_FORWARD) f[0]=1; else if(o->fn==HS_GROUNDED){ o->ret[0]=hw.up?0:1; return 1; }
+static int helps_op(struct own_op *o){ float f[4]={0}; if(o->fn==HS_VELOCITY){ f[0]=hw.ahead; f[1]=-hw.side; } else if(o->fn==HS_FORWARD) f[0]=1; else if(o->fn==SC_POS) memcpy(f,cg.pos,12); else if(o->fn==HS_GROUNDED){ o->ret[0]=hw.up?0:1; return 1; }
   else if(o->fn==HS_INPUT){ if(o->a[2]!=0x281E61A5u) printf("FAIL helps: which control\n"); f[0]=hw.hand; memcpy(MEM+o->a[3],f,4); o->ret[0]=1; return 1; } else if(o->fn==HFN+HF_HIT*0x100){ o->ret[0]=hw.hit; return 1; } else if(o->fn==HFN+HF_RAIN*0x100) f[0]=hw.wet;
-  else if(o->fn==HFN+HF_PUSH*0x100){ memcpy(f,&o->a[3],16); if(o->a[0]!=hs.car.a||o->a[2]||f[1]||f[2]||o->a[5]||o->a[6]!=1||o->a[7]!=1||o->a[8]!=1) printf("FAIL helps: the push's arguments\n"); hw.push=f[0]; hw.pushes++; return 1; }
+  else if(o->fn==HFN+HF_PUSH*0x100){ memcpy(f,&o->a[3],16); if(o->a[0]!=hs.car.a||o->a[2]||f[1]>0||f[2]||o->a[5]||o->a[6]!=1||o->a[7]!=1||o->a[8]!=1) printf("FAIL helps: the push's arguments\n"); hw.push=f[0]; hw.slow=f[1]; hw.pushes++; return 1; }
   else if(o->fn==NR_POWER){ memcpy(f,&o->a[2],4); hw.power=f[0]; hw.powers++; return 1; } else return 0;
   memcpy(o->ret,f,16); return 1; }
 static volatile int ow_released; static volatile uint64_t ow_held;
@@ -1333,9 +1333,23 @@ int main(void){
           #define NONE(m) do{ (usleep)(60000); int p_=hw.pushes; (usleep)(120000); CHECK(hw.pushes==p_,m); }while(0)
           hw.hand=1; NONE("helps: the handbrake: the slide is yours"); hw.hand=0; hw.up=1; NONE("helps: in the air: nothing"); hw.up=0; hw.side=20; NONE("helps: a spin: nothing"); hw.side=1; hw.hit=1; NONE("helps: it hit something: nothing"); hw.hit=0; (usleep)(700000); CHECK(hw.push<-.59f, "helps: and again");
           hw.wet=1; (usleep)(1300000); CHECK(hw.push<-.89f&&hw.push>-.91f, "helps: half as much again in the rain"); hw.wet=0; hs.mine=0; NONE("helps: Auto Drive has the car: nothing"); hs.mine=1;
+          { /* bends.h */
+            #include "beach_blast.h"
+            static float r[1200][4]; int n=0, nb=(int)(sizeof BEACH/sizeof*BEACH); float v[2]={50,0};
+            for(int i=0;i<=50;i++){ r[n][0]=6*i; r[n++][1]=0; } for(int i=1;i<=50;i++){ r[n][0]=300; r[n++][1]=6*i; }
+            CHECK(bn_look(r,n,62,1,v,50,1)>60 && bn.may[0]>50 && bn.may[79]<14 && bn.may[79]>8, "bends: a right angle 300 m ahead"); CHECK(!bn_push(0,50) && bn_push(230,50)==BN_PUSH && !bn_push(230,8), "bends: only when it is too fast for it");
+            float w[2]={0,50}; CHECK(!bn_look(r,n,2,1,w,50,1) && !bn_look(r,n,2,30,v,50,1), "bends: across the way, or beside it: nothing"); v[0]=-50; CHECK(bn_look(r,20,60,1,v,50,1)>8 && bn.may[0]>900, "bends: the other way along it");
+            for(int lv=1;lv<=2;lv++){ /* floored all the way round Beach Blast */ float at=0, sp=40, top=0, over=0, most=0, len[400], all=0, slow=99; int laps=0, bad=0; for(int i=0;i<nb;i++){ r[i][0]=BEACH[i][0]; r[i][1]=BEACH[i][1]; } r[nb][0]=r[0][0]; r[nb][1]=r[0][1]; for(int i=0;i<=nb;i++){ len[i]=all; if(i<nb) all+=gw_len(r[i+1][0]-r[i][0],r[i+1][1]-r[i][1]); }
+              float gone=0; for(int k=0;k<200*60;k++){ int i=0; while(i<nb-1&&len[i+1]<=at) i++; float dx=r[i+1][0]-r[i][0], dy=r[i+1][1]-r[i][1], l=gw_len(dx,dy), q=(at-len[i])/l, d[2]={dx/l*sp,dy/l*sp};
+                if(k%24==0){ if(!bn_look(r,nb+1,r[i][0]+dx*q,r[i][1]+dy*q,d,sp,lv)) bad++; gone=0; } float b=bn_push(gone,sp), o=k>120?sp-bn.may[(int)(gone/3+.5f)]:0; if(o>over){ over=o; } if(b>most) most=b; if(sp>top) top=sp; if(sp<slow) slow=sp;
+                sp+=((sp<65?4:0)-b)/60.f; at+=sp/60; gone+=sp/60; if(at>=all){ at-=all; laps++; } }
+              printf("     bends %d: %d laps in 200 s, %.0f-%.0f km/h, %.1f m/s over at most\n",lv,laps,slow*3.6,top*3.6,over); CHECK(!bad && laps>=1 && over<3.2f && top>45 && slow>BN_LEAST-1, "bends: floored round Beach Blast: slow enough in each bend"); }
+            const uint32_t GM=0xd21e000; const uint64_t SL=0xc000000; float kp[4]; memcpy(kp,cg.pos,16); U64(RC_ROUTES)=GM; U64(GM+0x30)=SL; U32(SL+RC_SLOT+0x10)=60; for(int i=0;i<60;i++){ float q_[4]={1000+(i<30?6*i:174),2000+(i<30?0:6*(i-29)),9,0}; memcpy(MEM+SL+RC_SLOT+0xa0+16*i,q_,16); }
+            cg.pos[0]=1090; cg.pos[1]=2001; hw.ahead=50; hw.side=0; (usleep)(1500000); CHECK(hw.slow<-11.9f&&hw.slow>-12.1f&&hw.push==0, "bends: 85 m before a right angle at 180 km/h: brakes"); hw.hand=1; NONE("bends: the handbrake: nothing"); hw.hand=0; g_bend=0; NONE("bends: turned off: nothing"); g_bend=1; hw.ahead=9; (usleep)(600000); NONE("bends: slow enough: nothing");
+            U32(SL+RC_SLOT+0x10)=0; U64(RC_ROUTES)=0; memcpy(cg.pos,kp,16); hw.ahead=30; hw.side=1; hw.slow=0; (usleep)(800000); CHECK(hw.push<-.59f&&hw.slow==0, "bends: no way known: only the steadying"); }
           { int b=hw.n[HF_BELT]; HLP(3400); CHECK(hw.n[HF_BELT]>b, "helps: sent again now and then"); }
           g_power=2; HLP(1400); CHECK(hw.power==1.5f&&hw.powers>1, "helps: power x1.5 every frame"); g_power=0; HLP(1400); CHECK(hw.power==1.f&&!ey.power.fn&&hs.runs, "helps: and back to the game's own"); { int p=hw.powers; (usleep)(100000); CHECK(p==hw.powers, "helps: then left alone"); }
-          g_launch=g_corner=0; HLP(1400); CHECK(!hs.runs, "helps: no steadying, no power: no thread"); g_power=1; HLP(1400); CHECK(hs.runs&&hw.power==1.25f, "helps: only the power"); cg.car=0; HLP(1400); CHECK(!hs.runs&&hw.power==1.f&&!ey.power.fn, "helps: out of the car: its power back"); cg.car=kc; g_power=0; g_launch=g_corner=1;
+          g_launch=g_corner=g_bend=0; HLP(1400); CHECK(!hs.runs, "helps: no steadying, no power: no thread"); g_power=1; HLP(1400); CHECK(hs.runs&&hw.power==1.25f, "helps: only the power"); cg.car=0; HLP(1400); CHECK(!hs.runs&&hw.power==1.f&&!ey.power.fn, "helps: out of the car: its power back"); cg.car=kc; g_power=0; g_launch=g_corner=g_bend=1;
           hw.kind=2; HLP(1400); NONE("helps: a motorcycle: left alone"); g_bikes=1; HLP(1400); (usleep)(1300000); CHECK(hw.push<-.29f&&hw.push>-.31f, "helps: half of it when wanted"); cg.car=0; HLP(1400); cg.car=kc; hw.kind=3; g_power=0; HLP(1400); CHECK(!hs.runs&&hp.kind==0, "helps: a bicycle: never");
           g_tyres=1; HLP(1400); CHECK(hw.n[HF_TYRES]&&!hw.v[HF_TYRES], "helps: tyres hold"); g_tyres=g_belt=g_strong=0; HLP(1400); CHECK(hw.v[HF_TYRES]==1&&hw.v[HF_BELT]==0&&hw.v[HF_AXLES]==0&&hw.v[HF_WHEELS]==1&&hw.v[HF_ENGINE]==1, "helps: turned off: all given back"); { int b=hw.n[HF_BELT]; HLP(5000); CHECK(b==hw.n[HF_BELT], "helps: once"); }
           cg.car=0; HLP(1400); cg.car=kc; hw.kind=1; g_power=3; HLP(1400); CHECK(hw.power==2.f, "helps: x2"); g_ad_type=AD_OWN; ow_want=OWN_DRIVES; cg.pos[0]=1000; cg.pos[1]=500; g_ad_ask=1; DRV(1400); SEE(1); DRV(800); hw.power=0; SEE(3); CHECK(ad.own==2&&!hs.runs&&hw.power==2.f, "helps: the own driver has the car, with the same power, and nothing of ours pushes");
