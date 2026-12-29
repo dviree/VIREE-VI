@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.110
+
+- **Semi Auto Drive** (`semi_auto_drive`, page Car and the phone's menu, off by default): the stick (with Speed it up (Jason) a trigger too) gives you the car, and the drive waits; 1 s after you let go it drives on from where you are, to the waypoint, along the race's course or around. Our own driver keeps steering while only R2 (all the gas) or L2 (80 % brakes) is held. Your own driving helps count while you have the car. Reaching the waypoint, leaving the car or Stop end the drive. Not in the cinematic camera.
+- The controller's hook tells the stick from the triggers (`asm/calls.s`, bit 1).
+
 ## v2.0.109
 
 - **Catch slides** (`catch_slides`, page Car, Driving help, off by default): once the back wheels slide more than about 5 degrees, the back of the car is pushed against its slide (up to 5 or 9 m/s2, `hs_tail` in helps.h, APPLY_FORCE_TO_ENTITY 1.4 m behind the middle). Cars only, over 18 km/h, not with the handbrake, in the air or after a crash. The log says how many slides were caught, how long they took and how far they went.

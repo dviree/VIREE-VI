@@ -35,6 +35,7 @@ void own_hold(const struct own_op *o, int n, const struct own_op *off, int m); /
 void own_values(int i, uint64_t v, int at);                   /* another argument for one that is held */
 void own_release(void);                                       /* no longer */
 uint64_t own_out(int i, int k);                               /* where op i's out[k] is in the game */
+int  own_feet(void);                                          /* Semi Auto Drive: 1 = the player gives gas, 2 = brakes, 3 = steers, 0 = none of it */
 double own_load(void);                                        /* ms that the last list took of the game's time */
 int  own_route(int slot, float (*p)[4], int most, uint32_t *sum); /* the points; the same sum = nothing new, p untouched; -1 = not now */
 int  own_cars(struct own_car *c, int most);                   /* every vehicle, the player's own first; 0 = not to be read */

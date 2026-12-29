@@ -213,6 +213,7 @@ static struct {
     const char *why; /* what to say when it has stopped; NULL = you are there */
     int wants, own, test, gave; /* wants: AD_OWN or AD_RACING, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
     int cine; /* cine.h: in the cinematic camera, in place of the game's own */
+    int hands, taken; /* Semi Auto Drive: 1 = the player drives and it waits, 2 = the game still has to let the task go; how often */
     int near; /* hit: when it crashed, 0 = it drives again */
 } ad;
 
@@ -246,6 +247,27 @@ static int ad_touched(int clear) {
     if (clear) return wr(sc.pid, sc.base + SC_CTL + 2, &v, 2);
     return ad.pad && !rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) && (v & 1);
 }
+double own_now(void); /* eyes.h */
+/* Semi Auto Drive: the stick or a trigger does not end the drive. Looked at in every frame while the own driver has the car */
+static volatile double se_at[3]; /* gas, brakes, stick: when last */
+static void se_look(void) {
+    uint16_t v = 0, w;
+    double now = own_now();
+    if (!g_semi || ad.cine || !ad.pad || rd(sc.pid, sc.base + SC_CTL + 2, &v, 2)) return;
+    if (v & 2) se_at[2] = now;
+    if ((v & 1) && (v & 0x200)) se_at[0] = now;
+    if ((v & 1) && ((v & 0x100) || !(v & 0x202))) se_at[1] = now;
+    w = v & (uint16_t)~(ad.own == 2 ? 0x303 : 3); /* else L2 and R2 are launch control's too */
+    if (w != v) wr(sc.pid, sc.base + SC_CTL + 2, &w, 2);
+}
+int own_feet(void) {
+    double now;
+    if (!g_semi || ad.cine) return 0;
+    se_look();
+    now = own_now();
+    return now - se_at[2] < .25 ? 3 : now - se_at[1] < .1 ? 2 : now - se_at[0] < .1 ? 1 : 0;
+}
+static double se_last(void) { return se_at[2] > se_at[0] ? se_at[2] > se_at[1] ? se_at[2] : se_at[1] : se_at[0] > se_at[1] ? se_at[0] : se_at[1]; }
 static void ad_say(const char *lvl, const char *s) {
     snprintf(g_ad_say, sizeof g_ad_say, "%s", s);
     logmsg(lvl, "autodrive: %s", s);
@@ -527,13 +549,50 @@ static int ad_back(uint32_t ms, unsigned long now) {
     return 1;
 }
 static int ow_tick(const float at[4], unsigned long now); /* eyes.h */
+/* the player takes the wheel: it lets go of everything, but the drive is not over */
+static void se_take(void) {
+    ow_off();
+    ad.hands = 1 + (ad_let_go() != 0);
+    ad.backing = ad.push = ad.slow = 0;
+    snprintf(g_ad_say, sizeof g_ad_say, "you are driving: let go and it drives on");
+    if (ad.taken++ < 20) logmsg("INFO", "semi auto drive: you have the car");
+}
+/* they drive. A second after they have let go it is Auto Drive's again, from where the car is */
+static void se_wait(unsigned long now, int semi) {
+    uint64_t r[2];
+    float at[4], to[4];
+    int c;
+    if (ad.hands == 2) { if (ad_let_go()) return; ad.hands = 1; }
+    if (sc_ent(SC_POS, ad.car, 0, r)) return;
+    memcpy(at, r, 16);
+    if (ad.mode == AD_WAY) {
+        if ((c = ad_way(to)) < 0) return;
+        if (c && ad_dist(to, ad.to) > 25.f) ad_target(to, at);
+        if (ad_dist(at, ad.to) < 15.f || (!c && ad_dist(at, ad.to) < 80.f)) { ad_end("OK", "you are there"); return; }
+        if (!c) { ad_end("OK", "off, the waypoint is gone"); return; }
+    }
+    if (semi && own_now() - se_last() < 1.) return;
+    if (ad.mode == AD_RACE) {
+        if ((c = rc_go(at, now)) < 0) return;
+        if (c) { ad_end("OK", "the race is over"); return; }
+    } else if (ad.mode == AD_WAY) ad_target(ad.to, at);
+    ad.hands = 0;
+    ad.still = ad.hit = 0; ad.tries = ad.near = ad.rounded = ad.blocked = 0; ad.ap = 0;
+    if (ad.mode != AD_RACE) ad_task();
+    snprintf(g_ad_say, sizeof g_ad_say, "%s", ad.mode == AD_RACE ? "the race" : ad.mode == AD_WAY ? "on the way" : "cruising");
+    if (ad.taken <= 20) logmsg("INFO", "semi auto drive: it drives on");
+}
 static void ad_tick(unsigned long now) {
     struct ent me, car;
     uint64_t r[2];
     float at[4], to[4], v;
     int c;
-    if (now - ad.since < 1200ul) ad_touched(1); /* the finger that was there when it started */
-    else if (!ad.cine && ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
+    int semi = g_semi && !ad.cine && ad.pad && ad.mode != AD_STOPPING;
+    if (now - ad.since < 1200ul && !ad.hands) { ad_touched(1); se_at[0] = se_at[1] = se_at[2] = -9.; } /* the finger that was there when it started */
+    else if (semi) {
+        se_look();
+        if (!ad.hands && own_now() - (ad.own == 2 ? se_at[2] : se_last()) < .4) se_take();
+    } else if (!ad.cine && ad_touched(0)) { ad_end("OK", "off, you are driving"); return; }
     if ((long)(now - ad.next) < 0) return;
     ad.next = now + 400ul;
     /* before any call: this end does not depend on an answer */
@@ -542,6 +601,7 @@ static void ad_tick(unsigned long now) {
     if (c || memcmp(&me, &ad.me, 16) || memcmp(&car, &ad.car, 16)) { ad_end("OK", "off, you left the car"); return; }
     if ((c = sc_drives(me, car)) < 0) return;
     if (!c) { ad_end("OK", "off, you left the driver's seat"); return; }
+    if (ad.hands) { if (g_way && ad.type) gw_look(me, car, now); se_wait(now, semi); return; }
     if (sc_ent(SC_SPEED, car, 0, r)) return;
     memcpy(&v, r, 4);
     if (ad.mode == AD_STOPPING) { if (v < 1.f) ad_end("OK", ad.why ? ad.why : "you are there"); return; }

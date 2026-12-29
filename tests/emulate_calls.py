@@ -75,11 +75,11 @@ def pad(lx, ly, l2, r2, ret=0, b=0x0002, blk=0):
     seen, ok = run(u, B + C.CAVE + C.PADR, {UC_X86_REG_RSI: H, UC_X86_REG_RDI: 7})
     assert ok and seen == [(0x6001000, 7, 8)] and u.reg_read(UC_X86_REG_RAX) & 0xffffffff == ret and bytes(u.mem_read(H, 64)) == before
     return struct.unpack('<H', u.mem_read(B + C.CTL + 2, 2))[0]
-check(all(pad(v, 128, 0, 0) == (not 64 <= v < 192) and pad(128, v, 0, 0) == (not 64 <= v < 192) for v in range(256)), 'controller: every place of the left stick')
+check(all(pad(v, 128, 0, 0) == 3 * (not 64 <= v < 192) and pad(128, v, 0, 0) == 3 * (not 64 <= v < 192) for v in range(256)) and pad(0, 128, 255, 255) == 3, 'controller: every place of the left stick')
 check(all(pad(128, 128, v, 0) == (v >= 64) and pad(128, 128, 0, v) == (v >= 64) for v in range(256)), 'controller: every place of L2 and R2')
 check(all(pad(128, 128, 0, 0, b=1 << i) == (1 << i & 0x73f4) for i in range(32)), 'controller: R3, the D-pad, L2, R2, circle, triangle and cross, no other button')
-check(all(pad(128, 128, 0, 0, b=0xffffffff, blk=1 << i) == 0x73f4 for i in range(32)) and pad(0, 128, 0, 0, b=0xf0f0, blk=0xe0f0) == 0x70f1, 'controller: what the menu keeps for itself does not reach the game, but is seen')
+check(all(pad(128, 128, 0, 0, b=0xffffffff, blk=1 << i) == 0x73f4 for i in range(32)) and pad(0, 128, 0, 0, b=0xf0f0, blk=0xe0f0) == 0x70f3, 'controller: what the menu keeps for itself does not reach the game, but is seen')
 check(pad(0, 0, 0, 0, ret=0x80920007, b=0x40, blk=0x40) == 0, 'controller: a failed read is left as it is')
-check(pad(0, 128, 0, 0, b=0x40) == 0x41, 'controller: a button and the stick at once')
+check(pad(0, 128, 0, 0, b=0x40) == 0x43, 'controller: a button and the stick at once')
 check(pad(0, 0, 255, 255, 0x80920007) == 0, 'controller: a failed read is no press')
 print('FAILS:', fails); sys.exit(bool(fails))

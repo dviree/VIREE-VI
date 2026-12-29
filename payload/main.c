@@ -106,6 +106,7 @@ static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weathe
 /* extras.h: coke_baggie, manifesticks, heavy_thunder, on */
 static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
+static uint32_t g_semi; /* Semi Auto Drive: calls.h, se_look */
 static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
@@ -207,7 +208,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = ad_pick(-1); g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < HP_N; i++) *HP_CFG[i].v = HP_CFG[i].own;
     for (int i = 0; i < RA_N; i++) *RA_CFG[i].v = RA_CFG[i].own;
     g_auto_update = 1;
@@ -253,7 +254,8 @@ static int config_save(void) {
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
                "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n"
                "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n"
-               "# phone_menu: VIREE VI in the game's phone, in the place of News: 1 = yes, 0 = no\nphone_menu=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash, g_quiet, g_cine, g_phone);
+               "# phone_menu: VIREE VI in the game's phone, in the place of News: 1 = yes, 0 = no\nphone_menu=%u\n"
+               "# semi_auto_drive: 1 = you can help Auto Drive with the stick and the triggers without ending it\nsemi_auto_drive=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash, g_quiet, g_cine, g_phone, g_semi);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source: at start, after a game, every 10 min\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -291,7 +293,7 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 48 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 49 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -327,6 +329,7 @@ static int config_load(void) {
         else if (!strcmp(p, "autodrive_speed")) { g_ad_kmh = v < 30 ? 30 : v > 200 ? 200 : v; missing--; }
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
         else if (!strcmp(p, "fair_races")) { g_fair = v != 0; missing--; }
+        else if (!strcmp(p, "semi_auto_drive")) { g_semi = v != 0; missing--; }
         else if (!strcmp(p, "police_evasion")) { g_flee = v != 0; missing--; }
         else if (!strcmp(p, "give_way")) { g_way = v > 2 ? 2 : v; missing--; }
         else if (!strcmp(p, "police_style")) { g_pl_flags = v & ~0x40000000u; missing--; }
