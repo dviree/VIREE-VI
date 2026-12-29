@@ -63,6 +63,7 @@ struct Trip {
     Pos wp;
     double roadLeft = 0;
     bool gpsLost = false, race = false, over = false;  // over: not for people on foot
+    bool craft = false;                                // AutoDrive V: what racecraft.h knows, in a race
 };
 
 uint64_t bits(double value) { const float f = float(value); uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -2019,7 +2020,7 @@ const char* own_why(void) { return g_why; }
 void own_drive(const own_trip* t) {
     g_why[0] = 0, g_own_state = OWN_IDLE;
     g_now = Trip(), g_now.vehicle.e[0] = t->car[0], g_now.vehicle.e[1] = t->car[1], g_now.ped.e[0] = t->me[0], g_now.ped.e[1] = t->me[1];
-    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0;
+    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0, g_now.craft = t->craft != 0;
     g_controls = Controls(), g_controls.id = t->id;
     g_course = -1, g_pace.clear();
     g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_seen.clear(), g_carCount = 0;
