@@ -10,6 +10,7 @@
 #define main xp_main
 #define XP_LOG_PATH "/tmp/xp_host_viree_vi.log"
 #ifndef XP_CONFIG_PATH
+#define PH_BY_HAND 1
 #define SC_WAIT 3000000 /* usleep is a no-op here */
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #define XP_OWN_PATH "/tmp/xp_host_own.txt"
@@ -132,6 +133,29 @@ static int helps_op(struct own_op *o){ float f[4]={0}; if(o->fn==HS_VELOCITY){ f
   else if(o->fn==NR_POWER){ memcpy(f,&o->a[2],4); hw.power=f[0]; hw.powers++; return 1; } else return 0;
   memcpy(o->ret,f,16); return 1; }
 static volatile int ow_released; static volatile uint64_t ow_held;
+/* phone.h: the game's side: asm/phone.s and the movie's own functions; what was made is kept as it would be seen */
+#define PHB 0xc200000u
+static struct { int n, runs, refuse; struct { int kind, in, order, on, bg, ops; float num[7]; char html[200]; } o[64]; int order; float disc[8][4]; int discs, lines; } pw; /* kind 1 text, 2 shape, 3 its graphics, 9 root */
+static float pg_num(uint64_t a){ double d; if(U32(a+0x18)!=5) printf("FAIL phone: a number expected\n"); memcpy(&d,MEM+a+0x20,8); return (float)d; }
+static void pg_make(uint64_t v,int kind){ int i=++pw.n; memset(&pw.o[i],0,sizeof pw.o[i]); pw.o[i].kind=kind; U32(v+0x18)=0x4a; U64(v+0x20)=0xe100000+i*0x100; }
+static void phone_game(void){ uint64_t obj=U64(PHB); if(!obj||U64(U64(obj+0xc0)+0x18)!=U64(PHB+8)) return; uint32_t n=U32(PHB+0x10); U32(PHB+0x10)=0; if(!n) return;
+  if(n!=U32(PHB+0x20)||n>PH_NOPS) printf("FAIL phone: how many\n");
+  for(uint32_t i=0;i<n;i++){ uint64_t *q=(uint64_t*)(MEM+PHB+PH_OPS+i*0x40), o=U64(q[2]); if(!o) continue; if(q[1]!=U64(PHB+8)) printf("FAIL phone: the movie\n");
+    #define PGO pw.o[(o-0xe100000)/0x100]
+    if(q[0]==PH_F_FIND){ if(strcmp((char*)MEM+q[3],"root")) printf("FAIL phone: root\n"); pg_make(o,9); U64(o+0x20)=0xe200000; }
+    else if(q[0]==PH_F_NEW){ if(pw.refuse) continue; pg_make(o,!strcmp((char*)MEM+q[3],"flash.text.TextField")?1:!strcmp((char*)MEM+q[3],"flash.display.Shape")?2:99); }
+    else if(q[0]==PH_F_GET){ if(PGO.kind!=2||strcmp((char*)MEM+q[3],"graphics")) printf("FAIL phone: graphics\n"); pg_make(q[4],3); }
+    else if(q[0]==PH_F_SET){ const char *k=(char*)MEM+q[3]; uint64_t v=q[4]; int f=-1; for(int t=0;t<7;t++) if(!strcmp(k,PH_WORDS[t])) f=t; PGO.ops++;
+      if(f>=0) PGO.num[f]=pg_num(v); else if(!strcmp(k,"visible")) PGO.on=(int)U64(v+0x20); else if(!strcmp(k,"background")) PGO.bg=(int)U64(v+0x20);
+      else if(!strcmp(k,"htmlText")){ if(U32(v+0x18)!=6) printf("FAIL phone: text\n"); snprintf(PGO.html,200,"%s",(char*)MEM+U64(v+0x20)); } }
+    else if(q[0]==PH_F_DO){ const char *k=(char*)MEM+q[4]; if(!strcmp(k,"addChild")||!strcmp(k,"removeChild")){ if(o!=0xe200000||q[6]!=1) printf("FAIL phone: child\n"); o=U64(q[5]+0x20); if(o){ PGO.in=k[0]=='a'; PGO.order=++pw.order; } }
+      else if(PGO.kind!=3) printf("FAIL phone: %s on the wrong one\n",k);
+      else if(!strcmp(k,"clear")) pw.discs=pw.lines=0; else if(!strcmp(k,"drawEllipse")){ if(q[6]!=4) printf("FAIL phone: ellipse\n"); for(int t=0;t<4;t++) pw.disc[pw.discs&7][t]=pg_num(q[5]+t*0x30); pw.discs++; }
+      else if(!strcmp(k,"moveTo")||!strcmp(k,"lineTo")){ if(q[6]!=2) printf("FAIL phone: line\n"); pw.lines++; } }
+    else printf("FAIL phone: function\n"); }
+  U32(PHB+0x14)++; pw.runs++; }
+static const char *pg_seen(const char *t){ for(int i=1;i<=pw.n;i++) if(pw.o[i].kind==1&&pw.o[i].in&&pw.o[i].on&&strstr(pw.o[i].html,t)) return pw.o[i].html; return NULL; }
+static int pg_shown(void){ int n=0; for(int i=1;i<=pw.n;i++) n+=pw.o[i].kind==1&&pw.o[i].in&&pw.o[i].on; return n; }
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
       if(__sync_bool_compare_and_swap(e+2,1,2)){ uint32_t n=e[3]; for(uint32_t i=0;i<n;i++){ struct own_op *o=(struct own_op*)(MEM+b+0x100+i*0x100); if(o->args!=b+0x120+i*0x100||o->back!=b+0x1c0+i*0x100||o->many!=12) printf("FAIL own: the call's own places\n");
@@ -163,6 +187,7 @@ static void *game_thread(void *x){ (void)x;
       case 0x6bf7c70: { float p[4]; memcpy(p,a,16); cg.nodes++; if(a[2]!=MBASE+SC_ARGS+16||a[3]!=MBASE+SC_ARGS+32||a[4]!=1) printf("FAIL police: road arguments\n"); r[0]=!(cg.sea&&p[0]>cg.pos[0]+50); p[0]+=5; p[2]=7; if(r[0]) memcpy(MEM+SC_ARGS+16,p,16); } break; case 0x6cd0200: r[0]=!cg.engine; break; case 0x6cd0400: cg.starts++; if(a[2]!=1||a[3]!=1||a[4]) printf("FAIL engine: arguments\n"); cg.engine=0; break;
       case 0x6c50ad0: cg.straights++; cg.sdrv=a[0]; { float q[4]; memcpy(q,a+4,16); cg.sx=q[0]; cg.sy=q[1]; } cg.sv=bf(a[6]); if(bf(a[7])!=2.f||a[8]||a[9]||a[2]!=0xCC) printf("FAIL straight: arguments\n"); break;
       case EY_CAVE: if(memcmp(MEM+EY_CAVE,EY_MEMORY_CODE,sizeof EY_MEMORY_CODE)||a[0]!=0x800005000ull||a[1]!=EY_SIZE) printf("FAIL own: malloc arguments\n"); r[0]=0xc100000; break;
+      case PH_CAVE: if(memcmp(MEM+PH_CAVE,EY_MEMORY_CODE,sizeof EY_MEMORY_CODE)||a[0]!=0x800005000ull||a[1]!=PH_SIZE) printf("FAIL phone: malloc arguments\n"); r[0]=0xc200000; break;
       case NR_CLEAR: cg.nrclear++; MEM[NR_ON]=0; break; case NR_MAX: if(a[0]!=0xCC) printf("FAIL fair: whose top speed\n"); cg.nrmax++; cg.nrcap=bf(a[2]); break; case NR_POWER: if(a[0]!=0xCC||bf(a[2])!=1.f) printf("FAIL fair: power\n"); cg.nrpower++; break;
       case NR_TOP: if(a[0]!=0xCC) printf("FAIL fair: whose percent\n"); cg.nrtop=bf(a[2]); break; case NR_WARP: cg.nrwarp++; break; case NR_LAW: r[0]=cg.law; break; case NR_EST: { float w=50; memcpy(r,&w,4); } break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
@@ -244,6 +269,7 @@ int main(void){
   set_cycle(0x12345678);
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
+  if(getenv("XP_PHONE")) goto cars;
   memset(g_on,0,sizeof g_on); g_markov=1; g_stuck=0;
   CHECK(config_load()==0 && g_markov==0 && g_stuck==1 && g_rain==1 && g_interval_min==10 , "config: saved defaults load back (Leonida's weather and rain fix on, markov off, 10 min");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
@@ -1020,6 +1046,7 @@ int main(void){
     CHECK(!xp3_late("remove_regional_censorship")&&xp3_late("first_person"), "region patch: goes in at the start");
     CHECK(!xp3_late("remove_regional_censorship"), "region: in at the start, whatever happened before");
     g_on[g]=was; g_wx_lock=0; g_fg_on=had_fg; g_build=keep_b; g_snow_live=keep_snow; config_defaults(); }
+ cars:;
   { /* ---- calls.h: Vehicle Armour and Auto Drive. A thread plays the game: it takes a call as asm/calls.s does ---- */
     unsigned long T=5000000; int kb=g_build; g_build=3; memset(MEM+SC_CAVE,0,sizeof SC_CODE); memset(MEM+SC_CTL,0,16); memset(MEM+SC_TAIL,0,16); memset(MEM+SC_ARGS,0,48);
     memcpy(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5); U64(SC_PAD_SLOT)=0x123456789aull;
@@ -1030,6 +1057,7 @@ int main(void){
     { static const uint32_t ea[2]={0x6cd0200,0x6cd0400}; static const uint64_t ei[2]={0xd33613cfe552cf8aull,0x3465d18749b305ebull}; for(int i=0;i<2;i++){ memset(MEM+ea[i]-16,0xcc,0x100); memcpy(MEM+ea[i],"\x55\x48\x89\xe5",4); MEM[ea[i]+0x40]=0x48; MEM[ea[i]+0x41]=0xb9; U64(ea[i]+0x42)=ei[i]; } }
     memset(&cg,0,sizeof cg); cg.car=0xCA; cg.seat=0x3E; cg.parts=1; cg.pos[0]=1000; cg.run=1; cg.part_at=D+0x40; pthread_t th; pthread_create(&th,NULL,game_thread,NULL);
     #define DRV(ms) do{ for(unsigned long e=T+(ms);T<e;) calls_tick(77,0,T+=200); }while(0)
+    if(getenv("XP_PHONE")) goto phone; /* that part alone */
     #define ASKED(f) ({ int n=0; for(int i=0;i<cg.n;i++) n+=cg.fn[i]==(f); n; })
     DRV(2000); CHECK(!cg.n && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5) && all_byte(MEM+SC_CAVE,sizeof SC_CODE,0) && U64(SC_PAD_SLOT)==0x123456789aull, "cars: nothing in the game before a button is pressed");
     g_va_ask=1; DRV(200); CHECK(!memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].ours,5) && !memcmp(MEM+SC_CAVE,SC_CODE,sizeof SC_CODE), "armour: the way in is there");
@@ -1363,6 +1391,50 @@ int main(void){
     g_build=2; g_va_ask=1; g_ad_ask=1; cg.n=0; DRV(400); CHECK(!cg.n && !g_va_ask && !g_ad_ask, "cars: the older game: nothing");
     CHECK(ad_type("offroad\n")==3 && ad_type("aggressive")==2 && ad_type("x")==-1, "autodrive: the types' names");
     { char b[40000]; config_defaults(); g_ad_type=2; g_ad_kmh=140; config_save(); g_ad_type=0; g_ad_kmh=90; config_load(); CHECK(g_ad_type==2 && g_ad_kmh==140, "autodrive: type and speed are kept in config.txt"); config_defaults(); config_save(); (void)b; }
+   phone:;
+    { /* phone.h */ g_build=3; int kt=g_ad_type,kw=g_way,kf=g_fair; memset(&sc,0,sizeof sc); memset(&ph,0,sizeof ph); config_defaults(); cg.car=0; cg.paused=0; ad.mode=AD_OFF; U64(PH_SLOT)=PH_ROUTINE; memset(MEM+PH_CAVE,0,sizeof PH_CODE); memset(MEM+PHB,0xA5,PH_SIZE);
+      memcpy(MEM+PH_ROUTINE+0x23,"\x4c\x8b\xb7\xc0\0\0\0\x4d\x85\xf6\x74",11); { uint32_t f[5]={PH_F_FIND,PH_F_NEW,PH_F_SET,PH_F_GET,PH_F_DO}; for(int i=0;i<5;i++) MEM[f[i]]=0x55; }
+      DRV(30000); CHECK(!ph.in && U64(PH_SLOT)==PH_ROUTINE, "phone: nothing in the game's first half minute");
+      cg.paused=1; DRV(12000); CHECK(!ph.in && U64(PH_SLOT)==PH_ROUTINE, "phone: nothing while the game is paused"); cg.paused=0; DRV(6000);
+      CHECK(ph.in==1 && U64(PH_SLOT)==PH_CAVE && U64(PH_CAVE+PH_BLOCK)==PHB && U64(PHB+0x18)==PH_ROUTINE && U64(SC_PAD_SLOT)==SC_PADR && !ad.pad && !U32(SC_PADBLK), "phone: its code is in, the controller's way too");
+      /* the movies: a list, a home screen with 14 icons */
+      const uint32_t ML=0xc300000, EN=0xc300100, NM=0xc301000, HO=0xc302000, DE=0xc303000, RD=0xc304000, RA=0xc305000, HC=0xc306000, HA=0xc307000, ND=0xc308000; memset(MEM+ML,0,0x10000);
+      U64(PH_MOVIES)=ML; U32(ML+0x1c)=2; U64(ML+0x20)=EN; for(int i=0;i<2;i++){ uint32_t e=0xc30a000+i*0x1800, o=HO+i*0x200, d=DE+i*0x200; U64(EN+i*8)=e; U64(e+0x1348)=o; U64(o+0xc0)=d; U64(d+0x18)=0xe300000+i*0x1000; U64(d+0x48)=d+0x100; U64(d+0x100+0x68)=NM+i*0x80; } strcpy((char*)MEM+NM,"memory:$1,824569,0:str"); strcpy((char*)MEM+NM+0x80,"nothing yet");
+      U64(0xe200000+0x88)=RD; U64(RD+0xd8)=RA; U64(RD+0xe0)=3; for(int i=0;i<3;i++) U64(RA+i*16)=i==1?HC:0xc300800; U64(HC)=0xa000000; U64(HC+0xd8)=HA; U64(HC+0xe0)=23+14; for(int i=0;i<37;i++){ uint32_t c=ND+i*0x40*3; U64(HA+i*16)=c; U64(c+0x48)=c+0x60; U64(c+0x60+0x28)=c+0x10; U32(c+0x10+0x40)=0x10000; }
+      #define ICON(i,w) do{ uint32_t c=ND+(23+(i))*0x40*3+0x10+0x50; float x=20*((i)%4*200+40), y=20*((i)/4*220+100); F32(c)=x; F32(c+4)=y; F32(c+8)=x+20*(w); F32(c+12)=y+20*(w); }while(0)
+      #define FOCUS(k) do{ for(int i_=0;i_<14;i_++) ICON(i_,i_==(k)?152.f:144.f); }while(0)
+      static uint16_t down; unsigned long pt=9000000;
+      #define PH(ms) do{ for(unsigned long e_=pt+(ms);pt<e_;){ *(uint16_t*)(MEM+SC_CTL+2)|=down; ph_step(pt); phone_game(); pt+=25; } }while(0)
+      #define KEY(b) do{ down=(b); PH(75); down=0; PH(150); }while(0)
+      down=0; FOCUS(0); PH(500); CHECK(!ph.obj && !pw.runs && !U64(PHB), "phone: it is not up: nothing"); strcpy((char*)MEM+NM+0x80,"memory:$2,1379793,0:str"); PH(3000);
+      CHECK(ph.obj==HO+0x200 && ph.bound==2 && ph.apps==14 && ph.sel==0 && pw.discs==2 && pw.lines==15 && !pg_shown() && !U32(SC_PADBLK), "phone: up: our icon in the place of News, the buttons are the game's");
+      { float x=20*(1*200+40)*(512.f/864.f)/20; CHECK(pw.disc[0][0]>x-1 && pw.disc[0][0]<x && pw.o[2].in && pw.o[2].on, "phone: right on that tile"); }
+      { uint32_t c=ND+14*0x40*3+0x10+0x40; FOCUS(9); PH(200); CHECK(pw.discs==3 && pg_shown()==1 && pg_seen("VIREE VI") && !U32(c) && U32(SC_PADBLK)==PB_CROSS, "phone: ours has the focus: larger, its name, Cross is ours"); FOCUS(8); PH(200); CHECK(pw.discs==2 && !pg_shown() && U32(c)==0x10000 && !U32(SC_PADBLK), "phone: another has it: its own name again"); }
+      KEY(PB_CROSS); CHECK(!ph.open, "phone: Cross on another app is the game's"); FOCUS(9); PH(200); cg.car=0xCA; KEY(PB_CROSS);
+      CHECK(ph.open && pg_shown()==5+3*PR_N && pg_seen("Kör till markören") && pg_seen("Pansar") && !pw.discs && U32(SC_PADBLK)==(PB_ALL|0x8000), "phone: Cross: the menu, and no button for the game");
+      { int bad=0,last=0; for(int i=1;i<=pw.n;i++) if(pw.o[i].kind==1){ bad+=pw.o[i].order<last; last=pw.o[i].order; if(pw.o[i].on) bad+=pw.o[i].num[0]+pw.o[i].num[2]>512.5f||pw.o[i].num[1]+pw.o[i].num[3]>1024.5f||pw.o[i].num[6]!=1; } CHECK(!bad, "phone: every part is on the screen, one over the other as they come"); }
+      { int r=pw.runs; PH(1000); CHECK(pw.runs==r, "phone: nothing changes: nothing is drawn"); }
+      down=PB_CROSS; PH(600); down=0; PH(150); CHECK(g_ad_ask==1, "phone: Cross, held: drives to the marker, once"); g_ad_ask=0;
+      KEY(PB_DOWN); CHECK(ph.row==PR_TYPE && strstr(pg_seen("Körtyp"),"111216") && strstr(pg_seen("Kör till"),"E5E7EB"), "phone: down: the next row"); CHECK(g_ad_type==0 && pg_seen("&lt; Lugn &gt;"), "phone: the type that is chosen");
+      KEY(PB_LEFT); CHECK(g_ad_type==AD_RACING && pg_seen("Racing"), "phone: left: the last type"); KEY(PB_LEFT); KEY(PB_LEFT); CHECK(g_ad_type==AD_PARTNER && pg_seen("Jason"), "phone: and on"); PH(800); CHECK(!g_ad_ask, "phone: nobody drives: only kept"); g_ad_type=0; config_load(); CHECK(g_ad_type==AD_PARTNER, "phone: the type is in config.txt");
+      ad.mode=AD_WAY; KEY(PB_RIGHT); CHECK(!g_ad_ask, "phone: while it drives: not at every press"); PH(900); CHECK(g_ad_ask==4 && g_ad_type==AD_MAX, "phone: then the new type"); g_ad_ask=0; PH(100); ad.mode=AD_OFF;
+      down=PB_DOWN; PH(1000); down=0; PH(150); CHECK(ph.row>=PR_ARMOUR && ph.row<PR_N, "phone: held: goes on"); while(ph.row!=PR_ARMOUR) KEY(ph.row<PR_ARMOUR?PB_DOWN:PB_UP);
+      KEY(PB_CROSS); CHECK(g_va_ask==1 && pg_seen("Sätt på"), "phone: armour on"); g_va_ask=0; KEY(PB_RIGHT); CHECK(!g_va_ask && pg_seen("Ta bort"), "phone: armour: the other way"); KEY(PB_CROSS); CHECK(g_va_ask==2, "phone: armour off"); g_va_ask=0;
+      KEY(PB_DOWN); { int w=g_way; KEY(PB_RIGHT); CHECK((int)g_way==(w+1)%3, "phone: the traffic"); } KEY(PB_DOWN); { int w=g_fair; KEY(PB_CROSS); CHECK((int)g_fair==!w, "phone: fair races"); config_load(); CHECK((int)g_fair==!w, "phone: kept too"); }
+      KEY(PB_DOWN); KEY(PB_CROSS); CHECK(ph.row==PR_STOP && g_ad_ask==3, "phone: stop"); g_ad_ask=0; KEY(PB_DOWN); CHECK(ph.row==0, "phone: round again");
+      snprintf(g_ad_say,sizeof g_ad_say,"get in <a> car & first"); PH(100); CHECK(pg_seen("get in &lt;a&gt; car + first"), "phone: what Auto Drive says, whatever is in it"); g_ad_say[0]=0;
+      ad.pad=1; *(uint16_t*)(MEM+SC_CTL+2)|=0x80; CHECK(!pd_down() && U32(SC_CTL)>>16&0x80, "phone: its buttons are not for hotels and Skip Trip"); ad.pad=0;
+      strcpy((char*)MEM+NM,"memory:$3,777088,0:str(1063842)"); PH(2300); KEY(PB_CROSS); CHECK(ph.paused && !g_ad_ask && !U32(SC_PADBLK), "phone: the map is over it: its buttons are the game's"); strcpy((char*)MEM+NM,"memory:$1,824569,0:str"); PH(2300);
+      down=PB_CIRCLE; PH(400); CHECK(!ph.open && U32(SC_PADBLK)&PB_CIRCLE, "phone: Circle: back, and the game does not see it while it is held"); down=0; PH(300); CHECK(pg_shown()==1 && pg_seen("VIREE VI") && pw.discs==3 && U32(SC_PADBLK)==PB_CROSS, "phone: the home screen again");
+      U64(HC+0xe0)=5; PH(400); CHECK(!pw.discs && !pg_shown() && !U32(SC_PADBLK), "phone: another app is open: nothing of ours"); U64(HC+0xe0)=37; PH(300); CHECK(pw.discs==3, "phone: home again");
+      KEY(PB_CROSS); CHECK(ph.open, "phone: the menu"); U32(ML+0x1c)=1; { int r=pw.runs; PH(300); CHECK(!ph.obj && !U64(PHB) && !U32(SC_PADBLK) && pw.runs==r, "phone: put away: nothing more, every button is the game's"); }
+      { int n=pw.n; U32(ML+0x1c)=2; FOCUS(9); PH(500); CHECK(pw.n>n && !ph.open && pw.discs==3 && pg_seen("VIREE VI"), "phone: up again: made anew"); }
+      g_ad_ask=1; cg.way=1; cg.pos[0]=1000; cg.speed=20; DRV(400); CHECK(ad.mode==AD_WAY && ad.pad && U64(SC_PAD_SLOT)==SC_PADR, "phone: Auto Drive has the controller too"); g_ad_ask=3; DRV(400); CHECK(ad.mode==AD_OFF && !ad.pad && U64(SC_PAD_SLOT)==SC_PADR, "phone: and the phone keeps it");
+      { g_phone=0; pw.refuse=0; DRV(200); CHECK(!ph.in && U64(PH_SLOT)==PH_ROUTINE && U64(SC_PAD_SLOT)==0x123456789aull && !U32(SC_PADBLK) && !U64(PHB), "phone: turned off: the game's own again"); }
+      g_phone=1; DRV(6000); CHECK(ph.in==1 && U64(PH_SLOT)==PH_CAVE, "phone: on again"); { struct ent k=ad.me; (void)k; memset(&ph,0,sizeof ph); memset(&sc,0,sizeof sc); U32(SC_PADBLK)=0x4000; g_ad_ask=2; DRV(42000); CHECK(ph.in==1 && ph.was==PH_ROUTINE && U64(PH_SLOT)==PH_CAVE && !U32(SC_PADBLK), "phone: the ELF anew while the old one's is in: takes it over"); }
+      calls_off(77,0); CHECK(!ph.in && U64(PH_SLOT)==PH_ROUTINE && U64(SC_PAD_SLOT)==0x123456789aull, "phone: the ELF ends: News is back");
+      memset(&ph,0,sizeof ph); memset(&sc,0,sizeof sc); MEM[PH_CAVE+3]^=1; DRV(42000); CHECK(ph.in==-1 && U64(PH_SLOT)==PH_ROUTINE, "phone: its place is somebody else's: left alone"); MEM[PH_CAVE+3]^=1; MEM[PH_ROUTINE+0x23]^=1; memset(&ph,0,sizeof ph); DRV(42000); CHECK(ph.in==-1 && U64(PH_SLOT)==PH_ROUTINE, "phone: not the function that it was made for: left alone");
+      g_phone=0; config_save(); g_phone=1; config_load(); CHECK(g_phone==0, "phone: kept in config.txt"); config_defaults(); CHECK(g_phone==1, "phone: on unless turned off"); g_ad_type=kt; g_way=kw; g_fair=kf; config_save(); calls_off(77,0); }
     cg.run=0; pthread_join(th,NULL); g_build=kb; memset(&sc,0,sizeof sc); memset(&ad,0,sizeof ad); }
   printf("FAILS: %d\n",fails); return fails;
 }

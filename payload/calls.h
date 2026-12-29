@@ -32,9 +32,10 @@ static int sc_open(uint32_t pid, uint64_t base) {
         int bad = rd(pid, base + SC_CAVE, cur, sizeof cur) || (memcmp(cur, SC_CODE, sizeof cur) && !all_byte(cur, sizeof cur, 0) && !all_byte(cur, sizeof cur, 0xcc));
         if (!bad && memcmp(cur, SC_CODE, sizeof cur))
             bad = rd(pid, base + SC_CTL, b, 16) || !all_byte(b, 16, 0) || rd(pid, base + SC_TAIL, b, 16) || !all_byte(b, 16, 0) ||
-                  rd(pid, base + SC_ARGS, b, 48) || !all_byte(b, 48, 0);
+                  rd(pid, base + SC_ARGS, b, 48) || !all_byte(b, 48, 0) || rd(pid, base + SC_PADBLK, b, 4) || !all_byte(b, 4, 0);
         if (bad) { logmsg("WARN", "script calls: the place is used by another mod: left alone"); return -1; }
     }
+    else { uint32_t none = 0; wr(pid, base + SC_PADBLK, &none, 4); } /* what an ELF that is gone kept from the game */
     sc.in = lx_put(pid, base, "script calls", SC_CAVE, SC_CODE, sizeof SC_CODE, 0, NULL, 0, SC_HOOKS, 1);
     return sc.in > 0 ? 0 : -1;
 }
@@ -209,9 +210,16 @@ static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || t == AD_RACING ? (int
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 
 /* asm/calls.s padr in and out of the game's import of scePadReadState; whoever is there (FGNG) stays behind it */
+static int ph_holds(void); /* phone.h: it needs the buttons at all times */
 static void ad_pad(int on) {
     uint64_t cur = 0, ours = sc.base + SC_PADR, own = 0;
     if (rd(sc.pid, sc.base + SC_PAD_SLOT, &cur, 8)) return;
+    if (cur == ours && ph_holds()) { /* stays; what was pressed before means nothing */
+        uint16_t none = 0;
+        if (on && !ad.pad) wr(sc.pid, sc.base + SC_CTL + 2, &none, 2);
+        ad.pad = on;
+        return;
+    }
     if (on && cur != ours && cur && !(cur >> 47)) {
         if (!wr(sc.pid, sc.base + SC_CTL + 8, &cur, 8) && !wr(sc.pid, sc.base + SC_PAD_SLOT, &ours, 8)) ad.pad = 1;
     } else if (on) ad.pad = cur == ours;
@@ -874,6 +882,7 @@ static void pl_look(unsigned long now) {
 #include "trip.h"
 #include "helps.h"
 #include "cine.h"
+#include "phone.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
@@ -921,6 +930,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     nr_tick(pid, base, now);
     helps_tick(pid, base, now);
     cn_tick(pid, base, now);
+    ph_tick(pid, base, now);
     if (ln.on) ln_look(now);
     if (pl.on) pl_look(now);
     if (ad.mode != AD_OFF) { if (gw.pid == pid && (!g_way || !ad.type)) gw_quiet(now); ad_tick(now); }
@@ -933,6 +943,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
 /* this ELF ends: the wheel and the controller back */
 static void calls_off(uint32_t pid, uint64_t base) {
     if (sc.pid != pid || sc.in <= 0) return;
+    ph_off(pid);
     travel_off();
     if (ad.mode != AD_OFF) ad_end("OK", "off");
     cn_off(pid);

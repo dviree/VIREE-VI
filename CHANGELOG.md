@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.92
+
+- **VIREE VI in the game's phone, in the place of News** (`phone_menu`, on; page Bil turns it off), asked for by the user. Drive to the waypoint, the type, drive around, the race, armour, traffic makes way, fair races, stop. After gta6-phone-menu (gabeparra, MIT), which is made for the older game update; the addresses of the newer one are from OpenLeonidaMenu (jamesst20, MIT). Ours has another list of rows and another icon, and its drawing is a list of calls made by the ELF, because there is next to no room for code in the game. While the menu is open the D-pad, Cross, Circle and Square do not reach the game; when the phone is put away they all do. Not tried on a console.
+
 ## v2.0.91
 
 - **Auto drive in the cinematic camera, done as AutoDriveUnlocked 2.0 does it** (EraSoftware, MIT). The user: it does not work (v2.0.90). Found by reading, no log yet: ours was given to the car while the game's own auto drive stayed on, and when the game then said that its own was off, ours took that for the player's stop. Now the game's own is switched off first (SET_PLAYER_AUTOPILOT_DISABLED), holding Circle for half a second stops ours, and the game has its own back when Circle is up. The start is also seen by the driving task in the car, should the game's function say no. L2 gives the game's Speed 3 again. More lines in the log ("cinematic:").
