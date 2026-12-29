@@ -605,8 +605,9 @@ public:
     void start() { feel.forget(), steer_ = 0, wrong_ = 0, gas_ = brake_ = 0, slower_ = faster_ = 0; }
     bool has(double now) const { return path_.size() > 1 && now - made_ < 0.6; }
 
-    // `odd`: something else moves the car as well just now, such as nitrous.
-    Pedals look(const Pose& p, double grip, double dt, bool odd = false) {
+    // `odd`: something else moves the car as well just now, such as nitrous. `wheel`: somebody else steers (Race Assist): what the wheel says then.
+    Pedals look(const Pose& p, double grip, double dt, bool odd = false, const double* wheel = nullptr) {
+        if (wheel) steer_ = *wheel;
         // Where the car will be when it does what it is told now, as it still does what it was told before; and the point of the plan that it is to head for from
         // there. The nose turns first, and the way that the car goes follows it.
         const double kLate = 0.25, kNose = 0.08, kDead = 0.04;
@@ -651,7 +652,7 @@ public:
         // The tail comes out: into the slide.
         if (std::fabs(slides) > 0.09 && p.v > 6) steer -= 1.1 * (slides - std::copysign(0.09, slides));
         steer = std::clamp(steer, -1., 1.);
-        steer_ += std::clamp(steer - steer_, -5 * dt, 5 * dt);
+        if (!wheel) steer_ += std::clamp(steer - steer_, -5 * dt, 5 * dt);
 
         // The speed that the plan has a moment later.
         double s = 0.35 * p.v + 0.5, v = 0;

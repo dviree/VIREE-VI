@@ -125,6 +125,19 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "launch_control", &g_lc, 1, 0, "1 = hold L2 and R2 at a standstill: the revs are held; let go of L2 to go" },
     { "launch_revs", &g_revs, 3, 1, "held at: 0 = 45, 1 = 60, 2 = 75, 3 = 90 % of the fastest the engine turns" },
     { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" } };
+/* own/assist.h: Race Assist (you steer, it does the gas and the brakes); Race Advantage; and what belongs to Auto Drive beside it. Page Race */
+static uint32_t g_ra, g_ra_mode = 3, g_ra_most, g_ra_gas = 1, g_ra_brake = 1, g_ra_grip = 95, g_ra_margin = 10, g_ra_avoid = 1, g_ra_line = 1, g_ra_learn = 1, g_ra_rain = 1, g_ra_hands = 1, g_ra_adv, g_jn = 1;
+#define RA_N 14
+static const struct { const char *key; uint32_t *v, least, most, own; const char *what; } RA_CFG[RA_N] = {
+    { "race_assist", &g_ra, 0, 1, 0, "1 = in a race you only steer: gas and brakes by themselves" }, { "race_assist_mode", &g_ra_mode, 1, 4, 3, "1 comfort, 2 sport, 3 racing, 4 aggressive racing" },
+    { "race_assist_max_speed", &g_ra_most, 0, 500, 0, "km/h; 0 = no limit" }, { "race_assist_auto_throttle", &g_ra_gas, 0, 1, 1, "1 = gas by itself" }, { "race_assist_auto_brake", &g_ra_brake, 0, 1, 1, "1 = brakes by itself" },
+    { "race_assist_corner_grip", &g_ra_grip, 50, 120, 95, "% of the mode's cornering" }, { "race_assist_brake_margin", &g_ra_margin, 0, 60, 10, "% earlier than the brakes would do" },
+    { "race_assist_collision_avoidance", &g_ra_avoid, 0, 1, 1, "1 = brakes for somebody you cannot get round any more" }, { "race_assist_racing_line", &g_ra_line, 0, 1, 1, "1 = the speeds of the practised racing line, where there is one" },
+    { "race_assist_adaptive_learning", &g_ra_learn, 0, 1, 1, "1 = learns how each car brakes, holds and pulls" }, { "race_assist_rain_adjustment", &g_ra_rain, 0, 1, 1, "1 = slower in the rain" },
+    { "race_assist_manual_override", &g_ra_hands, 0, 1, 1, "1 = your gas (R2) counts while you press it; your brake (L2) always does" },
+    { "race_advantage", &g_ra_adv, 0, 1, 0, "1 = in a race engine x1.25, brakes x1.5, traction and stability control, unless yours are set higher" },
+    { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" } };
+static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_phone = 1; /* phone.h: phone_menu: VIREE VI in the game's phone, in the place of News */
@@ -194,6 +207,7 @@ static void config_defaults(void) {
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
     g_ad_type = ad_pick(-1); g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < HP_N; i++) *HP_CFG[i].v = HP_CFG[i].own;
+    for (int i = 0; i < RA_N; i++) *RA_CFG[i].v = RA_CFG[i].own;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -258,6 +272,7 @@ static int config_save(void) {
                "# hotel_travel: 1 = fast travel into and out of three hotels, with the D-pad at their doors (newer game update)\nhotel_travel=%u\n\n", g_sprint, g_hotel);
     fprintf(f, "# --- the vehicle you drive, after better-driving (newer game update) ---\n");
     for (int i = 0; i < HP_N; i++) fprintf(f, "# %s\n%s=%u\n", HP_CFG[i].what, HP_CFG[i].key, *HP_CFG[i].v);
+    for (int i = 0; i < RA_N; i++) fprintf(f, "# %s\n%s=%u\n", RA_CFG[i].what, RA_CFG[i].key, *RA_CFG[i].v);
     fputc('\n', f);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
@@ -267,13 +282,14 @@ static int config_save(void) {
 }
 
 static int help_key(const char *key, uint32_t v) {
+    for (int i = 0; i < RA_N; i++) if (!strcmp(key, RA_CFG[i].key)) { *RA_CFG[i].v = ra_in(i, v); return 1; }
     for (int i = 0; i < HP_N; i++) if (!strcmp(key, HP_CFG[i].key)) { *HP_CFG[i].v = v <= HP_CFG[i].most ? v : HP_CFG[i].own; return 1; }
     return 0;
 }
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 46, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 46 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {

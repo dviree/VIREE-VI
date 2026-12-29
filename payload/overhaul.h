@@ -42,13 +42,11 @@ static float ov_power(uint32_t tc, uint32_t sc, float gas, float v, float slip, 
     }
     return x;
 }
-/* m/s2 more than the car's own brakes: up to x1.5 what it measured (18 to 21 m/s2), above that a part of the speed */
+/* m/s2 more than the car's own brakes: a part of the speed each second, as it does it where the car's own brake force cannot be written (there as here) */
 static float ov_brake(uint32_t level, float pedal, float v) {
-    float s = OV_STRENGTH[level < 6 ? level : 0], a;
+    float s = OV_STRENGTH[level < 6 ? level : 0];
     if (s <= 1.f || !(pedal >= .08f) || !(v >= 1.5f)) return 0.f;
-    if (pedal > 1.f) pedal = 1.f;
-    a = pedal * (6.f * ((s < 1.5f ? s : 1.5f) - 1.f) + (s > 1.5f ? (s - 1.5f) * 2.2f * v : 0.f));
-    return a > 40.f ? 40.f : a;
+    return (pedal > 1.f ? 1.f : pedal) * (s - 1.f) * 2.2f * v;
 }
 /* both triggers at a standstill: the revs are held; L2 let go: off it goes; R2 let go first: nothing */
 static int ov_launch(int was, int gas, int brake, float v) {

@@ -438,6 +438,37 @@ static void web_radio(int fd, const char *q) {
 }
 
 /* c = speed (km/h, -1 = none), armour, unarmour, way, around, stop, set, police; type and speed go with way, around and set */
+/* page Race: ?k=<key of config.txt>&v=<number> sets one; without: what Race Assist sees and does just now */
+static void web_race(int fd, const char *q) {
+    char k[40], v[16], b[1200];
+    struct as_out r = ra_out;
+    size_t n;
+    if (web_q(q, "k", k, sizeof(k)) && web_q(q, "v", v, sizeof(v))) {
+        for (int i = 0; i < RA_N; i++) {
+            char *e;
+            unsigned long x = strtoul(v, &e, 10);
+            if (strcmp(k, RA_CFG[i].key)) continue;
+            if (e == v || *e || x < RA_CFG[i].least || x > RA_CFG[i].most) break;
+            *RA_CFG[i].v = (uint32_t)x;
+            snprintf(v, sizeof(v), "%lu", x);
+            cfg_set(k, v);
+            logmsg("INFO", "web: %s=%s", k, v);
+            web_text(fd, 200, v);
+            return;
+        }
+        web_text(fd, 400, "bad value");
+        return;
+    }
+    if (!g_ra) { memset(&r, 0, sizeof r); r.state = "off"; }
+    else if (!r.state) r.state = !hs.runs || !hs.mine ? "you are not driving a car" : ra_race ? "looks for the course" : "no race with a course";
+    n = (size_t)snprintf(b, sizeof(b), "{\"on\":%u,\"advantage\":%d,\"drives\":%d,\"speed\":%.0f,\"target\":%.0f,\"corner\":%.0f,\"corner_at\":%.0f,\"throttle\":%.0f,\"brake\":%.0f,\"grip\":%.1f,\"braking\":%.1f,\"route\":%d,\"line\":%d,\"steering\":%d,\"why\":",
+                         g_ra, g_ra_adv && ra_race, r.drives, r.speed, r.wants, r.corner, r.corner_at, r.gas * 100, r.brake * 100, r.grip, r.brakes, r.route, r.line, r.steering);
+    n += json_str(b + n, sizeof(b) - n, r.why ? r.why : "");
+    n += (size_t)snprintf(b + n, sizeof(b) - n, ",\"state\":");
+    n += json_str(b + n, sizeof(b) - n, r.state);
+    b[n++] = '}';
+    web_reply(fd, 200, "application/json; charset=utf-8", b, n);
+}
 static void web_car(int fd, const char *q) {
     char c[16], v[32];
     int t;
@@ -579,6 +610,7 @@ static void web_handle(int fd) {
         web_text(fd, 200, m);
     } else if (post && !strcmp(path, "/api/radio")) web_radio(fd, q);
     else if (post && !strcmp(path, "/api/car")) web_car(fd, q);
+    else if (!strcmp(path, "/api/race")) web_race(fd, post ? q : NULL);
     else if (post && !strcmp(path, "/api/tile")) {
         if (tile_setup(1) < 0) web_text(fd, 400, "The PS5 did not take the app, see the log");
         else web_text(fd, 200, "Klart: VIREE VI ligger under Media");

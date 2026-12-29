@@ -1,7 +1,8 @@
 # BACKLOG
 
 ## >RESUME HERE
-0. **ASKED 2026-12-29, not begun, in this order after v2.0.105**: (a) semi Auto Drive: the user steers or gives gas and Auto Drive stays on, takes over again when let go (now any touch ends it: calls.h `ad_touched`, "off, you are driving"); (b) apps in FruitBasket, one each for Car, Race, Patches, Weather and Radio.
+0. **ASKED 2026-12-29, left, in this order**: (a) semi Auto Drive: the user steers or gives gas and Auto Drive stays on, takes over again when let go (now any touch ends it: calls.h `ad_touched`, "off, you are driving"); (b) apps in FruitBasket, one each for Car, Race, Patches, Weather and Radio.
+0. **v2.0.106** waits for a log: "race assist: ...", "nitrous: this car has it / Jason lights it / does not light / is empty after", "driving times: ... brakes xN" for two levels of brake strength.
 0. **v2.0.105** (past those who halt in a race; page Race) waits for a log of a race: no more "kept by car" three times at one place, no "it got nowhere".
 0. **"Jag vill ha alla funktioner" (Driving Overhaul)**: v2.0.104 has traction, stability, launch control, brake strength, times. LEFT: gearbox Sport/Manual (the game's gearbox update must be hooked), instruments (RPM and gear from there, plus drawing), hood camera (ids known; does the script that runs our calls own the camera? risk of a black screen), brake bias and launch grip (the car's handling record). The first search in the eboot (2026-12-29) hit other code; `tools/find_gearbox.py` is the sharper one (gearbox by whole-number fields c4 cc d4 d8 dc e4 e8 at any shift, the rpm function with its calls, camera functions, handling hashes): waits for its paste. Seen in the first paste: SET_VEHICLE_BRAKE 0x06cb0dc0 = 0x1b34f0(car number) then 0x0077ee70(controls, 0, xmm0); the other five ids are there too.
 0. **v2.0.104** waits for a log with "the engine turns N a minute", "launch control: holds", "less power in N frames", "driving times:".
