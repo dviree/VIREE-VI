@@ -10,7 +10,8 @@
 
 static struct {
     int n, at, back, round, kind, moved, turns, off, goal, laps; uint32_t sum, type;
-    unsigned long look, sent, gone;
+    unsigned long look, sent, gone, asked;
+    int fw, on, away; float held; /* follow: the way he is asked (rc_follow), whether he has been on the course since, looks beside it, metres on it */
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
 
@@ -77,15 +78,55 @@ static int rc_ahead(const float at[4], float v) {
     }
     return i;
 }
+/* ---- follow: Speed it up (Jason) along the race's line by himself (asked for by the user, 2026-12-29) ----
+ * The driving flag 0x4000000 lets the game's driver follow the route on the map; better-driving (sephirods, MIT) does it with a mission's too, and a
+ * race's course is one. 1: his own driving with that flag, and a goal so far ahead that he never slows down for it. 2: the cruise task with that flag, which needs
+ * no goal. 0: from one point of the course to the next, as before. When he leaves the course the next way takes over at once; one that failed
+ * in two races isn't tried again until this ELF is started anew. */
+#define FW_FAR 3000.f
+#define FW_OFF 25.f
+static int g_fw_bad[3];
+static int rc_follow(void) { return ad.type == AD_PARTNER && !ad.wants ? rc.fw : 0; }
+static void rc_way(void) { rc.fw = g_fw_bad[1] < 2 ? 1 : g_fw_bad[2] < 2 ? 2 : 0; rc.on = rc.away = 0; rc.held = 0.f; }
+static float rc_len(int i, int e) { float l = 0.f; for (; i < e; i++) l += gw_len(rc.p[RC(i + 1)][0] - rc.p[RC(i)][0], rc.p[RC(i + 1)][1] - rc.p[RC(i)][1]); return l; }
+static int rc_far(void) {
+    int i = rc.at, end = rc.round ? rc.at + rc.n * 3 / 5 : rc.n;
+    for (float len = 0.f; i + 1 < end && len < FW_FAR; i++) len += rc_len(i, i + 1);
+    return i;
+}
 static int rc_send(const float at[4], float v, unsigned long now) {
     float to[4];
-    int i = rc_ahead(at, v), tries = ad.tries;
+    int i = rc_follow() ? rc_far() : rc_ahead(at, v), tries = ad.tries;
     to[0] = rc.p[RC(i)][0]; to[1] = rc.p[RC(i)][1]; to[2] = rc.z[RC(i)]; to[3] = 0.f;
     ad_target(to, at);
     ad.tries = tries;
     rc.sent = now; rc.goal = i;
-    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away", (double)v * 3.6, rc.at, rc.n, i % rc.n, (double)ad_dist(at, to));
+    if (rc.turns++ < 200) logmsg("INFO", "race: %.0f km/h, at %d of %d, on to %d, %.0f m away%s", (double)v * 3.6, rc.at, rc.n, i % rc.n, (double)ad_dist(at, to), rc_follow() == 1 ? ", he follows the line" : rc_follow() ? ", the cruise task follows the line" : "");
     return ad_task();
+}
+/* does he keep to it? 1 = the next way has taken over */
+static int rc_holds(const float at[4], float v, float off, unsigned long now) {
+    int w = rc_follow();
+    if (!w || ad.own == 2) { rc.on = rc.away = 0; return 0; }
+    if (off < 12.f) {
+        if (rc.on && rc.held < 1000.f && (rc.held += v * .8f) >= 1000.f) logmsg("OK", "follow: he has kept to the race's line for a kilometre (way %d)", w);
+        rc.on = 1; rc.away = 0;
+    }
+    else if (off > FW_OFF && rc.on && !ad.hit) rc.away++;
+    if (rc.away >= 3) {
+        g_fw_bad[w]++;
+        rc.fw = w == 1 && g_fw_bad[2] < 2 ? 2 : 0; rc.on = rc.away = 0; rc.held = 0.f;
+        if (w == 2) ad.ap = 0;
+        logmsg("WARN", "follow: way %d left the race's line (%.0f m beside it): %s", w, (double)off, rc.fw ? "the cruise task follows it now" : "from point to point now");
+        rc_send(at, v, now);
+        return 1;
+    }
+    if (w == 2 && now - rc.asked > 3000ul) { /* the game lets go of it at a race's start */
+        uint64_t ai; uint32_t p[2];
+        rc.asked = now;
+        if (ad_kind(ln_task(ad.car, &ai), p) == 0x224) { rc_send(at, v, now); return 1; }
+    }
+    return 0;
 }
 /* a race with a course on the map now? */
 static int rc_there(void) { rc.n = 0; return rc_read() > 1 && rc.kind == 3; }
@@ -111,6 +152,7 @@ static int rc_go(const float at[4], unsigned long now) {
     float off = rc_place(at, dir);
     rc.moved = rc.turns = rc.off = rc.laps = 0; rc.gone = 0;
     ad.leads = 0; ad.leadto = 0;
+    rc_way();
     nr_rank(1);
     { /* in the middle of it: no grid, so standing still is being stuck (a log: 20 s behind a car) */
         float from = 0.f, left = 0.f;
@@ -194,6 +236,11 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     }
     nr_rank(0);
     if (ad.backing) return 0;
+    if (rc_holds(at, v, off, now)) return 1;
+    if (rc_follow()) {
+        if (rc_follow() == 1 && now - rc.sent > 1500ul && (rc.round || rc.goal < rc.n - 1) && rc_len(rc.at, rc.goal) < .5f * rc_len(rc.at, rc_far())) { rc_send(at, v, now); return 1; }
+        return 0;
+    }
     left = ad_dist(at, ad.to);
     if (left < (v * 9.f < 300.f ? 300.f : v * 9.f) && now - rc.sent > 1500ul && (rc.round || rc.goal < rc.n - 1)) {
         int i = rc_ahead(at, v);

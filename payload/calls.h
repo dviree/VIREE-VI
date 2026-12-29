@@ -193,6 +193,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_RECKLESS 0x0018033cu /* flee.h: LPDFR's kReckless */
 #define AD_PT_USUAL 0x04199003u
 #define AD_PT_FLAGS 0x44180014u
+#define AD_FW_FLAGS (0x109037u | AD_GPS) /* better-driving's mode Race */
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
@@ -415,17 +416,27 @@ static void ad_end(const char *lvl, const char *why) {
 }
 
 static int fl_redo(void); /* flee.h */
+static int rc_follow(void); /* race.h: 1, 2 = the game's driver follows the course by himself */
 static int ad_task(void) {
     if (ad.own == 2) return 0; /* nothing for the game's driver to do */
     if (ad.mode == AD_FLEE && fl_redo()) return 0;
     int far = ad.mode == AD_WAY || ad.mode == AD_FLEE || ad.mode == AD_RACE;
-    uint32_t gone = ad.mode == AD_FLEE || ad.mode == AD_RACE ? AD_GPS : 0; /* away from the police, or along a race's course: no route of the map */
+    int fw = ad.mode == AD_RACE ? rc_follow() : 0;
+    uint32_t gone = ad.mode == AD_FLEE || (ad.mode == AD_RACE && !fw) ? AD_GPS : 0; /* away from the police, or to one point of the course after another: no route of the map */
     uint32_t t = ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
     ad.hold = 0.f;
     if (ad.ap > 0 && (!AD_AP(t) || !far || ad.straight)) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; }
     /* at a race's start the game itself has the car for some seconds, and takes nothing (the console, v2.0.114): asked for again */
     if (ad.mode == AD_RACE && ad.ap < 0 && AD_AP(t) && ad.next - ad.aplast > 5000ul) ad.ap = 0;
     uint64_t v = sc_f(ad_speed());
+    if (fw == 2) { /* the cruise task along the course, as better-driving (sephirods, MIT) drives along a mission's route */
+        if (ad.ap > 0) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+        ad.ap = 0; ad.push = 0; ad.flags = f = AD_FW_FLAGS;
+        int no = sc_call(SC_WANDER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, v, f, 1 }, NULL);
+        no |= sc_ent(SC_DSTYLE, ad.me, f, NULL) | sc_ent(SC_DSPEED, ad.me, v, NULL);
+        logmsg(no ? "WARN" : "OK", "autodrive: the cruise task, along the race's line, %.0f km/h%s", (double)ad_speed() * 3.6, no ? ": no answer" : "");
+        return no;
+    }
     if (AD_AP(t) && far && !ad.straight && ad.ap >= 0) {
         uint64_t q[2];
         memcpy(q, ad.to, 16);
