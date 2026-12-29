@@ -2,6 +2,8 @@
  * The game's scripts hold on to who drives ahead or behind: a switch for all, more power, a higher top speed, and a car that is
  * left far behind is put back near you. In a race the switch is turned off, and the cars of the race get their usual power and top
  * speed. Your own car and the ordinary traffic are left alone.
+ * race_difficulty: how fast they may be: a part of the top speed their car is built for, and as much less or more pull (NR_TOP). Both
+ * stay in the car once set. NR_POWER does not (it counts for one frame), so it is no help here.
  */
 #define NR_ON 0x0c922140u    /* the switch: _RACE_SET_GLOBAL_RUBBER_BANDING sets it, _RACE_CLEAR_... takes it away */
 #define NR_CLEAR 0x06cf0d10u
@@ -12,11 +14,15 @@
 #define NR_WARP 0x06cc52b0u  /* REMOVE_VEHICLE_STUCK_CHECK */
 #define NR_LAW 0x06cc4a70u   /* is it a car of the law */
 #define NR_N 32
+#define NR_LEVELS 5
+#define NR_NORMAL 3
+static const struct { const char *name; float most, pull; } NR_L[NR_LEVELS] = {
+    { "Very Easy", .5f, -25.f }, { "Easy", .62f, -15.f }, { "Medium", .8f, -5.f }, { "Normal", 1.05f, 0.f }, { "Hard", 1.15f, 10.f } };
 static struct {
     uint32_t pid;
-    int in, on, n, turn, cars, off, mute, from, seen, script, told; /* seen, script: in this round through the list; vehicles near, and those of a script */
+    int in, on, n, turn, cars, off, mute, from, seen, script, told, said; /* seen, script: in this round through the list; vehicles near, and those of a script */
     unsigned long next, race;
-    struct { uint64_t obj; struct ent e; int state; float max; unsigned long again; } c[NR_N]; /* state: 0 new, 1 held, -1 not one of them */
+    struct { uint64_t obj; struct ent e; int state, lvl, went; float max, est, p[2]; unsigned long again; } c[NR_N]; /* state: 0 new, 1 held, -1 not one of them */
 } nr;
 
 /* is there a race? Read only: nothing is asked of the game outside of one */
@@ -52,15 +58,42 @@ static int nr_hold(int i, struct ent me, unsigned long now) {
         if ((uint32_t)r[0] & 1) { nr.c[i].state = -1; return 0; }
         if (sc_ent(NR_EST, nr.c[i].e, 0, r)) return -1;
         memcpy(&v, r, 4);
-        nr.c[i].max = v >= 12.f && v < 200.f ? v * 1.05f : 0.f;
+        nr.c[i].est = v >= 12.f && v < 200.f ? v : 0.f;
         if (sc_ent(NR_WARP, nr.c[i].e, 0, NULL)) return -1;
-        if (nr.c[i].max > 0.f && sc_ent(NR_MAX, nr.c[i].e, sc_f(nr.c[i].max), NULL)) return -1;
+        nr.c[i].lvl = -1;
+    }
+    int l = (int)g_rival;
+    if (nr.c[i].lvl != l) {
+        float most = nr.c[i].est * NR_L[l].most;
+        if (most > 0.f && sc_ent(NR_MAX, nr.c[i].e, sc_f(most), NULL)) return -1;
+        nr.c[i].max = most; nr.c[i].lvl = l;
+        if (!nr.c[i].state) nr.cars++;
         nr.c[i].state = 1;
-        if (nr.cars++ < 16) logmsg("OK", "fair races: car %d of the race: %.0f km/h at most", nr.cars, (double)nr.c[i].max * 3.6);
+        if (nr.said++ < 60) logmsg("OK", "fair races: car %d of the race: %.0f km/h at most (%s; built for %.0f)", i + 1, (double)most * 3.6, NR_L[l].name, (double)nr.c[i].est * 3.6);
     }
     nr.c[i].again = now + 3000ul;
-    if (sc_ent(NR_TOP, nr.c[i].e, sc_f(0.f), NULL) || sc_ent(NR_POWER, nr.c[i].e, sc_f(1.f), NULL)) return -1;
+    if (sc_ent(NR_TOP, nr.c[i].e, sc_f(NR_L[l].pull), NULL) || sc_ent(NR_POWER, nr.c[i].e, sc_f(1.f), NULL)) return -1;
     return 0;
+}
+/* its own top speed and pull again */
+static int nr_back(int i) {
+    if (ln_obj(nr.c[i].e) != nr.c[i].obj) return 0;
+    return sc_ent(NR_TOP, nr.c[i].e, sc_f(0.f), NULL) || (nr.c[i].max > 0.f && sc_ent(NR_MAX, nr.c[i].e, sc_f(0.f), NULL));
+}
+/* race.h, on the grid, every 400 ms: are the others off? One that drives in three looks after each other; a jump is a car put in its place */
+static int nr_gone(void) {
+    int off = 0;
+    if (nr.pid != sc.pid) return 0;
+    for (int i = 0; i < nr.n; i++) {
+        uint32_t id;
+        float p[3], d;
+        if (nr.c[i].state < 0 || !nr.c[i].obj || gw_place(nr.c[i].obj, &id, p)) continue;
+        d = gw_len(p[0] - nr.c[i].p[0], p[1] - nr.c[i].p[1]);
+        nr.c[i].went = d > 1.5f && d < 60.f ? nr.c[i].went + 1 : 0;
+        nr.c[i].p[0] = p[0]; nr.c[i].p[1] = p[1];
+        if (nr.c[i].went >= 3) off = 1;
+    }
+    return off;
 }
 static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
     uint8_t on;
@@ -73,17 +106,18 @@ static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if ((long)(now - nr.next) < 0 && nr.next - now < 5000ul) return;
     nr.next = now + 500ul;
     if (nr.in < 0) return;
-    if (g_fair && nr_race(pid, base, &on)) nr.race = now;
+    int want = g_fair || g_rival != NR_NORMAL;
+    if (want && nr_race(pid, base, &on)) nr.race = now;
     else {
-        if (!nr.on || (g_fair && now - nr.race < 5000ul)) return; /* between two courses */
+        if (!nr.on || (want && now - nr.race < 5000ul)) return; /* between two courses */
         if (sc_open(pid, base)) return;
         for (int i = 0; i < nr.n; i++) if (nr.c[i].state > 0) { /* its own again, one in each look */
-            if (nr.c[i].max > 0.f && ln_obj(nr.c[i].e) == nr.c[i].obj && sc_ent(NR_MAX, nr.c[i].e, sc_f(0.f), NULL)) return;
+            if (nr_back(i)) return;
             nr.c[i].state = -1;
             return;
         }
         logmsg("INFO", "fair races: over: %d cars held, the help for all turned off %d times, %d times without an id", nr.cars, nr.off, nr.mute);
-        nr.on = nr.n = nr.cars = nr.off = nr.mute = nr.from = nr.seen = nr.script = 0;
+        nr.on = nr.n = nr.cars = nr.off = nr.mute = nr.from = nr.seen = nr.script = nr.said = 0;
         return;
     }
     if (sc_open(pid, base) || nr_open() < 0) return;
@@ -135,6 +169,6 @@ static void nr_tick(uint32_t pid, uint64_t base, unsigned long now) {
 /* this ELF ends */
 static void nr_off(uint32_t pid) {
     if (nr.pid != pid || !nr.on) return;
-    for (int i = 0; i < nr.n; i++) if (nr.c[i].state > 0 && nr.c[i].max > 0.f && ln_obj(nr.c[i].e) == nr.c[i].obj && sc_ent(NR_MAX, nr.c[i].e, sc_f(0.f), NULL)) break;
+    for (int i = 0; i < nr.n; i++) if (nr.c[i].state > 0 && nr_back(i)) break;
     memset(&nr, 0, sizeof nr);
 }

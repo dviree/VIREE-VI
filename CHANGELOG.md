@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.111
+
+- **Race Difficulty** (`race_difficulty`, page Race and Rivals in the phone, 1 = Easy by default): the others in a race may drive at most 50, 62, 80, 105 or 115 % of what their car is built for, with 25, 15, 5, 0 % less or 10 % more pull (MODIFY_VEHICLE_TOP_SPEED). Every level but Normal also turns the rubber banding off, with Fair Races off too. Their own values are back after the race.
+- **Drive the race with Speed it up (Jason)**: the game's own driving never got a standing car going in a race (logs of v2.0.104 to v2.0.109: 10 to 20 s on the grid of Little Cuba Run, asked anew again and again), while our own driver left the same grid. So AutoDrive 2.0 drives it off and hands it over at 50 km/h, also when it has stood for 2.5 s later in the race. If it cannot, and the others drive off, the car gets the cruise task instead.
+- **Skip Trip**: remembers where the GPS line ends and puts you there when the game knows no road, or shows no ground, near the waypoint (a log: three times at -637, 1944). The car also waits at the road that was found, so that its ground is loaded. The log says which of the two was missing.
+
 ## v2.0.110
 
 - **Semi Auto Drive** (`semi_auto_drive`, page Car and the phone's menu, off by default): the stick (with Speed it up (Jason) a trigger too) gives you the car, and the drive waits; 1 s after you let go it drives on from where you are, to the waypoint, along the race's course or around. Our own driver keeps steering while only R2 (all the gas) or L2 (80 % brakes) is held. Your own driving helps count while you have the car. Reaching the waypoint, leaving the car or Stop end the drive. Not in the cinematic camera.

@@ -1,7 +1,11 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Semi Auto Drive** (page Car, or Semi Auto in the phone; off until you turn it on): help Auto Drive without turning it off. The left stick gives you the car, and a second after you let go it drives on. With AutoDrive 2.0, R2 and L2 alone give gas and brake while it goes on steering. Stop ends the drive. Not confirmed on a console yet.
+- **Race Difficulty** (page Race, or Rivals in the phone): Very Easy, Easy, Medium, Normal or Hard. Starts on **Easy**; can be changed in the middle of a race.
+- **Drive the Race with Speed it up (Jason)**: no more standing on the grid. AutoDrive 2.0 drives the car off and hands it to Jason at 50 km/h; the same when he gets stuck in the race.
+- **Skip Trip**: where the game knows no road near your waypoint, you are put at the end of the GPS line instead of "no road near the waypoint".
+
+Not confirmed on a console yet.
 
 ## Download
 Use **one** of them, not both:

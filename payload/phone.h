@@ -268,8 +268,8 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
     s->bg = 0; s->embed = 1;
     snprintf(s->html, sizeof s->html, "<p align=\"%s\"><font face=\"$font30\" size=\"%d\" color=\"#%s\">%s</font></p>", align, size, color, c);
 }
-enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_GIVE, PR_FAIR, PR_SEMI, PR_STOP, PR_N };
-static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Traffic Yields", "Fair Races", "Semi Auto", "Stop" };
+enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_STOP, PR_N };
+static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Stop" };
 static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" } };
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))
 static int pr_type(void) { uint32_t t = g_ad_type; for (int i = 0; i < PR_TN; i++) if (PR_T[i].t == t) return i; return 0; }
@@ -285,6 +285,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
     case PR_ARMOUR: snprintf(s, n, "%s", ph.armour ? "Remove" : "Fit"); return 0;
     case PR_GIVE: snprintf(s, n, "%s", way[g_way > 2 ? 1 : g_way]); return g_way != 0;
     case PR_FAIR: snprintf(s, n, "%s", g_fair ? "On" : "Off"); return g_fair != 0;
+    case PR_RIVAL: snprintf(s, n, "%s", NR_L[g_rival < NR_LEVELS ? g_rival : 1].name); return g_rival != NR_NORMAL;
     case PR_SEMI: snprintf(s, n, "%s", g_semi ? "On" : "Off"); return g_semi != 0;
     }
     snprintf(s, n, "%s", on ? "On" : "Now");
@@ -293,7 +294,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
 static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
 static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
     static const char *const hint[PR_N] = { "X Start   O Back", "L/R Change   O Back", "X Start   O Back", "X Start   O Back", "X Start   O Back",
-        "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
+        "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
     char v[64];
     int run = ad.mode != AD_OFF;
     if (ph.row < ph.top) ph.top = ph.row;
@@ -421,6 +422,7 @@ static void ph_press(uint32_t k, unsigned long now) {
     case PR_TYPE: g_ad_type = PR_T[(pr_type() + (d < 0 ? PR_TN - 1 : 1)) % PR_TN].t; ph.type_at = now; return;
     case PR_GIVE: g_way = (g_way + (d < 0 ? 2u : 1u)) % 3u; pr_keep("give_way", g_way); return;
     case PR_FAIR: g_fair = !g_fair; pr_keep("fair_races", g_fair); return;
+    case PR_RIVAL: g_rival = (g_rival + (d < 0 ? NR_LEVELS - 1u : 1u)) % NR_LEVELS; pr_keep("race_difficulty", g_rival); return;
     case PR_SEMI: g_semi = !g_semi; pr_keep("semi_auto_drive", g_semi); return;
     case PR_ARMOUR: if (d) ph.armour = !ph.armour; else g_va_ask = ph.armour ? 2 : 1; break;
     case PR_WAY: if (!d) g_ad_ask = 1; break;

@@ -1,6 +1,8 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.111** waits for a log: "fair races: car N of the race: X km/h at most (Easy; built for Y)" and whether Easy is easy enough (the shares are guesses, NR_L in rubber.h); "race: it stands: our own driver drives it off" and then "race: off at N km/h: Speed it up (Jason) has it" (does he keep going after that?); Skip Trip to -637, 1944: "to the end of the GPS line".
+0. **NEXT, asked again 2026-12-29 ("Jag ser inte apparna i telefonen")**: the FruitBasket apps Car, Race, Patches, Weather, Radio. Not started.
 0. **v2.0.110** waits for a log: "semi auto drive: you have the car" / "it drives on", and how the handing over feels (1 s; up to 0.2 s until Jason lets go).
 0. **v2.0.109** waits for a log: "slides: N caught in the last minute" (short and few degrees = it works; many degrees = the push may go the wrong way round: argument 9 of APPLY_FORCE_TO_ENTITY, "where" in the car's own directions, is by its known name, not seen on a console).
 0. **"Den håller inte framåt, svårt att styra"** (2026-12-29): the user slides while driving; log: traction and stability on Sport, engine x2 at times. Told to try Normal, Steady in corners Strong, engine x1, Smooth steering off. If that is not enough: offered a push that turns the nose back (own idea, not in a source: ask first).
