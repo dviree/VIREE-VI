@@ -1,9 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Speed it up (Jason) in a race**: Drive to Waypoint now follows the race. Before, it made for an old waypoint on the map.
-- **AutoDrive 2.0 races better**: it learns every bend, lap by lap. It brakes a little later to pass someone, keeps the inside when someone comes from behind, and slows down for crests before a bend and when the car runs wide.
-- **Race Assist** learns every bend too.
+- **AutoDrive V** is the new name of AutoDrive 2.0, the driver with the new racing AI. Same choice as before, your setting is kept.
 
 Not confirmed on a console yet.
 

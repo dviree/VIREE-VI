@@ -232,3 +232,4 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - `rc_near` (race.h): within 120 m of a race's course, Drive to Waypoint becomes `AD_RACE`, so `rc_lead` works there too.
 - Racing changes are measured over eight starting orders (part "among six others"), not one: a single run differs by 100 m by chance.
 - Not confirmed on a console.
+- v2.0.114: the user named it **AutoDrive V** (was AutoDrive 2.0 in every text; the key is still `racing`). The FruitBasket apps say it from port6 on.
