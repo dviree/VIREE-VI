@@ -145,7 +145,7 @@ struct Assist {
                 if (!pace.empty()) pace.push_back(pace[i]);
             }
         }
-        if (told++ < 20) own_log("INFO", "race assist: a way of %.0f m, %d points; %s", metres, n, first < 0 ? "along the game's own line" : race_lines::kTracks[first].name);
+        if (std::fabs(metres - toldOf) > 500 && told++ < 20) toldOf = metres, own_log("INFO", "race assist: a way of %.0f m, %d points; %s", metres, n, first < 0 ? "along the game's own line" : race_lines::kTracks[first].name);
     }
 
     // The line ahead, and how fast each place of it can be taken by this car, from where it is across the road.
@@ -271,6 +271,7 @@ struct Assist {
     bool joined = false;  // it has been on the course: the grid may be beside it (Beach Blast: 26 m, and 57 degrees off its way)
     static constexpr double kGrid = 45;
     int told = 0;
+    double toldOf = -1e9;  // the way's length in the log's last line: a way to a waypoint gets shorter all the time
     double litAt = -99, restTill = -99, begun = -99;
     double strays = 0.5;  // 1: the player doesn't keep to the practised line
     double was = 0, aside = 0, graspNow = 9, pulled = 0, surely = 0;

@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.109** waits for a log: "slides: N caught in the last minute" (short and few degrees = it works; many degrees = the push may go the wrong way round: argument 9 of APPLY_FORCE_TO_ENTITY, "where" in the car's own directions, is by its known name, not seen on a console).
 0. **"Den håller inte framåt, svårt att styra"** (2026-12-29): the user slides while driving; log: traction and stability on Sport, engine x2 at times. Told to try Normal, Steady in corners Strong, engine x1, Smooth steering off. If that is not enough: offered a push that turns the nose back (own idea, not in a source: ask first).
 0. **v2.0.108** waits for: does reversing get faster (the gear may hold it back)?
 0. **v2.0.107** waits for a log of a race: "from the grid onto the course in N s", no "has to get out of something at 1926, 296". The log of 2026-12-29 17:02 was still v2.0.104.

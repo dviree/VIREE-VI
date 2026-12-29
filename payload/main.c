@@ -110,8 +110,8 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back;
-#define HP_N 17
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail;
+#define HP_N 18
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
@@ -125,7 +125,8 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "launch_control", &g_lc, 1, 0, "1 = hold L2 and R2 at a standstill: the revs are held; let go of L2 to go" },
     { "launch_revs", &g_revs, 3, 1, "held at: 0 = 45, 1 = 60, 2 = 75, 3 = 90 % of the fastest the engine turns" },
     { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" },
-    { "fast_reverse", &g_back, 2, 0, "you reverse faster: 0 = the car's own, 1 = up to about 60 km/h, 2 = up to about 90" } };
+    { "fast_reverse", &g_back, 2, 0, "you reverse faster: 0 = the car's own, 1 = up to about 60 km/h, 2 = up to about 90" },
+    { "catch_slides", &g_tail, 2, 0, "when the back of the car slides out it is pushed back in: 0 = off, 1 = light, 2 = strong" } };
 /* own/assist.h: Race Assist (you steer, it does the gas and the brakes); Race Advantage; and what belongs to Auto Drive beside it. Page Race */
 static uint32_t g_ra, g_ra_mode = 3, g_ra_most, g_ra_gas = 1, g_ra_brake = 1, g_ra_grip = 95, g_ra_margin = 10, g_ra_avoid = 1, g_ra_line = 1, g_ra_learn = 1, g_ra_rain = 1, g_ra_hands = 1, g_ra_adv, g_jn = 1;
 #define RA_N 14
@@ -290,7 +291,7 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 47 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 48 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
