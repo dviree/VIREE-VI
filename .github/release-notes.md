@@ -1,7 +1,9 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Traction control, stability control, launch control, brake strength and driving times** (page Car, Driving help, all off until you turn them on), after Driving Overhaul by atef1995. For cars you drive yourself. Not confirmed on a console yet.
+- **Races**: AutoDrive 2.0 no longer waits behind cars that stand on the course. It drives past them, or backs off first where there is no room, and then drives past. Not confirmed on a console yet.
+- **New page Race** on the web page: Drive the race, Fair races, launch control and driving times.
+- **Traction control, stability control, launch control, brake strength and driving times** (pages Car and Race, all off until you turn them on), after Driving Overhaul by atef1995. For cars you drive yourself. Not confirmed on a console yet.
 - **Brake for bends** (page Car, Driving help, on by default): you drive, and the car brakes by itself before a bend that you take too fast. In a race, or with a waypoint set. Not confirmed on a console yet.
 - **Racing lines**: Drive the Race with AutoDrive 2.0 drives the practised racing line on 18 courses, such as Beach Blast, Airport Run and Freeway Run (after Formula GTA). It brakes earlier for bends now, after it went wide and got stuck behind a barrier. Other courses as before. Not confirmed on a console yet.
 - **Drive the Race** lost the course where start and finish meet: from the grid the car drove up to 440 m off the course. Now it goes on into the next lap. Not confirmed on a console yet.
@@ -23,7 +25,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 - **Traffic makes way**: cars about to cross your way brake until you are through (after Make Way, MIT). Not confirmed on a console yet.
 - **Quiet siren** (page Car, off by default): your car counts as one with its siren on, without sound or lights, so the game's own traffic reacts as to a police car. Not confirmed on a console yet.
 - **Auto flash**: headlights and indicators flash at the car ahead. Not confirmed on a console yet.
-- **Fair races** (page Car, Fair races, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
+- **Fair races** (page Race, on by default): the game no longer helps the others in a race (no rubber banding). Not confirmed on a console yet.
 - **Own driver and Racing, the steering is corrected**: the car never did what our driver told it, so the game's driver drove, slowly. Now it drives on a console.
 - **Racing**: no longer steers or brakes for people on foot. Not confirmed on a console yet. In a race no waypoint is needed any more.
 - **Auto Drive, type AutoDrive 2.0**: as fast as the car can, like Speed 4 of AutoDriveUnlocked 2.0 (EraSoftware, MIT): our own driver, in the traffic and in races. The first time it tests the steering on a straight, at 60 km/h at most; until then the game drives as in Speed it up (Jason). It drives on a console, up to 156 km/h; it can still get stuck. It no longer stands and thinks behind other cars: it gets out and overtakes. The log page has a button that copies all of the logs.
