@@ -56,6 +56,26 @@ static int ov_launch(int was, int gas, int brake, float v) {
     return gas && brake && v <= 3.f ? OV_HOLDS : OV_IDLE;
 }
 
+/* the gearbox in Sport: the highest gear allowed is the one that is in, until the revs have come far enough for the throttle; then the game changes up itself.
+ * Own code, no table of the car's revs: the top is the revs that the lowest gears stop at with the throttle down. Whatever the revs do, a gear is let go when they
+ * no longer rise for .35 s (the limiter, a hill, an even speed). Returns the highest gear to ask for, -1 = all of them */
+struct ov_box { int gear, first, count; };
+struct ov_sport { int gear; float top, peak; double rise, free; };
+static int ov_sport(struct ov_sport *s, const struct ov_box *b, float rpm, float gas, float v, double now) {
+    if (b->gear != s->gear) { s->gear = b->gear; s->peak = 0.f; s->rise = now; s->free = 0; }
+    if (b->count < 3 || b->gear < b->first || b->gear >= b->count - 1 || !(gas > .2f) || !(rpm > 300.f) || !(v > 3.f)) { s->peak = 0.f; s->rise = now; return -1; }
+    if (now < s->free) return -1;
+    if (s->free > 0) { s->free = 0; s->peak = 0.f; s->rise = now; }
+    if (rpm > s->top && s->top > 0.f) s->top = rpm;
+    if (rpm > s->peak * 1.003f) { s->peak = rpm; s->rise = now; }
+    int flat = now - s->rise > .35;
+    if (flat && gas > .8f && b->gear <= b->first + 1 && !(s->top > 0.f) && s->peak > 2500.f) s->top = s->peak;
+    float top = s->top > 0.f ? s->top : gas < .8f ? OV_REVS : 1e9f; /* not known yet: with the throttle down it is found, else a usual one */
+    if (!flat && rpm < top * (.55f + .4f * ov_01(gas / .9f))) return b->gear;
+    s->free = now + 1.5;
+    return -1;
+}
+
 /* times */
 struct ov_run { double from, last; float d, v, t[2]; int on; };
 static void ov_told(const char *s) { logmsg("INFO", "driving times: %s", s); if (g_times) { char b[128]; snprintf(b, sizeof b, "VIREE VI | %s", s); notify_raw(b); } }

@@ -54,6 +54,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.117: `AD_FOLLOW` (5) is a type again: `rc_follow()` in race.h: 2 = SC_WANDER with Follow's flags and AD_GPS, 1 = SC_AUTO with AD_GPS and `rc_far()`, 0 = `rc_ahead()`; judged in `rc_holds()`. Sport: `ov_sport()` in overhaul.h, asked in hs_thread, HP_CFG `gearbox`. Host tested only.
 - v2.0.111: `race_difficulty` (NR_L, `g_rival` in rubber.h), `rc_lead()` in race.h (AutoDrive 2.0 drives Jason off the grid, hands over at 50 km/h), `nr_gone()` (the others leave the grid), Skip Trip `tv_line()` (end of the GPS line). Host tested only. SET_VEHICLE_CHEAT_POWER_INCREASE counts for one frame only: not usable for the others every 3 s.
 - v2.0.110: Semi Auto Drive (`g_semi`, `se_look`/`own_feet`/`se_take`/`se_wait` in calls.h, `own_feet()` in driver.cpp, `ad.hands`). Host tested only.
 - v2.0.109: `catch_slides` (HP_CFG[17], web hp17, `hs_tail`), race taken over mid-course is no grid (`rc_go`). A log of v2.0.106 (2026-12-29): attach fine, Jason lights the nitrous (seen in the log), traction/stability/brakes are off there, steadying 2/2.
