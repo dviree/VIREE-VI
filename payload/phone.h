@@ -36,6 +36,7 @@ static struct {
     /* the home screen */
     int apps, sel; float box[4]; unsigned long home, focus, told_at, other_at, search_at; int other;
     /* the menu */
+    int anatomy, part, angle, last_view;
     int open, row, top, armour; uint32_t held, wait; unsigned long seen[16], since, again, type_at;
 } ph;
 
@@ -268,8 +269,8 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
     s->bg = 0; s->embed = 1;
     snprintf(s->html, sizeof s->html, "<p align=\"%s\"><font face=\"$font30\" size=\"%d\" color=\"#%s\">%s</font></p>", align, size, color, c);
 }
-enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_GIVE, PR_FAIR, PR_STOP, PR_N };
-static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Traffic Yields", "Fair Races", "Stop" };
+enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_GIVE, PR_FAIR, PR_STOP, PR_ATLAS, PR_LOD, PR_N };
+static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Traffic Yields", "Fair Races", "Stop", "Anatomy", "NPC Distance" };
 static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" } };
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))
 static int pr_type(void) { uint32_t t = g_ad_type; for (int i = 0; i < PR_TN; i++) if (PR_T[i].t == t) return i; return 0; }
@@ -283,6 +284,8 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
     case PR_RACE: on = m == AD_RACE; break;
     case PR_FLEE: on = m == AD_FLEE; break;
     case PR_ARMOUR: snprintf(s, n, "%s", ph.armour ? "Remove" : "Fit"); return 0;
+    case PR_ATLAS: snprintf(s, n, "View"); return 0;
+    case PR_LOD: snprintf(s, n, "%s", g_ped_lod ? "x2" : "Off"); return g_ped_lod != 0;
     case PR_GIVE: snprintf(s, n, "%s", way[g_way > 2 ? 1 : g_way]); return g_way != 0;
     case PR_FAIR: snprintf(s, n, "%s", g_fair ? "On" : "Off"); return g_fair != 0;
     }
@@ -292,7 +295,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
 static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
 static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
     static const char *const hint[PR_N] = { "X Start   O Back", "L/R Change   O Back", "X Start   O Back", "X Start   O Back", "X Start   O Back",
-        "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
+        "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back", "X View   O Back", "X Toggle   O Back" };
     char v[64];
     int run = ad.mode != AD_OFF;
     if (ph.row < ph.top) ph.top = ph.row;
@@ -347,16 +350,55 @@ static void ph_shape(int sel) { /* our icon over the one of News: a disc with VI
     }
 }
 static int ph_moved(void) { for (int k = 0; k < 4; k++) { float d = ph.box[k] - ph.shape_box[k]; if (d > .5f || d < -.5f) return 1; } return 0; }
+#include "organ.h"
+#define ATLAS_N ((int)(sizeof atlas_parts / sizeof atlas_parts[0]))
+static void atlas_render(int part, int angle) {
+    const struct atlas_part *a = &atlas_parts[part];
+    const uint8_t *p = atlas_paths + a->offset[angle];
+    while (*p != 255) {
+        int shade = *p++, n = *p++;
+        ph_do(PV_GFX, PS_FILL, (float[2]){ (float)a->color[shade], 1.f }, 2);
+        for (int j = 0; j <= n; j++) {
+            int k = j == n ? 0 : j * 2;
+            float xy[2] = { 256.f + 1.68f * (p[k] - 128), 480.f + 1.68f * (p[k+1] - 128) };
+            ph_do(PV_GFX, j ? PS_LINE : PS_MOVE, xy, 2);
+        }
+        ph_do(PV_GFX, PS_END, NULL, 0);
+        p += 2 * n;
+    }
+}
+static void atlas_page(void) {
+    char v[60];
+    ph_box(0, 0, 512, 1024, 0x10141e, 1.f);
+    ph_box(0, 0, 512, 162, 0x192331, 1.f);
+    ph_text(26, 65, 300, 66, "left", 41, "F8F9FC", "Anatomy");
+    snprintf(v, sizeof v, "%02d / %02d", ph.part+1, ATLAS_N);
+    ph_text(304, 78, 178, 52, "right", 26, "8BDCD0", v);
+    ph_text(12, 731, 488, 65, "center", 34, "F8F9FC", atlas_parts[ph.part].name);
+    snprintf(v, sizeof v, "View %03d deg", ph.angle*30);
+    ph_text(12, 795, 488, 48, "center", 25, "8BDCD0", v);
+    ph_text(12, 888, 488, 48, "center", 23, "CCD1DE", "Up/Down Part   L/R Turn   O Back");
+}
+
 /* what differs from what is there, as much as goes into one list */
 static void ph_draw(int home, unsigned long now) {
     int sel = home && ph.focus && now - ph.focus < PH_GRACE;
     ph.nwant = 0;
-    if (ph.open) ph_page();
+    if (ph.open && ph.anatomy) atlas_page();
+    else if (ph.open) ph_page();
     else if (sel) { ph_text(155, 864, 202, 46, "center", 30, "FFFFFF", "VIREE VI"); }
     for (int i = ph.nwant; i < PH_NSLOTS; i++) memset(&ph.want[i], 0, sizeof ph.want[i]);
     ph_begin();
     int shape = home && !ph.open;
-    if (shape ? !ph.shape || now - ph.shape_at >= 250ul || sel != ph.shape_sel || ph_moved() : ph.shape) {
+    if (ph.open && ph.anatomy) {
+        int view = ph.part * 12 + ph.angle;
+        if (ph.shape != 2 || ph.last_view != view) {
+            ph_do(PV_GFX, PS_CLEAR, NULL, 0);
+            atlas_render(ph.part, ph.angle);
+            ph_set(PV_SHAPE, PS_VISIBLE, ph_is(2, 1));
+            ph.shape = 2; ph.last_view = view;
+        }
+    } else if (shape ? ph.shape != 1 || now - ph.shape_at >= 250ul || sel != ph.shape_sel || ph_moved() : ph.shape) {
         ph_do(PV_GFX, PS_CLEAR, NULL, 0);
         if (shape) { ph_shape(sel); ph_set(PV_SHAPE, PS_VISIBLE, ph_is(2, 1)); ph_child(PV_SHAPE); } /* on top again */
         ph.shape = shape; ph.shape_at = now; ph.shape_sel = sel; memcpy(ph.shape_box, ph.box, sizeof ph.box);
@@ -379,6 +421,7 @@ static void ph_draw(int home, unsigned long now) {
         ph_set(f, PS_HTML, ph_is(6, t));
         ph.have[i] = *w;
     }
+    if (ph.shape == 2 && ph.nop) ph_child(PV_SHAPE);
     ph_send(now);
 }
 
@@ -425,6 +468,8 @@ static void ph_press(uint32_t k, unsigned long now) {
     case PR_AROUND: if (!d) g_ad_ask = 2; break;
     case PR_RACE: if (!d) g_ad_ask = 8; break;
     case PR_FLEE: if (!d) g_ad_ask = 7; break;
+    case PR_LOD: if (!d) { g_ped_lod = !g_ped_lod; pr_keep("npc_lod", g_ped_lod); } break;
+    case PR_ATLAS: if (!d) { ph.anatomy = 1; ph.wait |= PB_CROSS; } break;
     case PR_STOP: if (!d) g_ad_ask = 3; break;
     }
     if (!d) logmsg("INFO", "phone: %s", PR_NAME[ph.row]);
@@ -437,7 +482,7 @@ static void ph_closed(void) {
     ph_u32(0x10, 0);
     ph_block(0);
     pr_typed();
-    ph.obj = ph.movie = 0; ph.bound = ph.open = ph.busy = ph.apps = 0; ph.focus = ph.home = 0; ph.sel = -1; ph_label = 0; ph.held = 0; ph.wait = PB_ALL;
+    ph.obj = ph.movie = 0; ph.anatomy = ph.bound = ph.open = ph.busy = ph.apps = 0; ph.focus = ph.home = 0; ph.sel = -1; ph_label = 0; ph.held = 0; ph.wait = PB_ALL;
 }
 static int ph_step(unsigned long now) {
     uint64_t obj, movie;
@@ -487,7 +532,13 @@ static int ph_step(unsigned long now) {
         else if (ph.sel >= 0) ph.focus = 0;
     }
     if (ph.open) {
-        if (k & PB_CIRCLE) { ph.open = 0; ph.wait |= PB_CIRCLE; pr_typed(); }
+        if (ph.anatomy) {
+            if (k & PB_CIRCLE) { ph.anatomy = 0; ph.wait |= PB_CIRCLE; }
+            else if (k & PB_UP) ph.part = (ph.part + ATLAS_N - 1) % ATLAS_N;
+            else if (k & PB_DOWN) ph.part = (ph.part + 1) % ATLAS_N;
+            else if (k & PB_LEFT) ph.angle = (ph.angle + 11) % 12;
+            else if (k & PB_RIGHT) ph.angle = (ph.angle + 1) % 12;
+        } else if (k & PB_CIRCLE) { ph.open = 0; ph.wait |= PB_CIRCLE; pr_typed(); }
         else if (k) ph_press(k, now);
         if (ph.type_at && now - ph.type_at >= 700ul) pr_typed();
     } else if (ph.focus && now - ph.focus < PH_GRACE && (k & PB_CROSS)) {

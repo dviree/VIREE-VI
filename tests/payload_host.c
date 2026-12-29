@@ -1,3 +1,4 @@
+#include <assert.h>
 /* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
  * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host   (must print FAILS: 0) */
 #define HOST_TEST 1
@@ -157,6 +158,7 @@ static void phone_game(void){ uint64_t obj=U64(PHB); if(!obj||U64(U64(obj+0xc0)+
   U32(PHB+0x14)++; pw.runs++; }
 static const char *pg_seen(const char *t){ for(int i=1;i<=pw.n;i++) if(pw.o[i].kind==1&&pw.o[i].in&&pw.o[i].on&&strstr(pw.o[i].html,t)) return pw.o[i].html; return NULL; }
 static int pg_shown(void){ int n=0; for(int i=1;i<=pw.n;i++) n+=pw.o[i].kind==1&&pw.o[i].in&&pw.o[i].on; return n; }
+static volatile uint32_t mock_lod;
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
       if(__sync_bool_compare_and_swap(e+2,1,2)){ uint32_t n=e[3]; for(uint32_t i=0;i<n;i++){ struct own_op *o=(struct own_op*)(MEM+b+0x100+i*0x100); if(o->args!=b+0x120+i*0x100||o->back!=b+0x1c0+i*0x100||o->many!=12) printf("FAIL own: the call's own places\n");
@@ -172,7 +174,7 @@ static void *game_thread(void *x){ (void)x;
     if(f>=QF&&f<QF+0x600){ int i=(f-QF)/0x100; if(a[0]!=0xCA) printf("FAIL quiet siren: whose\n"); if(i==QS_ISON) r[0]=qw.on; else { qw.act=(int)a[2]; qw.puts++; } f=1; }
     if(f>=SIN&&f<SIN+0x400){ int i=(f-SIN)/0x100; if(i!=SI_INSIDE&&a[1]!=0x3F) printf("FAIL sprint: whose pace\n"); if(i==SI_WHERE) r[0]=sq_in?77:0; else if(i==SI_INSIDE) r[0]=(uint32_t)a[0]==77; else if(i==SI_PACE){ sq_pace=bf(a[2]); sq_set++; } else sq_free++; f=1; }
     if(f>=HFN&&f<HFN+HF_N*0x100){ helps_fn((f-HFN)/0x100,a,r); f=1; }
-    switch(f){ case 1: break; case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=g_half?0x3E:0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
+    switch(f){ case PLD_GET: r[0]=mock_lod; break; case PLD_SET: mock_lod=a[2]; break; case 1: break; case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=g_half?0x3E:0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
       case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
       case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
       case SC_REMOVE: if(s>=0) cg.slot[s]=0; break; case SC_TANK: cg.tank=(int)a[2]; break; case SC_FIRES: cg.fires=(int)a[2]; break;
@@ -1112,6 +1114,34 @@ int main(void){
       U64(AI+0x78)=MG; U32(MG+0x10)=1; U64(MG+0x28)=TK; U32(TK+0x140)=0x440c0025; F32(TK+0x1d4)=15.f;
       CHECK(ln_obj(ev)==VO && ln_obj(ep)==PO && !ln_obj((struct ent){0xCB,1}), "driver: an entity to its object");
       int kt=g_ad_type; g_ad_ask=3; DRV(800); g_ad_type=4; g_tx_flags=0; cg.n=0; g_ad_ask=1; DRV(200); CHECK(ad.mode==AD_OFF && !cg.n && strstr(g_ad_say,"learn from"), "driver: nothing learned yet: does not start");
+      {
+        const uint32_t player=0xd219000;
+        uint64_t save=U64(ST_PED);
+        U64(ST_PED)=player; MEM[player+0x30]=3; U32(player+0x9c)=0x60004;
+        MEM[PO+0x30]=3; F32(PO+0x70)=12;
+        mock_lod=80; g_ped_lod=1;
+        pld_tick(77,0,T); pld_tick(77,0,T+31000);
+        CHECK(pld.checked<0 && mock_lod==80, "LOD: wrong build skips");
+        memset(&pld,0,sizeof pld);
+        U64(PLD_GET+0xa1)=0xd56b797c20dbf2f3ull;
+        U64(PLD_SET+0xab)=0x58378840a04bf80full;
+        unsigned long tick=T;
+        pld_tick(77,0,tick); tick+=31000;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        CHECK(pld.active==1 && mock_lod==160, "LOD: double once within 20 m");
+        F32(PO+0x70)=31;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        CHECK(!pld.active && mock_lod==80, "LOD: restore after exit");
+        F32(PO+0x70)=5;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        g_ped_lod=0; pld_tick(77,0,tick+=500);
+        CHECK(!pld.active && mock_lod==80, "LOD: restore when switched off");
+        g_ped_lod=1;
+        for(int j=0;j<8;j++) pld_tick(77,0,tick+=500);
+        mock_lod=92; pld_off(77);
+        CHECK(!pld.active && mock_lod==92, "LOD: respect external changes");
+        g_ped_lod=0; U64(ST_PED)=save; MEM[PO+0x30]=0; F32(PO+0x70)=0;
+      }
       cg.car=0; g_ad_ask=5; DRV(2000); CHECK(ln.on && !ln.got, "driver: waits for the ride"); cg.car=0xCA; DRV(2000); CHECK(!ln.got, "driver: at the wheel yourself: nothing to learn"); cg.seat=0x51; cg.n=0; DRV(2000);
       CHECK(ln.got && g_tx_flags==0x40c0025 && g_tx_kmh==54 && !ASKED(SC_DSTYLE) && !ASKED(SC_DSPEED) && !ASKED(SC_CLEAR), "driver: read, and nothing changed");
       F32(TK+0x1d4)=50.f; U32(TK+0x140)=0x114083; DRV(1500); CHECK(g_tx_kmh==54 && ln.calm, "driver: the road's speed is not hurried"); F32(TK+0x1d4)=35.f; U32(TK+0x140)=0xc0027; DRV(1500); CHECK(g_tx_kmh==126 && g_tx_flags==0xc0027, "driver: speed it up"); { int l=ln.lines; cg.speed=20; DRV(6000); CHECK(ln.lines==l, "driver: nothing changed: nothing in the log"); F32(TK+0x200)=1.5f; for(int i=0;i<12;i++){ F32(TK+0x204)=i; DRV(600); } CHECK(ln.lines==l+1, "driver: one word changed for good: one line; one that always moves: none"); cg.speed=0; F32(TK+0x208)=3; DRV(6000); CHECK(ln.lines==l+1, "driver: nothing at a stop"); cg.speed=20; }
@@ -1427,7 +1457,7 @@ int main(void){
       { float x=20*(1*200+40)*(512.f/864.f)/20; CHECK(pw.disc[0][0]>x-1 && pw.disc[0][0]<x && pw.o[2].in && pw.o[2].on, "phone: right on that tile"); }
       { uint32_t c=ND+14*0x40*3+0x10+0x40; FOCUS(9); PH(200); CHECK(pw.discs==3 && pg_shown()==1 && pg_seen("VIREE VI") && !U32(c) && U32(SC_PADBLK)==PB_CROSS, "phone: ours has the focus: larger, its name, Cross is ours"); FOCUS(8); PH(200); CHECK(pw.discs==2 && !pg_shown() && U32(c)==0x10000 && !U32(SC_PADBLK), "phone: another has it: its own name again"); }
       KEY(PB_CROSS); CHECK(!ph.open, "phone: Cross on another app is the game's"); FOCUS(9); PH(200); cg.car=0xCA; KEY(PB_CROSS);
-      CHECK(ph.open && pg_shown()==25 && pg_seen("1 / 9<br>") && pg_seen("X Start") && !pg_seen(">Stop<") && pg_seen("Drive to Waypoint") && pg_seen("Flee the Cops") && !pw.discs && U32(SC_PADBLK)==(PB_ALL|0x8000), "phone: Cross: the menu, and no button for the game");
+      CHECK(ph.open && pg_shown()==25 && pg_seen("1 / 11<br>") && pg_seen("X Start") && !pg_seen(">Stop<") && pg_seen("Drive to Waypoint") && pg_seen("Flee the Cops") && !pw.discs && U32(SC_PADBLK)==(PB_ALL|0x8000), "phone: Cross: the menu, and no button for the game");
       { int bad=0,last=0; for(int i=1;i<=pw.n;i++) if(pw.o[i].kind==1){ bad+=pw.o[i].order<last; last=pw.o[i].order; if(pw.o[i].on) bad+=pw.o[i].num[0]+pw.o[i].num[2]>512.5f||pw.o[i].num[1]+pw.o[i].num[3]>1024.5f||pw.o[i].num[6]!=1; } CHECK(!bad, "phone: every part is on the screen, one over the other as they come"); }
       { int r=pw.runs; PH(1000); CHECK(pw.runs==r, "phone: nothing changes: nothing is drawn"); }
       down=PB_CROSS; PH(600); down=0; PH(150); CHECK(g_ad_ask==1, "phone: Cross, held: drives to the marker, once"); g_ad_ask=0;
@@ -1437,7 +1467,14 @@ int main(void){
       down=PB_DOWN; PH(1000); down=0; PH(150); CHECK(ph.row>=PR_ARMOUR && ph.row<PR_N, "phone: held: goes on"); while(ph.row!=PR_FLEE) KEY(ph.row<PR_FLEE?PB_DOWN:PB_UP); g_ad_ask=0; KEY(PB_CROSS); CHECK(g_ad_ask==7 && pg_seen("Flee the Cops"), "phone: flee the cops"); g_ad_ask=0; ad.mode=AD_FLEE; PH(100); CHECK(pg_seen(">On<"), "phone: it says so"); ad.mode=AD_OFF; KEY(PB_DOWN);
       KEY(PB_CROSS); CHECK(g_va_ask==1 && pg_seen(">Fit<"), "phone: armour on"); g_va_ask=0; KEY(PB_RIGHT); CHECK(!g_va_ask && pg_seen("Remove"), "phone: armour: the other way"); KEY(PB_CROSS); CHECK(g_va_ask==2, "phone: armour off"); g_va_ask=0;
       KEY(PB_DOWN); { int w=g_way; KEY(PB_RIGHT); CHECK((int)g_way==(w+1)%3, "phone: the traffic"); } KEY(PB_DOWN); { int w=g_fair; KEY(PB_CROSS); CHECK((int)g_fair==!w, "phone: fair races"); config_load(); CHECK((int)g_fair==!w, "phone: kept too"); }
-      KEY(PB_DOWN); KEY(PB_CROSS); CHECK(ph.row==PR_STOP && ph.top==4 && pg_shown()==25 && pg_seen(">Stop<") && !pg_seen("Driving Type") && g_ad_ask==3, "phone: stop"); g_ad_ask=0; KEY(PB_DOWN); CHECK(ph.row==0 && ph.top==0 && pg_seen("Driving Type"), "phone: round again");
+      KEY(PB_DOWN); KEY(PB_CROSS); CHECK(ph.row==PR_STOP && ph.top==4 && pg_shown()==25 && pg_seen(">Stop<") && !pg_seen("Driving Type") && g_ad_ask==3, "phone: stop"); g_ad_ask=0;
+      KEY(PB_DOWN); KEY(PB_CROSS); CHECK(ph.anatomy && ph.shape==2 && pg_seen("Heart"), "atlas: open");
+      KEY(PB_RIGHT); KEY(PB_DOWN); CHECK(ph.angle==1 && ph.part==1 && pg_seen("Aorta"), "atlas: turn and next");
+      KEY(PB_CIRCLE); CHECK(ph.open && !ph.anatomy && !ph.shape, "atlas: return");
+      for(int part=0;part<ATLAS_N;part++) for(int angle=0;angle<12;angle++){
+          ph_begin(); atlas_render(part,angle); assert(ph.narg>0 && ph.narg<=234 && ph.nop<PH_NOPS);
+      }
+      KEY(PB_DOWN); CHECK(ph.row==PR_LOD, "phone: NPC distance"); KEY(PB_DOWN); CHECK(ph.row==0 && ph.top==0 && pg_seen("Driving Type"), "phone: round again");
       snprintf(g_ad_say,sizeof g_ad_say,"get in <a> car & first"); PH(100); CHECK(pg_seen("get in &lt;a&gt; car + first"), "phone: what Auto Drive says, whatever is in it"); g_ad_say[0]=0;
       ad.pad=1; *(uint16_t*)(MEM+SC_CTL+2)|=0x80; CHECK(!pd_down() && U32(SC_CTL)>>16&0x80, "phone: its buttons are not for hotels and Skip Trip"); ad.pad=0;
       strcpy((char*)MEM+NM,"memory:$3,777088,0:str(1063842)"); PH(2300); KEY(PB_CROSS); CHECK(ph.paused && !g_ad_ask && !U32(SC_PADBLK), "phone: the map is over it: its buttons are the game's"); strcpy((char*)MEM+NM,"memory:$1,824569,0:str"); PH(2300);
