@@ -2,7 +2,7 @@
 
 ## >RESUME HERE
 0. **Traffic makes way rests during missions (v2.0.95)**: waits for a console log ("traffic: a mission: it drives as usual"). Not known: do small missions, races or strangers set the flag too?
-0. **FruitBasket for the newer game update**: PORTED and sent to the user as a file 2026-12-29 (FruitBasket-port.elf, own GPL-3.0 build of 0.3.10, not in this repo, not published). Waits for the first console log (`/data/fruitbasket/phoned/phoned.log`). Off in it: area names, moving pictures, 4 table entries. Where to publish: ask the user.
+0. **FruitBasket for the newer game update**: PORTED and sent to the user as a file 2026-12-29 (FruitBasket-port.elf, own GPL-3.0 build of 0.3.10, its own public repo dviree/FruitBasket-port, release v0.3.10-port1: FruitBasket-port.elf + install-fgng.elf with johnnybarroso's FGNG Community, which the user wants). Waits for the first console log (`/data/fruitbasket/phoned/phoned.log`). Off in it: area names, moving pictures, 4 table entries.
 0. **Menu in the phone (v2.0.92, looks v2.0.93)** waits for its first console log (lines "phone:"), see SNAPSHOT.md 2026-12-29.
 0. **"Varför väjer inte trafiken" (2026-12-28)**: v2.0.68 takes the ids from the game's own list; waits for the log line "traffic: ... so far N asked, N made room".
 0. **Own driver (v2.0.66; v2.0.65 died at the start, v2.0.64 could not start) waits for its first console log** (lines "own driver", "way N"). Then: more speed in races (the driver sees at most ~210 m ahead). v2.0.63: is a race faster with the game's driver? Asked: shorten SNAPSHOT.md and this file (offered 2026-12-28). v2.0.66 log seen: steering test cut short each time (frames 136-200 ms), fixed in v2.0.68: wait for "way 1 ... the longest N ms".
