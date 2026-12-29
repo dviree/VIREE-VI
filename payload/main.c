@@ -23,9 +23,11 @@
 
 #include <pthread.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/types.h>
 #ifndef HOST_TEST
@@ -38,6 +40,9 @@
 #define XP_TITLE       "PPSA38500"
 #define XP_DATA_DIR    "/data/viree_vi"
 #define XP_OLD_DIR     "/data/gtavi_xml" /* the name up to v2.0.1 */
+#ifndef XP_POLICE_LOG
+#define XP_POLICE_LOG  XP_DATA_DIR "/police.log" /* only added to: no restart takes it away */
+#endif
 #ifndef XP_LOG_PATH
 #define XP_LOG_PATH    XP_DATA_DIR "/viree_vi.log"
 #endif
@@ -101,7 +106,7 @@ static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weathe
 /* extras.h: coke_baggie, manifesticks, heavy_thunder, on */
 static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 /* calls.h: Auto Drive's type (calm, fast, aggressive, offroad) and km/h */
-static uint32_t g_ad_type = 0, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
+static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
@@ -122,6 +127,7 @@ static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the pl
 #define PL_MEASURED() (g_pl_flags = 0x170214u, g_pl_kmh = 250, g_pl_race = 1)
 static uint32_t g_pl_flags = 0x170214u, g_pl_kmh = 250, g_pl_race = 1;
 static int ad_type(const char *s);
+static uint32_t ad_pick(int t);
 static const char *ad_key(uint32_t t);
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
@@ -178,7 +184,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    g_ad_type = ad_pick(-1); g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < 9; i++) *HP_CFG[i].v = HP_CFG[i].own;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
@@ -214,7 +220,7 @@ static int config_save(void) {
                "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
                "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
                "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_baggie, g_sticks, g_thunder);
-    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: calm, fast, aggressive, offroad, driver, follow, police, partner, max, own or racing\nautodrive_type=%s\n"
+    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0) or partner (Speed it up, Jason)\nautodrive_type=%s\n"
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n"
@@ -291,7 +297,7 @@ static int config_load(void) {
         else if (!strcmp(p, "manifesticks")) { g_sticks = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "heavy_thunder")) { g_thunder = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
-        else if (!strcmp(p, "autodrive_type")) { int t = ad_type(eq + 1); g_ad_type = t < 0 ? 0 : (uint32_t)t; missing--; }
+        else if (!strcmp(p, "autodrive_type")) { g_ad_type = ad_pick(ad_type(eq + 1)); missing--; }
         else if (!strcmp(p, "autodrive_speed")) { g_ad_kmh = v < 30 ? 30 : v > 200 ? 200 : v; missing--; }
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
         else if (!strcmp(p, "fair_races")) { g_fair = v != 0; missing--; }

@@ -206,10 +206,9 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
 }
 enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_ARMOUR, PR_GIVE, PR_FAIR, PR_STOP, PR_N };
 static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Armour", "Traffic Yields", "Fair Races", "Stop" };
-static const struct { uint8_t t; const char *name; } PR_T[] = { { 0, "Calm" }, { 1, "Fast" }, { 2, "Aggressive" }, { 3, "Off-road" }, { 4, "RydeMe" },
-    { 5, "Follow" }, { 6, "Police" }, { AD_PARTNER, "Jason" }, { AD_MAX, "Jason 432" }, { AD_RACING, "Racing" } };
+static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" } };
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))
-static int pr_type(void) { uint32_t t = g_ad_type == AD_OWN ? AD_RACING : g_ad_type; for (int i = 0; i < PR_TN; i++) if (PR_T[i].t == t) return i; return 0; }
+static int pr_type(void) { uint32_t t = g_ad_type; for (int i = 0; i < PR_TN; i++) if (PR_T[i].t == t) return i; return 0; }
 static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
     static const char *const way[3] = { "Off", "Auto", "Always" };
     int m = ad.mode, on = 0;

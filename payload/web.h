@@ -4,7 +4,7 @@
  *   GET  /api/patches    JSON {game, build, p: {key: [state, why, with]}}: what became of each patch
  *   GET  /api/config     config.txt as text
  *   POST /api/config     body "key=value" lines: changes those keys in config.txt
- *   GET  /api/log        the end of viree_vi.log   ?all=1: 120 KB of it, and the end of the run before
+ *   GET  /api/log        the end of viree_vi.log   ?all=1: 120 KB of it, and the end of the run before and of police.log   ?police=1: police.log
  *   POST /api/radio      ?c=next|prev|pause|resume|start|stop  ?vol=0..100  ?mode=car|always
  *   GET  /api/songs      JSON list of the songs in /data/vi-patch/radio
  *   POST /api/upload     ?folder=&name= body = the file
@@ -306,7 +306,7 @@ static size_t web_tail(const char *path, char *b, size_t most) {
 }
 
 static void web_log(int fd, const char *q) {
-    static char b[160 * 1024];
+    static char b[256 * 1024];
     char v[8] = "", prev[256];
     size_t n = 0;
     if (web_q(q, "all", v, sizeof v) && v[0] == '1') {
@@ -315,6 +315,12 @@ static void web_log(int fd, const char *q) {
         n += web_tail(prev, b + n, 30 * 1024);
         n += (size_t)snprintf(b + n, sizeof b - n, "\n== this run ==\n");
         n += web_tail(XP_LOG_PATH, b + n, 120 * 1024);
+        if (!access(XP_POLICE_LOG, F_OK)) {
+            n += (size_t)snprintf(b + n, sizeof b - n, "\n== police.log ==\n");
+            n += web_tail(XP_POLICE_LOG, b + n, 80 * 1024);
+        }
+    } else if (web_q(q, "police", v, sizeof v) && v[0] == '1') {
+        if (!(n = web_tail(XP_POLICE_LOG, b, 200 * 1024))) n = (size_t)snprintf(b, sizeof b, "Nothing yet: press Read the police on the page Car.\n");
     } else n = web_tail(XP_LOG_PATH, b, 32 * 1024);
     web_reply(fd, 200, "text/plain; charset=utf-8", b, n);
 }
@@ -431,7 +437,7 @@ static void web_radio(int fd, const char *q) {
     web_text(fd, 200, "ok");
 }
 
-/* c = speed (km/h, -1 = none), armour, unarmour, way, around, stop, set, learn, police; type and speed go with way, around and set */
+/* c = speed (km/h, -1 = none), armour, unarmour, way, around, stop, set, police; type and speed go with way, around and set */
 static void web_car(int fd, const char *q) {
     char c[16], v[32];
     int t;
@@ -443,7 +449,7 @@ static void web_car(int fd, const char *q) {
         return;
     }
     if (web_q(q, "type", v, sizeof(v))) {
-        if ((t = ad_type(v)) < 0) { web_text(fd, 400, "bad type"); return; }
+        if ((t = ad_type(v)) < 0 || (uint32_t)t != ad_pick(t)) { web_text(fd, 400, "bad type"); return; }
         if (g_ad_type != (uint32_t)t) { g_ad_type = (uint32_t)t; cfg_set("autodrive_type", ad_key(g_ad_type)); }
     }
     if (web_q(q, "speed", v, sizeof(v))) {
@@ -501,7 +507,6 @@ static void web_car(int fd, const char *q) {
     else if (!strcmp(c, "way")) g_ad_ask = 1;
     else if (!strcmp(c, "around")) g_ad_ask = 2;
     else if (!strcmp(c, "stop")) g_ad_ask = 3;
-    else if (!strcmp(c, "learn")) g_ad_ask = 5;
     else if (!strcmp(c, "police")) g_ad_ask = 6;
     else if (!strcmp(c, "flee")) g_ad_ask = 7;
     else if (!strcmp(c, "race")) g_ad_ask = 8;

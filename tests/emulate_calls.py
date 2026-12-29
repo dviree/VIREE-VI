@@ -53,6 +53,9 @@ HOOKS = {0x6001000: handler}
 u = mk(); ask(u, 0x6001000, q(1, 2, 3, 4, 5, 6), (7, 0xffffffff, 9, 10)); seen, ok = run(u, B + C.CAVE, {UC_X86_REG_RDI: G})
 check(ok and [s[0] for s in seen] == [C.UNLOCK, 0x6001000] and all(s[2] == 8 for s in seen), "a call: the game's own unlock first, the stack as the game wants it")
 check(got['args'] == (1, 2, 3, 4, 5, 6, 7, 0xffffffff, 9, 10, 0x40f00000, 0xbf800000) and got['n'] >= 0 and got['busy'] == 2, 'a call: every argument at its place')
+u2 = mk(); ask(u2, 0x6001000, q(1, 2, 3, 4, 5, 6), (8, 0x42f00000, 0x18033c, 0x47c35000)); seen2, ok2 = run(u2, B + C.CAVE, {UC_X86_REG_RDI: G})
+check(ok2 and got['args'] == (1, 2, 3, 4, 5, 6, 8, 0x42f00000, 0x18033c, 0x47c35000, 0xbf800000, 1), 'the mission flee: no straight line, against the traffic too')
+u = mk(); ask(u, 0x6001000, q(1, 2, 3, 4, 5, 6), (7, 0xffffffff, 9, 10)); seen, ok = run(u, B + C.CAVE, {UC_X86_REG_RDI: G})
 check(got['zero'] == bytes(16) and state(u) == 3 and u.mem_read(B + C.ARGS, 16) == q(0xAAA1, 0xBBB2), 'a call: the answer is back')
 
 HOOKS = {0x5c6ca0: lambda u: u.reg_write(UC_X86_REG_RAX, H), 0x60ff90: lambda u: u.reg_write(UC_X86_REG_RAX, 0x5555)}
