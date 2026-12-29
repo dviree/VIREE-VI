@@ -10,6 +10,7 @@
 #define GW_ID_POP 0x492847a4521d779dull  /* GET_ENTITY_POPULATION_TYPE */
 #define GW_FROM 0x06a00000u
 #define GW_TO 0x07000000u
+#define GW_MISSION 0x0c2a6698u /* one byte, 1 while a mission runs: what SET_MISSION_FLAG (0xA57D0A7C46C570F5, at 0x06aee7e0) writes, read out of the user's eboot */
 #define GW_N 96
 #define GW_MOST 10
 struct gw_car {
@@ -28,7 +29,7 @@ static struct {
     float at[3], dir[2], v;
     struct gw_car c[GW_N];
     struct { uint64_t obj; struct ent e; } list[32]; /* what the game's own list of the cars around said last */
-    int listed, shy, empty, mute, cross, high, blind, mine2;       /* shy: without an Entity, empty: without a driver, mute: a call without an answer, cross: another direction, high: another level, blind: nothing says which way it points, mine2: you are its driver */
+    int listed, shy, empty, mute, cross, high, blind, mine2, rest;       /* shy: without an Entity, empty: without a driver, mute: a call without an answer, cross: another direction, high: another level, blind: nothing says which way it points, mine2: you are its driver */
 } gw;
 
 /* a script function by the id its own code holds: back from there to where it begins */
@@ -274,6 +275,11 @@ static void gw_quiet(unsigned long now) {
     gw.seen = 0;
     memset(gw.c, 0, sizeof gw.c);
 }
+/* a mission of the story: nobody is asked. Not in a race: there Drive the Race was chosen */
+static int gw_mission(void) {
+    uint8_t b = 0;
+    return B3 && ad.mode != AD_RACE && !rd(sc.pid, sc.base + GW_MISSION, &b, 1) && b == 1;
+}
 static void gw_look(struct ent me, struct ent car, unsigned long now) {
     uint64_t s = 0, v[2], b[2];
     float at[3], d, range;
@@ -284,6 +290,8 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
     gw.next = now + 350ul;
     gw.mine = ln_obj(car);
     if (gw_place(gw.mine, &id, at)) return;
+    int rest = gw_mission();
+    if (rest != gw.rest) { gw.rest = rest; logmsg("OK", rest ? "traffic: a mission: it drives as usual" : "traffic: the mission is over: it makes way again"); }
     qs_tick(car, now);
     if (!gw.told) { /* does the place read here agree with what the game says? */
         float p[4];
@@ -347,7 +355,8 @@ static void gw_look(struct ent me, struct ent car, unsigned long now) {
         int in = along >= -6.f && along <= range && side < 9.f && side > -9.f; /* the limits are Make Way's */
         ahead += in;
         if (in && gw.v >= 8.f && along > 5.f && side < 2.8f && side > -2.8f && same > .3f && c->v < gw.v + 1.f && d < 5.f && d > -5.f) fp_flash(car, now);
-        if (c->on) { if (gw_keep(c, along, now)) return; continue; }
+        if (c->on) { if (rest ? gw_free(c, now) : gw_keep(c, along, now)) return; continue; }
+        if (rest) continue;
         if (asked >= 3 || gw.on >= GW_MOST || gw.v < 4.f || (c->go[0] == 0.f && c->go[1] == 0.f) || (c->free && (long)(now - c->free) < 0)) continue;
         float lat = c->go[0] * gw.dir[1] - c->go[1] * gw.dir[0]; /* one that is about to cross your way: at least 30 degrees towards it, 4 to 40 m beside it */
         int cross = !(in && (same >= .3f || same <= -.3f)) && (lat >= .5f || lat <= -.5f) && along >= 0.f && along <= range && side * lat < 0.f && side < 40.f && side > -40.f && (side >= 4.f || side <= -4.f);
