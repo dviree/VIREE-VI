@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.109
+
+- **Catch slides** (`catch_slides`, page Car, Driving help, off by default): once the back wheels slide more than about 5 degrees, the back of the car is pushed against its slide (up to 5 or 9 m/s2, `hs_tail` in helps.h, APPLY_FORCE_TO_ENTITY 1.4 m behind the middle). Cars only, over 18 km/h, not with the handbrake, in the air or after a crash. The log says how many slides were caught, how long they took and how far they went.
+- **Drive the race**: taken over in the middle of the course the car no longer counts as standing on the grid, so it gets loose when something is in its way (a log: 20 s behind a car).
+- The log no longer gets a "race assist: a way of" line for every few metres of a way to a waypoint.
+
 ## v2.0.108
 
 - **Faster reversing** (`fast_reverse`, page Car, Driving help, off by default): while you hold L2 and roll backwards the car is pushed backwards too, by 5 or 8 m/s2, fading out towards 60 or 90 km/h. Lets go with L2, the handbrake or gas. Cars only.

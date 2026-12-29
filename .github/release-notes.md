@@ -1,15 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Faster reversing** (page Car, Driving help, off until you turn it on): hold L2 and the car pulls harder backwards, up to about 60 or 90 km/h. Not confirmed on a console yet.
-- **Drive the race: a proper start**: where the grid is beside the course (Beach Blast), our driver thought that it was stuck, crept and sometimes backed up. Now it drives straight into the course. Not confirmed on a console yet.
-- **Race Assist helps from the grid too**, not only once you are on the course. Not confirmed on a console yet.
-- **Race Assist** (page Race, off until you turn it on): in a race you only steer. Gas and brakes are done for you, by the bends of the course, the grip and how your car brakes. Press L2 and it lets go at once. Four modes, and live numbers on the page. Not confirmed on a console yet.
-- **Race Advantage** (page Race, off until you turn it on): only in races, engine x1.25, brakes x1.5, traction and stability control. Your own settings are back after the race. Not confirmed on a console yet.
-- **Brake strength**: x1.25 to x3 can now be told apart. The steps were nearly the same at speed before. Not confirmed on a console yet.
-- **Speed it up (Jason) uses nitrous** in cars that have it, on straights and to get past others (after AutoDriveUnlocked 2.0, MIT). Can be turned off on the page Race; rests near the waypoint. Not confirmed on a console yet.
+- **Catch slides** (page Car, Driving help, off until you turn it on): when the back of the car steps out, it is pushed back in. Your steering is left alone, and the handbrake still slides. Not confirmed on a console yet.
 
-What came in earlier releases: [CHANGELOG.md](https://github.com/dviree/VIREE-VI/blob/main/CHANGELOG.md).
+## Fixed
+- **Drive the race with Speed it up (Jason)**: taken over in the middle of a race, he could stand still behind a car for good, as if he waited for the start. He now gets loose.
 
 ## Download
 Use **one** of them, not both:

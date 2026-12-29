@@ -99,6 +99,14 @@ static int rc_go(const float at[4], unsigned long now) {
     if (fn) memcpy(dir, r, 8);
     float off = rc_place(at, dir);
     rc.moved = rc.turns = rc.off = rc.laps = 0; rc.gone = 0;
+    { /* in the middle of it: no grid, so standing still is being stuck (a log: 20 s behind a car) */
+        float from = 0.f, left = 0.f;
+        for (int i = 0; i + 1 < rc.n; i++) {
+            float l = gw_len(rc.p[i + 1][0] - rc.p[i][0], rc.p[i + 1][1] - rc.p[i][1]);
+            if (i < rc.at) from += l; else left += l;
+        }
+        rc.moved = from > 150.f && (!rc.round || left > 400.f);
+    }
     rc.look = now + 800ul;
     logmsg("INFO", "race: a course of %d points, kind %d, %s, you are %.0f m from it, at %d", rc.n, rc.kind, rc.back ? "read backwards" : "forwards", (double)off, rc.at);
     return rc_send(at, 0.f, now);
