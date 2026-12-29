@@ -16,6 +16,7 @@
 #include "../own.h"
 #include "pilot.h"
 #include "course.h"
+#include "racecraft.h"
 #include "side_road.h"
 
 volatile int g_own_stop, g_own_state, g_own_turn;
@@ -429,6 +430,8 @@ struct OwnDriver {
         if (!on) begin(t, mine.d);
 
         planner.race = t.race && started;
+        if (planner.race && !astray && !joins) craft(mine);
+        else bends.leave(), duel = {}, planner.push = 1, planner.lean = 0;
         const auto think = [&] { return planOn(planner, mine, t); };
         plan = think();
         if (lookAlong(at)) plan = think();  // something new stands there
@@ -442,6 +445,7 @@ struct OwnDriver {
         }
         hands.take(plan, line, g_clock);
         hurry.look(plan, mine.v, every);
+        if (planner.race && !astray && !joins) judge(at);
 
         // Whether it has to be got out of somewhere first.
         const double d = mine.d;
@@ -496,6 +500,61 @@ struct OwnDriver {
         if (g_clock - anchored > 40) lost = "it got nowhere";
         if (g_clock > nextSave) save();
     }
+
+    // In a race: what it knows of the bends ahead, of crests, and of who fights it for the next one.
+    void craft(const pilot::Me& me) {
+        char key[60];
+        snprintf(key, sizeof key, g_course >= 0 ? "bends_%016llx_%d" : "bends_%016llx", static_cast<unsigned long long>(model), g_course);
+        bends.open(key), bends.into(&line), racecraft::crestsOf(g_route, g_routeZ, &line);
+        duel.look(g_clock, line, others, me, planner.grip);
+        if (duel.lean != 0) {  // only where there is road for it
+            const size_t i = size_t(pose.v / pilot::kSlice);
+            const double edge = duel.lean + std::copysign(me.width / 2 + 0.3, duel.lean);
+            if (i < slices.size() && slices[i].known && (~slices[i].paved & pilot::cells(std::fmin(edge, 0), std::fmax(edge, 0)))) duel.quit(g_clock), duel.news = nullptr;
+        }
+        planner.push = duel.push, planner.lean = duel.lean;
+        if (duel.news && notes++ < 300) log("own driver: %s", duel.news);
+    }
+    // How far it is from the edge of the road on that side, m: below 0 when it is over it.
+    double toEdge(double d, double side) const {
+        if (slices.empty() || !slices[0].known || side == 0) return 9;
+        for (double far = 0; far < 9; far += pilot::kCell) {
+            const int c = pilot::kMiddle + int(std::lround((d + side * far) / pilot::kCell));
+            if (c < 0 || c >= pilot::kCells || !(slices[0].paved >> c & 1) || (slices[0].solid >> c & 1)) return far - hands.car.width / 2;
+        }
+        return 9;
+    }
+    // And whether the bend that it was in can be taken faster the next time.
+    void judge(const Pos& at) {
+        double s = 0, d = 0;
+        line.find({at.x, at.y}, &s, &d);
+        racecraft::Bends::Look l;
+        l.v = pose.v, l.turns = pose.turns, l.d = bends.outside() * (d * bends.outside() - std::fmax(plan.to * bends.outside(), 0)), l.slides = std::remainder(pose.nose - pose.course, 2 * kPi), l.grip = planner.grip, l.dt = every, l.room = toEdge(d, bends.outside());
+        bool near = false;
+        for (const pilot::Other& o : others) near |= std::fabs(o.s) < 9 && std::fabs(o.d - d) < 5;
+        l.wall = g_clock - hitAt < every + 0.05 && !near;
+        l.spoilt = g_clock - hitAt < 4 || rescue.on || own_feet() || boosting || !strcmp(plan.why, "car") || std::fabs(plan.to) > 3 || !plan.ok;
+        if (bends.look(line, l) && notes++ < 300) log("own driver: %s", bends.said);
+    }
+    // Whether it is about to be carried off the road: over the edge in 0.7 s, and well beside where it was to be by then.
+    bool carried() const {
+        if (!planner.race || astray || joins || rescue.on || pose.v < 14 || std::fabs(told.steer) < 0.05 || line.length() < 24 || line.p.size() < 9) return false;
+        constexpr double kFor = 0.7;
+        const double way = pose.course + pose.turns * kFor / 2;
+        const Vec then = pose.at + Vec{std::cos(way), std::sin(way)} * (pose.v * kFor);
+        double s = 0, d = 0;
+        line.find(then, &s, &d);
+        size_t k = 0;
+        while (k + 1 < plan.s.size() && plan.s[k] < s) k++;
+        const double off = d - plan.d[k], side = off > 0 ? 1 : -1;
+        const size_t i = size_t(std::fmax(s, 0) / pilot::kSlice);
+        if (std::fabs(off) < 1.2 || i >= slices.size() || !slices[i].known) return false;
+        const int c = pilot::kMiddle + int(std::lround((d + side * hands.car.width / 2) / pilot::kCell));
+        return c < 0 || c >= pilot::kCells || !(slices[i].paved >> c & 1) || (slices[i].solid >> c & 1);
+    }
+    racecraft::Bends bends;
+    racecraft::Duel duel;
+    racecraft::Guard guard;
 
     // The grid may be beside the course (Beach Blast: 26 m, and 57 degrees off its way). It isn't lost there: from the car a curve leads into the course, and it
     // drives along that until it is on it.
@@ -769,7 +828,9 @@ struct OwnDriver {
         else if (rescue.on) told = rescue.look(trouble, dt);
         else if (along() < -0.5) told = {0, 0, 0.6};
         else if (trouble.tight || holdsBack) told = {0, 0, 0.4};
-        else told = hands.look(pose, planner.grip, dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
+        else told = hands.look(pose, planner.grip * std::fmax(line.gained(0) * line.gained(0), 1), dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
+        guard.look(!blind && carried(), dt);
+        if (!blind && !rescue.on && started) guard.onto(&told);
         if (holds) told = {0, 0, 0.3};
         // Semi Auto Drive: with a trigger the player's foot is on that pedal and this goes on steering; with the stick the car is theirs at once.
         const int feet = own_feet();
@@ -912,7 +973,7 @@ private:
     }
 
     void save() {
-        nextSave = g_clock + 30;
+        nextSave = g_clock + 30, bends.close();
         if (metres + watched < 300) return;
         const pilot::Car& c = hands.car;
         char key[40], text[160], was[160] = "";

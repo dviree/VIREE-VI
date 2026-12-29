@@ -1,8 +1,9 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Traffic makes way earlier**: cars are asked 5 seconds ahead of you instead of 3 (at least 40 m, at most 170 m).
-- **And faster**: a car in front of you floors it to the side. Once it is out of your way it goes back to its own speed, so you get past.
+- **Speed it up (Jason) in a race**: Drive to Waypoint now follows the race. Before, it made for an old waypoint on the map.
+- **AutoDrive 2.0 races better**: it learns every bend, lap by lap. It brakes a little later to pass someone, keeps the inside when someone comes from behind, and slows down for crests before a bend and when the car runs wide.
+- **Race Assist** learns every bend too.
 
 Not confirmed on a console yet.
 

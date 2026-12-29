@@ -10,6 +10,7 @@
 #include "assist.h"
 #include "course.h"
 #include "pilot.h"
+#include "racecraft.h"
 
 namespace {
 
@@ -46,7 +47,7 @@ struct Assist {
     const char* why = "";
 
     void begin(const own_trip& t) {
-        *this = Assist(), trip = t;
+        *this = Assist(), trip = t, bends.least = 0.82, bends.most = 1.06, bends.up = 0.02;
         own_car me;
         if (own_cars(&me, 2) > 0) own_model(me.model, &model);
         own_op o[2] = {};
@@ -75,8 +76,23 @@ struct Assist {
         own_log("INFO", "race assist: this car %s: holds %.0f m/s2, brakes with %.0f, pulls %.2f", knows ? "is known from before" : "is new", car.holds, car.brakes, car.pulls);
     }
 
+    racecraft::Bends bends;
+    double pinned = 0, judged = -9;
+    bool theirs = false;                // the player had a pedal since the bend was looked at last
+    // The player's own line says little about a bend. The wheel at its end, or a slide, does: that was too fast for this hand.
+    void judge(const as_in& in, const as_set& set, double dt) {
+        pinned = std::fabs(in.wheel) > 0.95 ? pinned + dt : 0, theirs |= in.l2 || in.r2 || in.handbrake || !in.ground || in.now - hitAt < 4 || why[0] == 'c' || why[0] == 's';
+        if (in.now - judged < 0.1 || line.length() < 24 || !set.learn) return;
+        racecraft::Bends::Look l;
+        l.v = pose.v, l.d = pinned > 0.35 ? 3.5 * bends.outside() : 0, l.slides = std::remainder(pose.nose - pose.course, 6.283185307179586), l.grip = graspNow;
+        l.dt = std::min(in.now - judged, 0.3), l.spoilt = theirs, judged = in.now, theirs = false;
+        if (std::fabs(l.slides) > 0.25) l.d = 3.5 * bends.outside();
+        if (bends.look(line, l) && told++ < 60) own_log("INFO", "race assist: %s", bends.said);
+    }
+
     // How it answers the wheel is the own driver's to learn: the player's hand is no measure for that.
     void end() {
+        bends.close();
         if (metres < 300 || !model) return;
         const pilot::Car& c = hands.car;
         char key[40], text[160], was[160] = "";
@@ -164,13 +180,15 @@ struct Assist {
                 }
             }
         }
+        racecraft::crestsOf(route, z, &line), bends.into(&line);
         const size_t n = line.p.size();
         raw.assign(n, 1e3), limit.assign(n, 1e3);
         for (size_t i = 0; i < n; i++) {
             const double k = line.bends[i], s = double(i) * pilot::Line::kStep;
             const double there = d * std::clamp(1 - s / 120, 0., 1.);  // the player comes back to the line by and by
             const double is = std::fabs(k) / std::clamp(1 - k * there, 0.6, 1.6);
-            raw[i] = std::sqrt(grip / std::max(is, 1e-4)) * (line.pace.empty() ? 1 : std::clamp(line.pace[i], 0.4, 1.));
+            const double g = grip * line.gain[i] * line.gain[i];
+            raw[i] = std::sqrt(g / std::max(is + (i < line.crest.size() ? g * line.crest[i] / 9.8 : 0), 1e-4)) * (line.pace.empty() ? 1 : std::clamp(line.pace[i], 0.4, 1.));
         }
         // The practised line is as fast as it is because it uses all of the road. Whoever drives beside it gets what the middle of the road gives.
         if (first >= 0 && strays > 0.05) {
@@ -235,6 +253,9 @@ struct Assist {
         const double wet = set.rain ? 1 - 0.22 * std::clamp(rain, 0., 1.) : 1;
         const double grip = m.grip * hands.car.holds * wet * std::clamp(set.grip, 50u, 120u) / 95., brake = m.brake * hands.car.brakes * wet * (100 - std::min(set.margin, 60u)) / 90.;
         double s = 0, d = 0;
+        char key[60];
+        snprintf(key, sizeof key, first >= 0 ? "handbends_%016llx_%d" : "handbends_%016llx", static_cast<unsigned long long>(model), first);
+        bends.open(set.learn && model ? key : "");
         line = pilot::Line();
         lines(grip, brake, was);
         if (line.length() < 24) return;
@@ -386,6 +407,7 @@ struct Assist {
         else if (pose.v < 1 && in.now - stood > 3 && why[0] != 'c') stuck = true;
         if (stuck) return rest("it stands: back up with L2, or press R2");
         drove = true;
+        judge(in, set, dt);
         out->drives = 1, asked = true, out->state = "drives";
         out->tell_gas = set.gas != 0, out->tell_brake = set.brake != 0;
         out->gas = float(p.gas), out->brake = float(p.brake);

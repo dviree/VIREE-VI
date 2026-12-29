@@ -308,7 +308,9 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         go(known ? "Beach Blast, its racing line" : "Beach Blast, as a course nobody knows", 260);
         printf("     the last lap: %.1f s\n", w.lap);
         CHECK(w.laps >= 2 && !w.bad && w.walls <= 1, known ? "racing line: round and round, off the walls" : "no racing line: goes round all the same");
-        CHECK(known ? w.lap < 89 : w.lap > 89, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
+        CHECK(known ? w.lap < 87 : w.lap > 87, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
+        bool kept = false; for (const auto& [k, v] : g_file) kept |= !k.compare(0, 6, "bends_") && v.size() > 40;
+        CHECK(kept, "what it learned of the bends is kept");
     }
     for (int wide = 0; wide < 3; wide++) PART {  // v2.0.104 on the console: behind somebody who stands on the course, 10 s
         g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
@@ -322,6 +324,20 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         go(what[wide], 90);
         CHECK(w.gone + w.s > 1200 && !w.walls && w.hits <= 1 && !w.bad, "in a race: past others who halt there");
         printf("     the last lap: %.1f s\n", w.lap);
+    }
+    PART {  // among the others: some it catches up with, some who come from behind
+        double lost[2] = {};
+        for (int less = 0; less < 2; less++) {  // the second time on a road that holds a third less than was learned before
+            if (!less) g_file.clear(); g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5;
+            if (less) w.holds = 9.5;
+            for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+            w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+            w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+            if (!less) for (int i = 0; i < 6; i++) w.cars.push_back({60. + i * 45, i % 2 ? 2.5 : -2.5, 19. + i % 3, false});
+            go(less ? "less grip than the last time" : "among six others", 190);
+            CHECK(w.hits <= 3 && w.walls <= (less ? 5 : 2) && !w.bad && w.gone + w.s > (less ? 4000 : 4500), less ? "less grip: gets round" : "past the others");
+        }
     }
     PART {  // Beach Blast's grid as on the console: 26 m beside the course and 57 degrees off its way
         g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
