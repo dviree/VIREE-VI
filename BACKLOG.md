@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **Racing lines of Formula GTA** (v2.0.101): waits for a log with "the course is ...: its practised racing line", lap times and the placing. Tuning: pilot.h kCourseGrip 0.85, kCourseBrake 0.8 (0.95/0.9 was 78.0 s a lap in the simulator, 0.8/0.8 81.5 s, without the line 90.6 s). Not taken: its opponents' driving (would make races harder). PilotoAutomatico looked at: nothing we do not have.
 0. **Races** (v2.0.100): round courses wrap (race.h `rc.round`); waits for a log with "race: over the line, round again" and the placing. Seen in v2.0.99's log: own driver tops 110-155 km/h in a race (sees ~200 m of road); steady_corner pushes up to 5 m/s2 when the user drives. FruitBasket port3: the user says it works (2026-12-29); before that an old hand-sent file ran, not port3. Both icons show side by side and our menu opens (user, 2026-12-29).
 0. **Hotel trips in v2.0.99's log went through** (gym, lobby, walked on after both); the user has not said yet that the screen is light.
 0. **Traffic makes way rests during missions (v2.0.95)**: waits for a console log ("traffic: a mission: it drives as usual"). Not known: do small missions, races or strangers set the flag too?

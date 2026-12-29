@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Racing lines**: Drive the Race with AutoDrive 2.0 drives the practised racing line on 18 courses, such as Beach Blast, Airport Run and Freeway Run (after Formula GTA). Other courses as before. Not confirmed on a console yet.
 - **Drive the Race** lost the course where start and finish meet: from the grid the car drove up to 440 m off the course. Now it goes on into the next lap. Not confirmed on a console yet.
 - **After the game was closed** the driving help went on asking the closed game and filled the log with "DMAP write failed". It stops now.
 - **Black screen after a hotel trip** (D-pad Up, the gym): the same press opened the phone. The game no longer gets the button. Not confirmed on a console yet.
@@ -72,6 +73,7 @@ Use **one** of them, not both:
 | Close game fix | 1.0 | Eizovoid |
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Heavier thunder rain, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
+| Racing lines in Auto Drive (ELF only) | | pancakeofwallst ([Formula GTA](https://github.com/pancakeofwallst/formulagta), GPL-3.0-or-later) |
 | Vehicle armour, Auto Drive (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | Water Sun Fix (ELF only, off by default) | | Diner0l ([GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix), GPL-3.0-or-later) |

@@ -43,10 +43,11 @@ struct Line {
     std::vector<Vec> p;
     std::vector<double> bends;  // 1/m, to the left
     std::vector<Vec> ways;      // and which way it goes at each point, from the one before to the one after
+    std::vector<double> pace;   // on a practised racing line: how fast each place is taken against what the grip gives. Else empty
 
     // From points with any distances between them, of which `at` is where the car is.
     void set(const std::vector<Vec>& route, Vec car, Vec nose, double ahead) {
-        p.clear(), bends.clear(), ways.clear();
+        p.clear(), bends.clear(), ways.clear(), pace.clear();
         gps::Place here;
         if (!gps::place(route, car, nose, &here)) return;
         std::vector<Vec> all;
@@ -302,7 +303,7 @@ public:
               double stopAt, double hurry = 0) {
         const double by = moved(line);
         last_ += by, other_ += by;
-        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), grip = w.grip * car.holds, brake = w.brake * car.brakes;
+        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? kCourseGrip : w.grip) * car.holds, brake = (course_ ? kCourseBrake : w.brake) * car.brakes;
         late_ = w.late * std::clamp(1.4 - 0.08 * me.length, 0.6, 1.) * car_.brakes;  // what is long and heavy is given more time
         limits(line, stopIn, stopAt), waysBack(road, me);
         near_.clear();
@@ -349,6 +350,10 @@ public:
 
 private:
     Car car_;
+    // On a course whose racing line is known (Formula GTA's) the whole way is known, and it is driven nearer to what the car can do. What stands there for certain
+    // and who drives there counts as everywhere else.
+    static constexpr double kCourseGrip = 0.85, kCourseBrake = 0.8, kCourseLine = 1.5;
+    bool course_ = false;
     double hurry_ = 0, bold_ = 1;  // a car that gains more by the same risk would take any: so each costs it more
     std::vector<double> limit_;  // m/s, every step of the line
     std::vector<Other> near_;
@@ -444,7 +449,7 @@ private:
     void limits(const Line& line, double stopIn, double stopAt) {
         limit_.assign(line.p.size(), 1e9);
         for (size_t i = 0; i < limit_.size(); i++) {
-            limit_[i] = std::sqrt(grip / std::max(std::fabs(line.bends[i]), 1e-4));
+            limit_[i] = std::sqrt(grip / std::max(std::fabs(line.bends[i]), 1e-4)) * (course_ && i < line.pace.size() ? line.pace[i] : 1);
             if (i * Line::kStep >= stopIn) limit_[i] = std::min(limit_[i], stopAt);
         }
         for (size_t i = limit_.size(); i-- > 1;) limit_[i - 1] = std::min(limit_[i - 1], std::sqrt(limit_[i] * limit_[i] + 2 * brake * Line::kStep));
@@ -487,10 +492,10 @@ private:
                 double may = limitAt(s + v * 0.1) * std::sqrt(inside);
                 const char* why = may < 90 ? "bend" : "";
                 const auto atMost = [&](double x, const char* because) { if (x < may) may = x, why = because; };
-                atMost(std::sqrt(2 * 1.2 * brake * std::max(knownFor + 20 - s, 1.)), "unknown");
+                if (!course_) atMost(std::sqrt(2 * 1.2 * brake * std::max(knownFor + 20 - s, 1.)), "unknown");
                 if (round) atMost(std::sqrt(2 * brake * std::max(wall - s - me.length / 2 - std::clamp(v, 2.5, 8.), 0.)), "solid");
                 // By the time it is near enough to be certain it has to be slow enough to stop there, and no slower.
-                if (round && doubt < 1e8) atMost(std::sqrt(2 * 1.4 * brake * kSure + 2 * brake * std::max(doubt - s - kSure, 0.)), "unknown");
+                if (round && doubt < 1e8 && !course_) atMost(std::sqrt(2 * 1.4 * brake * kSure + 2 * brake * std::max(doubt - s - kSure, 0.)), "unknown");
                 if (round && narrow < 1e8) atMost(std::sqrt(kNarrow * kNarrow + 2 * brake * std::max(narrow - s - me.length / 2, 0.)), "narrow");
                 double tight = 9;
                 bool squeezed = false;
@@ -547,7 +552,7 @@ private:
             }
             if (round || (hit > 1e8 && slim > 1e8 && unsure > 1e8)) {
                 if (had_) cost += w.change * std::min(std::fabs(to - last_), 3.) + (std::fabs(to - last_) > 1.5 ? (std::fabs(me.d - last_) > 1 ? w.back : 0) + w.again * std::max(1 - since_ / 30., 0.) : 0);
-                cost += w.line * bold_ * std::fabs(to);
+                cost += (course_ ? kCourseLine : w.line) * bold_ * std::fabs(to);
                 cost += meets(s, to, v, me);
                 cost -= w.on * goesOn(s, to, v, me);
                 if (!wayBack(s, to)) cost += w.cut;
