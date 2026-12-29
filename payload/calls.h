@@ -216,6 +216,7 @@ static struct {
     int wants, own, test, gave; /* wants: AD_OWN, AD_RACING or AD_FIVE, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
     int cine; /* cine.h: in the cinematic camera, in place of the game's own */
     int hands, taken; /* Semi Auto Drive: 1 = the player drives and it waits, 2 = the game still has to let the task go; how often */
+    int leads; unsigned long leadto; /* so often because the game did not take his task; not handed over before leadto */
     int lead; unsigned long nolead; /* race.h, rc_lead: our own driver drives it off, 1 = now; not again before nolead */
     int near; /* hit: when it crashed, 0 = it drives again */
 } ad;
@@ -354,7 +355,7 @@ static int gw_behind(struct ent car, uint32_t ms);
 /* is the script function there: its code holds its id */
 static int sc_is(uint32_t fn, uint32_t at, uint64_t id) { uint64_t v = 0; return !rd(sc.pid, sc.base + fn + at, &v, 8) && v == id; }
 static uint64_t ln_block(uint64_t obj, uint32_t kind, uint32_t at, uint32_t add, uint32_t size);
-static int nr_gone(void); /* rubber.h */
+static int nr_gone(void); static void nr_rank(int fresh); /* rubber.h */
 static int rc_lead(const float at[4], float v, unsigned long now);
 static int rc_moved(void), rc_near(const float at[4]), rc_tick(const float at[4], float v, unsigned long now), rc_go(const float at[4], unsigned long now); /* race.h */
 static int ad_race(int want) {
@@ -393,6 +394,13 @@ static void ad_ap_look(float v, unsigned long now) {
         if (v > 2.f) { ad.apmoved = 1; return; }
         if (ad.apmoved || now - ad.apat < (ad.mode == AD_RACE ? 3000ul : 6000ul)) return;
     } else if (++ad.aplost < 3) return;
+    /* a race's first seconds: the game takes nothing for this car yet, and its cruise task brakes (the console, v2.0.115: 142 to 77 km/h). So our own
+     * driver has it along the course for 5 s, and then he is asked once more */
+    if (ad.mode == AD_RACE && k != AD_APTASK && v > 5.f && ad.type == AD_PARTNER && !ad.wants && !ad.backing && ad.leads < 8) {
+        logmsg("INFO", "race: %s does not have the car yet (task 0x%x, %.0f km/h): our own driver has it for 5 s", AD[ad.type].name, k, (double)v * 3.6);
+        ad.leads++; ad.lead = 1; ad.leadto = now + 5000ul; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0; ad.ap = 0;
+        return;
+    }
     logmsg("WARN", "autodrive: the game's own driving does not hold (task 0x%x, %.0f km/h): the cruise task instead", k, (double)v * 3.6);
     if (k == AD_APTASK) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
     ad.ap = -1; ad.aplast = now;
@@ -985,6 +993,7 @@ static void pl_look(unsigned long now) {
 #include "eyes.h"
 #include "trip.h"
 #include "helps.h"
+#include "money.h"
 #include "cine.h"
 #include "phone.h"
 static int rc_moved(void) { return rc.moved; }
@@ -1012,8 +1021,10 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (ln.on && ln.pid != pid) ln.on = 0;
     if (pl.on && pl.pid != pid) { pl.on = 0; pl_log("== end: the game was closed, %d ways of driving ==", pl.n); }
     if (sc.pid && sc.pid != pid) { memset(&sc, 0, sizeof sc); g_va_say[0] = 0; }
-    if (!B3) { g_va_ask = g_ad_ask = g_tv_ask = 0; return; }
+    if (mo.pid && mo.pid != pid) { mo.pid = 0; g_mo_say[0] = 0; }
+    if (!B3) { g_va_ask = g_ad_ask = g_tv_ask = 0; g_mo_ask = 0; return; }
     if ((a = g_va_ask)) { g_va_ask = 0; va_do(pid, base, a == 1); }
+    if ((a = g_mo_ask)) { g_mo_ask = 0; mo_do(pid, base, a < 0, a < 0 ? -a : a); }
     if (travel_tick(pid, base, now)) { g_ad_ask = 0; return; }
     if ((a = g_ad_ask)) {
         g_ad_ask = 0;

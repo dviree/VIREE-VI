@@ -1,6 +1,7 @@
 # SNAPSHOT
 
 ## Layout
+- `payload/money.h` — Add Money: MO_ADD(request, inventory, deposit) etc. as plain functions through eyes.h (`ey_ask`, no hold list); inventory = [MO_OF(entity number) + 0x18].
 - `src/PPSA38500.xml` — shipped pack, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
 - `asm/` — hand-written sources: `autosave.s`, `censorship.s`.
@@ -58,7 +59,7 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - v2.0.109: `catch_slides` (HP_CFG[17], web hp17, `hs_tail`), race taken over mid-course is no grid (`rc_go`). A log of v2.0.106 (2026-12-29): attach fine, Jason lights the nitrous (seen in the log), traction/stability/brakes are off there, steadying 2/2.
 - v2.0.108: `fast_reverse` (HP_CFG[16], web hp16, `hs_back` in helps.h). CI runs `tests/all.sh` (all tests at once, about 1.5 min). Host tested only.
 - v2.0.107: driver.cpp `joinCourse` (`joins`, `ramp`): from a grid beside the course a curve into it, frozen at the start; no `otherRoad` meanwhile; given up after 1 s without a way. own_host part 13 (parts 0-16). assist.cpp `joined`, `kGrid`. Host tested only.
-- v2.0.106: Race Assist (`own/assist.cpp`, `own/course.h` shared with driver.cpp) runs in hs_thread: ops 12 steering read, 13 who sits there, 14/15 nitrous lit/held, tells after op 16 (100 ms, throttle and brakes only). `ra_race` = route slot 1 of kind 3. `E_POWER`... = Race Advantage on top of the settings. `hs.jason` = the game's driver has the car (nitrous, `as_nitro`). Page: `/api/race`. ov_brake: (strength-1)*2.2*v, no cap (the mod's fallback; its 0.6.0 writes the car's own brake force up to x1.5: hash 0x16AA4AD2, address on the PS5 not known). Host tested only.
+- v2.0.116: Race Assist and Race Advantage taken out (the user: "ta bort helt"); do not bring them back. Of assist.cpp only Jason's nitrous is left: `own/nitro.cpp`, in hs_thread: ops 12 steering read, 13 who sits there, 14/15 nitrous lit/held. Old race_assist_*/race_advantage lines vanish from config.txt by themselves.
 - v2.0.105: own driver in races (driver.cpp `trouble.race`, `toGap`; pilot.h `Planner::race`, `Rescue::Look::race`): patience 0.8 s, standing behind somebody costs 80 in the plan, the rescue aims at the plan's own way and ends when the nose points there. own_host parts 10-12 are the user's place on Beach Blast (parts 0-15 now). Web page: section p-race. Host tested only.
 - v2.0.97: phone row PR_FLEE "Flee the Cops" (g_ad_ask 7), the web page's button and setting renamed the same.
 - v2.0.96 flee.h: `fl_mission()` (mission 8, id 0x0ea29a856babad72 found by gw_find) while FL_EVADE says 1, `fl_pick()` else. asm/calls.s: with argument +30 = 8 the last two arguments are -1.0 and 1. Log lines: "the game's own flight is at", "the game's own flight, from the one", "they have lost you", "does not get away". Not known: how well mission 8 drives the PLAYER's car on the console.

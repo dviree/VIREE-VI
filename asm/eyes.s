@@ -4,7 +4,7 @@
 # All of it is in a block B that the game's malloc gave (BLOCK, a number in the code: the code cannot be read, v2.0.25):
 #   +08 u32 state: 1 asked (the ELF), 2 running, 3 done   +0c u32 how many, counts down   +30 u32 clock ticks that they took
 #   +100 the calls, 0x100 bytes each:
-#        +00 u32 RVA, 0 = none   +04 u32 1 = a plain function (rdi rsi edx ecx xmm0 = +20 +28 +30 +38 +40; none without rdi), else a script's
+#        +00 u32 RVA, 0 = none   +04 u32 1 = a plain function (rdi rsi rdx ecx xmm0 = +20 +28 +30 +38 +40; none without rdi), else a script's
 #        +08 where its arguments are, +10 where its answer goes, +18 u32 12: what a script's function is given
 #        +20 arguments, 12 x 8   +80 room for what it writes   +c0 the answer
         .intel_syntax noprefix
@@ -14,7 +14,7 @@ _start: mov  rdi, qword ptr [rbp + 0x20]        # a plain function
         test rdi, rdi
         jz   next
         mov  rsi, qword ptr [rbp + 0x28]
-        mov  edx, dword ptr [rbp + 0x30]
+        mov  rdx, qword ptr [rbp + 0x30]
         mov  ecx, dword ptr [rbp + 0x38]
         movss xmm0, dword ptr [rbp + 0x40]
         call r11

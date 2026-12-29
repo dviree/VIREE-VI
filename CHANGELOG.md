@@ -2,6 +2,16 @@
 
 What each release said when it came out.
 
+## v2.0.116
+
+- **Add Money** (`payload/money.h`, newer game update; after OpenLeonidaMenu's `addMoney` by James St-Pierre, MIT): asks the game for its own deposit, on its script thread. Cash up to $100,000 and bank up to $300,000 at once, the bank up to the game's $2,000,000. Page Car (`/api/car?c=cash&n=100000`, `c=bank`), and the rows Add Cash and Add to Bank in the phone. The balance is read before and after, and both are in the log.
+- `asm/eyes.s`: a plain function's third argument is 64 bits. Its lists are asked one at a time (`ey_lock`).
+
+- **Race Assist and Race Advantage are gone** (ELF, web page, FruitBasket's VI Race), with their `race_assist...` and `race_advantage` lines in config.txt. Nitrous with Speed it up (Jason) stays (`own/nitro.cpp`).
+- **Hard to steer**: Catch slides begins at 8 degrees instead of 5 and holds back while you steer into the turn; Steady start and Steady in corners rest while it pushes; Brake strength and Brake for bends slow the car against the way it goes instead of against its nose, which made slides bigger.
+- **AutoDrive V** drives up to 15 % harder in bends when it is behind, most when it is last (`own.h` `g_own_chase`, `rubber.h` `nr_rank`). After a bump it goes on at once: only a crash that stops the car clears what is known of the road.
+- **Speed it up (Jason)**: when the game doesn't take his driving at a race's start, our driver has the car for 5 s, not the cruise task that braked it.
+
 ## v2.0.115
 
 - `autodrive_type=five` is **AutoDrive V**: in a race it learns the bends, attacks, defends and minds crests (racecraft.h). `racing` is **AutoDrive 2.0** again, without that. All below but the learning goes for both.

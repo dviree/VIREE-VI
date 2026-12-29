@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Look in a decrypted eboot.bin for what the rest of Driving Overhaul's functions need: the gearbox update, the engine behind the
-speed function, the car's handling record and the camera functions. Only reads.
+speed function, the wheels (each one's speed, grip and what it stands on), the car's handling record and the camera functions. Only reads.
 
   python3 find_gearbox.py <eboot.bin>          (find_natives.py beside it)
 
@@ -10,7 +10,8 @@ import base64, mmap, re, struct, sys, zlib
 import find_natives as F
 REL = (0, 2, 4, 5, 6, 8, 9)     # those places in words from +c4
 LOW = 0x80                      # the first place that is looked at
-CALLS = {'rpm': (0xC69FD0AC27EBDCDC, 3), 'engine on': (0xD33613CFE552CF8A, 1), 'cam create': (0x15B993B9A8320786, 2), 'cam active': (0x9EC7FF3778D6A435, 1), 'cam coord': (0x611B6219061182BE, 1),
+CALLS = {'wheels on': (0xD69AB11FF2A2EE6A, 2), 'wheels n': (0x3FFEBA819F9FD60A, 1), 'wheels rs': (0x2D591A002FDD2F1D, 2), 'tyre off': (0xF6EEA69D3C3FC26A, 1), 'gears n': (0x5480F51BCA4DD119, 1), 'gears set': (0xAD1695F626AD9EE8, 1), 'ground': (0x004F7197441A49C1, 1),
+         'rpm': (0xC69FD0AC27EBDCDC, 3), 'engine on': (0xD33613CFE552CF8A, 1), 'cam create': (0x15B993B9A8320786, 2), 'cam active': (0x9EC7FF3778D6A435, 1), 'cam coord': (0x611B6219061182BE, 1),
          'cam rot': (0xF52878E69C20597E, 0), 'cam attach': (0x904F5A6D023F2080, 1), 'cam render': (0x1B6BD1B0CCD7EE98, 1), 'cam renders': (0x3AC92C60BBEA0759, 0), 'cam destroy': (0x2802AEBAB1981F49, 1)}
 KEYS = {'brake force': 0x16AA4AD2, 'brake bias': 0xDE308644, 'low speed loss': 0x320358FF}
 KNOWN = {0xff0, 0x1040, 0x5c6ca0, 0x8ec89f0}
@@ -32,7 +33,7 @@ def main():
 
     def take(name, a, size):
         nonlocal out
-        if a in seen or len(out) > 60000:
+        if a in seen or len(out) > 80000:
             return b''
         seen.add(a)
         b = F.at(m, ps, a, size)

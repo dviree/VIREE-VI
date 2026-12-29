@@ -193,7 +193,7 @@ static size_t json_str(char *o, size_t n, const char *s) {
 }
 
 static void web_status(int fd) {
-    char rs[400], js[1200], t[500];
+    char rs[400], js[1400], t[500];
     size_t k;
     int run = rd_running();
     if (run) rd_status(rs, sizeof(rs));
@@ -202,9 +202,9 @@ static void web_status(int fd) {
     int hn = g_st_pid ? ht.on : 0;
     k = (size_t)snprintf(js, sizeof(js),
                          "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
-                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"drive\":\"%s\",\"driving\":%d,\"learning\":%d,\"police\":%d,\"learned\":%u,\"cops\":%u,\"way_asked\":%d,\"way_room\":%d,\"travel\":\"%s\",\"hotel\":\"%s\",\"back\":%d,\"to\":[\"%s\",\"%s\",\"%s\",\"%s\"]}",
+                         "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"money\":\"%s\",\"drive\":\"%s\",\"driving\":%d,\"learning\":%d,\"police\":%d,\"learned\":%u,\"cops\":%u,\"way_asked\":%d,\"way_room\":%d,\"travel\":\"%s\",\"hotel\":\"%s\",\"back\":%d,\"to\":[\"%s\",\"%s\",\"%s\",\"%s\"]}",
                          XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
-                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF, g_st_pid && ln.on, pl.on, g_tx_flags ? g_tx_kmh : 0, g_pl_flags ? g_pl_kmh : 0, gw.asked, gw.room, g_st_pid ? g_tv_say : "", hn ? HT[hn - 1].name : "", g_st_pid && lt.back && lt.pid == g_st_pid, hn && ht.what[0] ? ht.what[0] : "", hn && ht.what[1] ? ht.what[1] : "", hn && ht.what[2] ? ht.what[2] : "", hn && ht.what[3] ? ht.what[3] : "");
+                         g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_mo_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF, g_st_pid && ln.on, pl.on, g_tx_flags ? g_tx_kmh : 0, g_pl_flags ? g_pl_kmh : 0, gw.asked, gw.room, g_st_pid ? g_tv_say : "", hn ? HT[hn - 1].name : "", g_st_pid && lt.back && lt.pid == g_st_pid, hn && ht.what[0] ? ht.what[0] : "", hn && ht.what[1] ? ht.what[1] : "", hn && ht.what[2] ? ht.what[2] : "", hn && ht.what[3] ? ht.what[3] : "");
     web_reply(fd, 200, "application/json", js, k);
 }
 
@@ -437,12 +437,10 @@ static void web_radio(int fd, const char *q) {
     web_text(fd, 200, "ok");
 }
 
-/* c = speed (km/h, -1 = none), armour, unarmour, way, around, stop, set, police; type and speed go with way, around and set */
-/* page Race: ?k=<key of config.txt>&v=<number> sets one; without: what Race Assist sees and does just now */
+/* c = speed (km/h, -1 = none), armour, unarmour, cash, bank, way, around, stop, set, police; type and speed go with way, around and set */
+/* page Race: ?k=<key of config.txt>&v=<number> sets one */
 static void web_race(int fd, const char *q) {
-    char k[40], v[16], b[1200];
-    struct as_out r = ra_out;
-    size_t n;
+    char k[40], v[16];
     if (web_q(q, "k", k, sizeof(k)) && web_q(q, "v", v, sizeof(v))) {
         for (int i = 0; i < RA_N; i++) {
             char *e;
@@ -456,18 +454,8 @@ static void web_race(int fd, const char *q) {
             web_text(fd, 200, v);
             return;
         }
-        web_text(fd, 400, "bad value");
-        return;
     }
-    if (!g_ra) { memset(&r, 0, sizeof r); r.state = "off"; }
-    else if (!r.state) r.state = !hs.runs || !hs.mine ? "you are not driving a car" : ra_race ? "looks for the course" : "no race with a course";
-    n = (size_t)snprintf(b, sizeof(b), "{\"on\":%u,\"advantage\":%d,\"drives\":%d,\"speed\":%.0f,\"target\":%.0f,\"corner\":%.0f,\"corner_at\":%.0f,\"throttle\":%.0f,\"brake\":%.0f,\"grip\":%.1f,\"braking\":%.1f,\"route\":%d,\"line\":%d,\"steering\":%d,\"why\":",
-                         g_ra, g_ra_adv && ra_race, r.drives, r.speed, r.wants, r.corner, r.corner_at, r.gas * 100, r.brake * 100, r.grip, r.brakes, r.route, r.line, r.steering);
-    n += json_str(b + n, sizeof(b) - n, r.why ? r.why : "");
-    n += (size_t)snprintf(b + n, sizeof(b) - n, ",\"state\":");
-    n += json_str(b + n, sizeof(b) - n, r.state);
-    b[n++] = '}';
-    web_reply(fd, 200, "application/json; charset=utf-8", b, n);
+    web_text(fd, 400, "bad value");
 }
 static void web_car(int fd, const char *q) {
     char c[16], v[32];
@@ -545,6 +533,11 @@ static void web_car(int fd, const char *q) {
     if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Not for this version of the game"); return; }
     if (!strcmp(c, "armour")) g_va_ask = 1;
     else if (!strcmp(c, "unarmour")) g_va_ask = 2;
+    else if (!strcmp(c, "cash") || !strcmp(c, "bank")) { /* n = dollars */
+        int b = c[0] == 'b', n = web_q(q, "n", v, sizeof(v)) ? (int)strtol(v, NULL, 10) : 0;
+        if (n < 1 || n > MO[b].most) { web_text(fd, 400, "bad amount"); return; }
+        g_mo_ask = b ? -n : n;
+    }
     else if (!strcmp(c, "way")) g_ad_ask = 1;
     else if (!strcmp(c, "around")) g_ad_ask = 2;
     else if (!strcmp(c, "stop")) g_ad_ask = 3;

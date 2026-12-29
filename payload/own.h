@@ -53,6 +53,7 @@ void own_set(const char *key, const char *text);
 /* idle: the game's driver has it; needs: that one has to take it to a good place for the test, 60 km/h; tests, drives: nobody else touches the car */
 enum { OWN_IDLE, OWN_NEEDS, OWN_TESTS, OWN_DRIVES, OWN_GAVE_UP, OWN_AT_END };
 extern volatile int g_own_stop, g_own_state, g_own_turn;     /* turn: what the indicators should say: 1 left, -1 right */
+extern volatile float g_own_chase;                           /* AutoDrive V in a race: 0 = leads or not known, .5 = somebody ahead, 1 = last. race.h tells it */
 extern volatile uint32_t g_own_line;                          /* counts up while it lives */
 const char *own_why(void);
 void own_drive(const struct own_trip *t);                     /* until g_own_stop, or it gives up */

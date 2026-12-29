@@ -1,5 +1,5 @@
 // The practised racing line of a course (race_lines.h) in place of the game's own line, where that course is the one that is raced: for the own driver and
-// for Race Assist (assist.cpp).
+// for the nitrous (nitro.cpp).
 #pragma once
 #include <vector>
 

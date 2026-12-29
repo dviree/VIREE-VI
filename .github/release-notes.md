@@ -1,10 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Three driving types**: AutoDrive 2.0, Speed it up (Jason) and **AutoDrive V**, which is 2.0 with the racing AI. If you had AutoDrive V, choose it again.
-- **Faster races**: rivals on Easy no longer crawl at 70 km/h in front of you, and Jason keeps his fast driving after the start.
-- **No more creeping on known courses**: it follows the practised racing line past things it took for a wall.
-- **AutoDrive V learns twice as fast**, up to 20 % more speed in a bend.
+- **Add Money** (newer game update): up to $100,000 in cash or $300,000 to the bank at a press, as often as you like. On the page **Car** of the web UI, or **Add Cash** and **Add to Bank** in the phone's VIREE VI menu. The game makes the deposit itself, so it is saved like any other money.
+- **Easier to steer**: Catch slides no longer works against your steering, and stronger brakes no longer turn a small slide into a big one.
+- **AutoDrive V** drives harder when it is behind and no longer stops after a bump. **Speed it up (Jason)** keeps its pace at a race's start.
+- **Removed**: Race Assist and Race Advantage. Nitrous with Speed it up (Jason) is still there.
 
 Not confirmed on a console yet.
 
@@ -37,6 +37,7 @@ Use **one** of them, not both:
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Heavier thunder rain, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Traction, stability and launch control, brake strength, driving times (ELF only) | | atef1995 ([Driving Overhaul](https://github.com/atef1995/gta6-driving-overhaul), GPL-3.0-or-later) |
+| Add Money (ELF only) | | James St-Pierre ([OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu), MIT) |
 | Racing lines in Auto Drive (ELF only) | | pancakeofwallst ([Formula GTA](https://github.com/pancakeofwallst/formulagta), GPL-3.0-or-later) |
 | Vehicle armour, Auto Drive (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
