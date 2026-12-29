@@ -96,6 +96,8 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (ad.cine && ad.mode != AD_OFF) {
         if (k & CN_CIRCLE) { ad_end("OK", "off"); if (cn.block) ad_pad(1); return; }
         if ((k & CN_L2) && ad.mode == AD_WAY && !ad.backing) { if (cn_back()) logmsg("INFO", "cinematic: the game's Speed 3 is not known: on as it is"); return; }
+    } else if (ad.fourth && ad.mode != AD_OFF) { /* the camera was left */
+        if (k & CN_CIRCLE) { ad_end("OK", "off"); if (cn.block) ad_pad(1); return; }
     } else if (cn.calm && ad.mode == AD_OFF) {
         if (k & CN_CIRCLE) { cn_done("off"); return; }
         if (k & CN_R2) { cn_take(pid, base, now); return; }
