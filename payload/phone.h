@@ -34,7 +34,7 @@ static struct {
     struct ph_slot want[PH_NSLOTS], have[PH_NSLOTS]; uint8_t made[PH_NSLOTS], left[PH_NSLOTS];
     int nwant, shape, label; unsigned long shape_at; float shape_box[4]; int shape_sel;
     /* the home screen */
-    int apps, sel; float box[4]; unsigned long home, focus, told_at, other_at, search_at; int other;
+    int apps, sel; float box[4]; unsigned long home, focus, told_at, other_at, search_at; int other, shown; unsigned long since_open;
     /* the menu */
     int open, row, top, armour; uint32_t held, wait; unsigned long seen[16], since, again, type_at;
 } ph;
@@ -105,13 +105,52 @@ static int ph_wait(void) { /* 1 = the last list has not run yet */
 }
 
 /* ---- the phone's movie ---- */
+static uint64_t ph_node(uint64_t child) { uint64_t r = ph_ptr(child + 0x48); return r ? ph_ptr(r + 0x28) : 0; }
+static int ph_home_in(uint64_t d, unsigned long now);
+/* The number in the movie's name is the size of its file, and that was read in the older game update. When no movie has it, the phone is the
+ * movie that has the home screen's icons in it (stage and root: OpenLeonidaMenu's places for this update). Only read, nothing is called. */
+static char ph_size[16];
+static int ph_told; /* lines about movies */
+static uint64_t ph_root(uint64_t desc) { uint64_t s = ph_ptr(desc + 0x58), a = s ? ph_ptr(s + 0xd8) : 0; return a ? ph_ptr(a) : 0; }
+static void ph_parts(const char *what, uint64_t arr, uint64_t m) { /* for the log: where each part is */
+    char l[1000]; int o = 0;
+    l[0] = 0;
+    for (uint64_t i = 0; i < m && i < 160 && o < 950; i++) {
+        uint64_t c = ph_ptr(arr + i * 16), nd = c ? ph_node(c) : 0;
+        float b[4];
+        if (!nd || rd(ph.pid, nd + 0x50, b, 16) || !(b[2] > b[0]) || !(b[2] - b[0] < 1e6f) || !(b[3] - b[1] < 1e6f) || !(b[0] > -1e6f) || !(b[1] > -1e6f)) continue;
+        o += snprintf(l + o, sizeof l - (size_t)o, " %d:%d,%d,%dx%d", (int)i, (int)(b[0] * .05f), (int)(b[1] * .05f), (int)((b[2] - b[0]) * .05f), (int)((b[3] - b[1]) * .05f));
+    }
+    logmsg("INFO", "phone: %s, %d parts:%s", what, (int)m, l);
+}
+static uint64_t ph_biggest(uint64_t root, uint64_t *arr) { /* the child with the most parts */
+    uint64_t list = ph_ptr(root + 0xd8), n = 0, most = 0;
+    *arr = 0;
+    if (!list || rd(ph.pid, root + 0xe0, &n, 8) || n > 128) return 0;
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t c = ph_ptr(list + i * 16), vt = c ? ph_ptr(c) : 0, m = 0, a;
+        if (vt < ph.base || vt > ph.base + 0x0e7c8000u || !(a = ph_ptr(c + 0xd8)) || rd(ph.pid, c + 0xe0, &m, 8) || m > 1024 || m <= most) continue;
+        most = m; *arr = a;
+    }
+    return most;
+}
+static int ph_guess(uint64_t desc, const char *name, unsigned long now) { /* 1 = it is the phone: its number is kept */
+    const char *a = strchr(name, ','), *z = a ? strchr(a + 1, ',') : NULL;
+    uint64_t root;
+    if (!z || z - a < 4 || z - a > 12 || strstr(name, ",824569,") || strstr(name, ",314637,") || strstr(name, ",777088,")) return 0; /* the HUD, the map, the menu */
+    if (!(root = ph_root(desc)) || !ph_home_in(root, now)) return 0;
+    snprintf(ph_size, sizeof ph_size, "%.*s", (int)(z - a) + 1, a);
+    logmsg("OK", "phone: found by its icons: \"%s\"", name);
+    return 1;
+}
 static int ph_find(uint64_t *obj, uint64_t *movie, int *paused, unsigned long now) { /* -1 = not all of the list could be read */
-    static struct { uint64_t entry, obj, desc; int kind; unsigned long at; } seen[64]; /* the names are read every other second only */
+    static struct { uint64_t entry, obj, desc; int kind, told; unsigned long at, since; char name[96]; } seen[64]; /* the names are read every other second only */
     static uint32_t pid;
+    static unsigned long guess;
     uint64_t list = ph_ptr(ph.base + PH_MOVIES), at[64], entries;
     uint32_t n = 0;
     *obj = *movie = 0; *paused = 0;
-    if (pid != ph.pid) { memset(seen, 0, sizeof seen); pid = ph.pid; }
+    if (pid != ph.pid) { memset(seen, 0, sizeof seen); pid = ph.pid; ph_told = 0; guess = 0; }
     if (!list || rd(ph.pid, list + 0x1c, &n, 4)) return -1;
     if (!n) return 0;
     if (n > 64) n = 64;
@@ -121,19 +160,32 @@ static int ph_find(uint64_t *obj, uint64_t *movie, int *paused, unsigned long no
         char s[96];
         if (!o || !(d = ph_ptr(o + 0xc0))) { seen[i].entry = 0; continue; }
         if (seen[i].entry != at[i] || seen[i].obj != o || seen[i].desc != d || seen[i].kind || now - seen[i].at >= 2000ul + i * 16ul) { /* a holder may get another movie */
+            if (seen[i].obj != o || seen[i].desc != d) { seen[i].since = now; seen[i].told = 0; }
             seen[i].entry = at[i]; seen[i].obj = o; seen[i].desc = d; seen[i].at = now; seen[i].kind = 0;
             memset(s, 0, sizeof s);
             if (!(d = ph_ptr(d + 0x48)) || !(name = ph_ptr(d + 0x68)) || rd(ph.pid, name, s, sizeof s - 1)) { seen[i].entry = 0; continue; }
-            seen[i].kind = strstr(s, ",1379793,") ? 1 : strstr(s, ",777088,") && strstr(s, "(1063842)") ? 2 : 0;
+            memcpy(seen[i].name, s, sizeof s);
+            seen[i].kind = strstr(s, ",1379793,") || (ph_size[0] && strstr(s, ph_size)) ? 1 : strstr(s, ",777088,") && strstr(s, "(1063842)") ? 2 : 0;
         }
         if (seen[i].kind == 2) *paused = 1;
         if (seen[i].kind == 1 && !*obj && (d = ph_ptr(o + 0xc0)) && (*movie = ph_ptr(d + 0x18))) *obj = o;
+    }
+    if (*obj || (guess && now - guess < 300ul)) return 0;
+    guess = now;
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t root, arr, m;
+        if (!seen[i].entry || seen[i].entry != at[i] || seen[i].kind) continue;
+        if (ph_guess(seen[i].desc, seen[i].name, now)) { seen[i].kind = 1; if ((*movie = ph_ptr(seen[i].desc + 0x18))) *obj = seen[i].obj; return 0; }
+        if (seen[i].told || now - seen[i].since < 1500ul || ph_told >= 40) continue; /* each once, when it has been there a while */
+        seen[i].told = 1; ph_told++;
+        root = ph_root(seen[i].desc); arr = 0;
+        m = root ? ph_biggest(root, &arr) : 0;
+        if (m >= 24 && arr) ph_parts(seen[i].name, arr, m); else logmsg("INFO", "phone: another movie: \"%s\", root %s, %d parts", seen[i].name, root ? "read" : "not read", (int)m);
     }
     return 0;
 }
 
 /* ---- the home screen: which icon has the focus and where News is. 1 = it is there ---- */
-static uint64_t ph_node(uint64_t child) { uint64_t r = ph_ptr(child + 0x48); return r ? ph_ptr(r + 0x28) : 0; }
 static int ph_look(uint64_t arr, int n, unsigned long now) {
     uint64_t e[PH_MOST * 2], d;
     float b[PH_MOST][4], best = 0.f, second = 0.f;
@@ -225,9 +277,12 @@ static int ph_search(uint64_t arr, int n, unsigned long now) {
 /* ph_label: the game's own word under the icons: "News" */
 static int ph_home(unsigned long now) {
     struct ph_val root;
-    uint64_t d, arr, n, e[128], m;
-    if (rd(ph.pid, ph_val(PV_ROOT), &root, sizeof root) || !root.type || !(d = ph_ptr(root.v + 0x88)) || !(arr = ph_ptr(d + 0xd8)) ||
-        rd(ph.pid, d + 0xe0, &n, 8) || !n || n > 128) return 0;
+    uint64_t d;
+    return rd(ph.pid, ph_val(PV_ROOT), &root, sizeof root) || !root.type || !(d = ph_ptr(root.v + 0x88)) ? 0 : ph_home_in(d, now);
+}
+static int ph_home_in(uint64_t d, unsigned long now) {
+    uint64_t arr, n, e[128], m;
+    if (!(arr = ph_ptr(d + 0xd8)) || rd(ph.pid, d + 0xe0, &n, 8) || !n || n > 128) return 0;
     if (n > 64) n = 64;
     if (rd(ph.pid, arr, e, (uint32_t)n * 16)) return 0;
     for (uint64_t i = 0; i < n; i++) {
@@ -452,7 +507,7 @@ static int ph_step(unsigned long now) {
             if (ph.obj) ph_closed();
             if (obj) {
                 usleep(20000); /* a list for the one before is over by then */
-                ph.obj = obj; ph.movie = movie;
+                ph.obj = obj; ph.movie = movie; ph.since_open = now;
                 ph_vals();
                 if (ph_u32(0x10, 0) || wr(ph.pid, ph.b + 8, &movie, 8) || wr(ph.pid, ph.b, &obj, 8)) { ph.obj = 0; return 100; }
                 ph_keys(now);
@@ -479,6 +534,13 @@ static int ph_step(unsigned long now) {
     }
     if (c && now - ph.busy_at > 3000ul && ph.told != ph.busy_at) { ph.told = ph.busy_at; if (ph.opens < 20) logmsg("WARN", "phone: the game has not drawn for 3 s"); }
     home = ph_home(now);
+    if (!home && !ph.home && !ph.paused && (long)(now - ph.since_open) > 3000l && ph.shown < 3) { /* up, and no home screen that is known: for the log */
+        struct ph_val v;
+        uint64_t d, arr = 0, m = 0;
+        ph.shown++; ph.since_open = now + 5000ul;
+        if (!rd(ph.pid, ph_val(PV_ROOT), &v, sizeof v) && v.type && (d = ph_ptr(v.v + 0x88))) m = ph_biggest(d, &arr);
+        ph_parts("it is up, its icons are not found", arr, m);
+    }
     uint32_t k = ph_keys(now), m = ph.wait & (PB_CIRCLE | PB_CROSS);
     if (ph.paused) { ph_block(0); ph.wait = PB_ALL; return 40; } /* the map or the menu is over it: the buttons are the game's */
     if (!home && now - ph.home >= PH_GRACE && !ph.open) ph.focus = 0;
@@ -558,6 +620,9 @@ static int ph_in(uint32_t pid, uint64_t base, unsigned long now) { /* 1 = in, 0 
     ad_pad(1); ad.pad = had;
     if (rd(pid, base + SC_PAD_SLOT, &slot, 8) || slot != base + SC_PADR) { ph_out(); return -1; }
     logmsg("OK", "phone: VIREE VI is in it, in the place of News");
+#ifndef PH_BY_HAND
+    notify_raw("VIREE VI | the menu in the phone is ready");
+#endif
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, 1u << 18);
 #ifndef PH_BY_HAND

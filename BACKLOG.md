@@ -2,6 +2,7 @@
 
 ## >RESUME HERE
 0. **Traffic makes way rests during missions (v2.0.95)**: waits for a console log ("traffic: a mission: it drives as usual"). Not known: do small missions, races or strangers set the flag too?
+0. **On the branch, NOT released** (2026-12-29): phone.h finds the phone by its icons when no movie has the older update's number (`ph_guess`), and logs what is there. Begun because v2.0.98 never logged "phone: open"; the user then wrote "Ellr d den fungerar" (it may work: asked, not answered). Take it out if v2.0.98 is confirmed; else add a test, CHANGELOG and release. With FGNG the menu is first in 80 s after the game's start.
 0. **Menu in the phone beside FruitBasket** (v2.0.98): waits for a console log with "phone: another home screen" and what the user sees.
 0. **FruitBasket for the newer game update**: PORTED and sent to the user as a file 2026-12-29 (FruitBasket-port.elf, own GPL-3.0 build of 0.3.10, its own public repo dviree/FruitBasket-port, release v0.3.10-port1: FruitBasket-port.elf + install-fgng.elf with johnnybarroso's FGNG Community, which the user wants; both are in repo.json (Payload Manager), after VIREE VI, which must stay first: tools/send_to_ps5.py takes payloads[0]). Waits for the first console log (`/data/fruitbasket/phoned/phoned.log`). Off in it: area names, moving pictures, 4 table entries.
 0. **Menu in the phone (v2.0.92, looks v2.0.93)** waits for its first console log (lines "phone:"), see SNAPSHOT.md 2026-12-29.
