@@ -286,7 +286,7 @@ static int ow_tick(const float at[4], unsigned long now) {
     int s, c;
     if (ad.gave || ad.backing) return 0;
     if (!ad.own) {
-        if (ey_start(ad.mode == AD_RACE)) { ad.gave = 1; ad_say("WARN", "the own driver cannot start: the game's drives"); return 0; }
+        if (ey_start(ad.mode == AD_RACE)) { ad.gave = 1; if (!ad.lead) ad_say("WARN", "the own driver cannot start: the game's drives"); return 0; }
         ad.own = 1;
         return 0;
     }
@@ -296,7 +296,7 @@ static int ow_tick(const float at[4], unsigned long now) {
         ow_off();
         ad.gave = 1;
         logmsg(s == OWN_AT_END ? "INFO" : "WARN", "autodrive: the own driver stops: %s: the game's drives on", own_why());
-        if (s == OWN_GAVE_UP) notify_raw("VIREE VI | Auto Drive: %s: the game's driver drives", own_why());
+        if (s == OWN_GAVE_UP && !ad.lead) notify_raw("VIREE VI | Auto Drive: %s: the game's driver drives", own_why());
         ad.still = 0; ad.ap = 0;
         if (had) ad_task();
         return 1;

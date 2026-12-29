@@ -111,6 +111,30 @@ static int rc_go(const float at[4], unsigned long now) {
     logmsg("INFO", "race: a course of %d points, kind %d, %s, you are %.0f m from it, at %d", rc.n, rc.kind, rc.back ? "read backwards" : "forwards", (double)off, rc.at);
     return rc_send(at, 0.f, now);
 }
+/* Speed it up (Jason): the game's own driving takes a car over that rolls, but in a race it never got one going that stood (the console,
+ * v2.0.104 to v2.0.109: 20 s in the middle of Beach Blast, 10 and 19 s on Little Cuba Run's grid; our own driver left that same grid). So
+ * ours drives it off, and hands it over at 50 km/h. 1 = handed over in this look */
+static int rc_lead(const float at[4], float v, unsigned long now) {
+    if (ad.backing || ad.hands) return 0;
+    if (ad.lead) {
+        if (ad.gave) { /* it cannot: the game's after all */
+            ad.lead = ad.wants = ad.gave = 0; ad.nolead = now + 15000ul;
+            logmsg("INFO", "race: our own driver cannot drive it off: the game's has to");
+            return 0;
+        }
+        if (ad.own != 2 || v < 14.f) return 0;
+        ad.lead = ad.wants = 0; ad.nolead = now + 5000ul;
+        ow_off();
+        ad.ap = 0; ad.still = 0; rc.moved = 1;
+        logmsg("OK", "race: off at %.0f km/h: %s has it", (double)v * 3.6, AD[ad.type].name);
+        rc_send(at, v, now);
+        return 1;
+    }
+    if (ad.wants || ad.type != AD_PARTNER || v >= 3.f || (long)(now - ad.nolead) < 0 || (rc.moved && !(ad.still && now - ad.still > 2500ul))) return 0;
+    ad.lead = 1; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0;
+    logmsg("INFO", "race: it stands: our own driver drives it off");
+    return 0;
+}
 /* 1 = nothing more to do in this look */
 static int rc_tick(const float at[4], float v, unsigned long now) {
     float left;
@@ -118,7 +142,7 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     int n;
     if (v > 5.f) rc.moved = 1;
     if ((long)(now - rc.look) < 0) return !rc.moved;
-    rc.look = now + 800ul;
+    rc.look = now + (rc.moved ? 800ul : 400ul);
     if ((n = rc_read()) < 0) return 1;
     if (!n) { /* over, or between two courses */
         if (!rc.gone) rc.gone = now;
@@ -146,7 +170,13 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     float off = rc_place(at, NULL);
     if (off > 60.f && rc.off++ < 10) logmsg("INFO", "race: %.0f m beside the course, at %d of %d", (double)off, rc.at, rc.n);
     if (!rc.moved) { /* on the grid: the game holds the car; asked again so that it goes when it may */
-        if (now - rc.sent > 3000ul) rc_send(at, v, now);
+        if (ad.own != 2 && nr_gone()) { /* the race is on, and it still stands: the cruise task, and from now on as anywhere else */
+            logmsg("INFO", "race: the others are off and this car stands: the cruise task instead");
+            rc.moved = 1;
+            if (ad.ap > 0) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+            ad.ap = -1;
+            rc_send(at, v, now);
+        } else if (now - rc.sent > 3000ul) rc_send(at, v, now);
         return 1;
     }
     if (ad.backing) return 0;

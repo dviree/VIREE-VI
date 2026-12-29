@@ -30,7 +30,7 @@ static volatile int g_tv_ask;        /* web page: 1 = skip the trip, 2 .. 5 = th
 enum { TV_NONE, TV_DARK, TV_LOAD, TV_REST, TV_END };
 static struct {
     uint32_t pid; int step, car, dark, held, moved, wait, home, was, alt, plain; /* was: Auto Drive drove when it was asked for */
-    unsigned long at, next, since; struct ent who; float from[4], to[4], first[4], head, back, secs; /* plain: the game took the height as it was given; alt: places tried beside the first one */
+    unsigned long at, next, since; struct ent who; float from[4], to[4], first[4], head, back, secs, end[4], ehead; int ends, side, seen; unsigned long asked; /* end: where the GPS line to the waypoint ends (ends: 1 = known, 2 = the car waits there); seen: a road was found near the waypoint, side: the car waits at it; plain: the game took the height as it was given; alt: places tried beside the first one */
     const char *say; char name[64];
 } tv;
 
@@ -92,6 +92,22 @@ static int tv_road(float road[3], float *head) {
     }
     return got;
 }
+/* where the GPS line to the waypoint ends: on a road, also where the search near the waypoint finds none (the console, v2.0.109: three
+ * times at -637, 1944, while 97 m from there it went well) */
+static void tv_line(void) {
+    static float p[RC_MOST][4];
+    uint32_t sum;
+    int n = own_route(0, p, RC_MOST, &sum), e, b;
+    if (n < 2) return;
+    e = ad_dist(p[0], tv.to) < ad_dist(p[n - 1], tv.to) ? 0 : n - 1;
+    if (ad_dist(p[e], tv.to) > 400.f) return;
+    for (b = e; (e ? b > 0 : b < n - 1) && ad_dist(p[b], p[e]) < 4.f; b += e ? -1 : 1) ;
+    float x = p[e][0] - p[b][0], y = p[e][1] - p[b][1];
+    memcpy(tv.end, p[e], 12); tv.end[3] = 0.f;
+    tv.ehead = tv.back;
+    if (x != 0.f || y != 0.f) { x = -x; __asm__("fpatan" : "=t"(tv.ehead) : "0"(y), "u"(x) : "st(1)"); }
+    tv.ends = 1;
+}
 static void tv_way(float h, float *x, float *y) { /* what a heading looks at: 0 = north, on to the west */
     __asm__("fsincos" : "=t"(*y), "=u"(*x) : "0"(h));
     *x = -*x;
@@ -135,6 +151,7 @@ static void tv_skip(uint32_t pid, uint64_t base, unsigned long now) {
     memcpy(tv.from, at, 16); memcpy(tv.to, to, 16);
     if (tv_has(TF_HEADING) && !sc_ent(tf.fn[TF_HEADING], car, 0, r)) memcpy(&tv.back, r, 4);
     tv.secs = far * 1.3f / 25.f;
+    tv_line();
     snprintf(tv.name, sizeof tv.name, "Skip Trip");
     logmsg("INFO", "travel: skip: %.0f m, from %.0f %.0f %.0f to %.0f %.0f", (double)far, (double)at[0], (double)at[1], (double)at[2], (double)to[0], (double)to[1]);
     tv_begin(now);
@@ -216,12 +233,39 @@ static void tv_tick(unsigned long now) {
         tv.held = 0; tv.at = now; tv.step = TV_REST;
     } else if (tv.step == TV_LOAD) {
         tv_vec(w, tv.to, 0.f);
-        if (t > 14000ul) { tv_stop("no road near the waypoint: you are where you were"); return; }
+        if (t > 16000ul) {
+            logmsg("WARN", "travel: %s, the GPS line's end %s", !tv.seen ? "the game knows no road there" : "a road is known there, but no ground was seen under it", tv.ends ? "no better" : "not known");
+            tv_stop("no road near the waypoint: you are where you were");
+            return;
+        }
         if (t < 2000ul) return;
-        if (!tv_road(road, &head)) return;
+        if (tv.ends == 2 || !tv_road(road, &head)) {
+            if (tv.ends == 1 && t > 5000ul) { /* the car waits there from now on, and that part of the world comes in */
+                logmsg("INFO", "travel: %s: to the end of the GPS line, %.0f m from the waypoint", tv.seen ? "no ground seen" : "no road known there", (double)ad_dist(tv.end, tv.to));
+                float up[4] = { tv.end[0], tv.end[1], tv.end[2] + 2.f, 0.f };
+                tv.ends = 2; tv.asked = now;
+                tv_place(up, tv.ehead, 1);
+                return;
+            }
+            if (tv.ends != 2 || now - tv.asked < 1000ul) return;
+            memcpy(road, tv.end, 12); head = tv.ehead;
+        } else if (!tv.seen) { tv.seen = 1; tv.asked = now; }
         tv_vec(w, road, 0.f);
         if (tv_has(TF_COLL)) sc_call(tf.fn[TF_COLL], (uint64_t[10]){ w[0], w[1] }, NULL);
-        if (tv_has(TF_GROUND) && !tv_ground(road, 3.f, 8.f, &z)) return;
+        if (tv_has(TF_GROUND) && !tv_ground(road, 3.f, 8.f, &z)) {
+            if (tv.ends != 2 && !tv.side && now - tv.asked > 1200ul) { /* the road is there, its ground not yet: wait at the road itself */
+                float up[4] = { road[0], road[1], road[2] + 2.f, 0.f };
+                logmsg("INFO", "travel: a road %.0f m from the waypoint, no ground yet: waits there", (double)ad_dist(road, tv.to));
+                tv.side = 1;
+                tv_place(up, head, 1);
+            } else if (tv.ends == 1 && t > 7000ul) {
+                float up[4] = { tv.end[0], tv.end[1], tv.end[2] + 2.f, 0.f };
+                logmsg("INFO", "travel: still no ground: to the end of the GPS line, %.0f m from the waypoint", (double)ad_dist(tv.end, tv.to));
+                tv.ends = 2; tv.asked = now;
+                tv_place(up, tv.ehead, 1);
+            }
+            return;
+        }
         if (tv_has(TF_GROUND)) road[2] = z;
         road[2] += .8f;
         tv.moved = 1;
