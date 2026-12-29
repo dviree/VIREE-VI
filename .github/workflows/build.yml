@@ -43,12 +43,14 @@ jobs:
           python3 tools/leonida.py --check
           python3 tools/calls.py --check
           python3 tools/eyes.py --check
+          python3 tools/phone.py --check
           python3 tests/emulate_payload.py
           python3 tests/emulate_station.py
           python3 tests/emulate_focus.py
           python3 tests/emulate_leonida.py
           python3 tests/emulate_calls.py
           python3 tests/emulate_eyes.py
+          python3 tests/emulate_phone.py
           python3 tests/check_npc_rvas.py
           python3 tests/emulate_b3.py
           gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o /tmp/xp_ptw -lpthread && /tmp/xp_ptw

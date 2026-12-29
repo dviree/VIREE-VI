@@ -371,12 +371,13 @@ static void ht_home(uint32_t pid, uint64_t base, unsigned long now) { /* back to
     ht_drop();
     tv_begin(now);
 }
+static int ph_open(void); /* phone.h: the phone is up, the buttons are for that */
 static uint32_t pd_down(void) { /* what has been pressed since the last look */
     uint16_t v = 0, w;
-    if (!ad.pad || rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) || !(v & ~0x2301)) return 0;
-    w = v & 0x2301; /* L2, R2 and Circle are cine.h's */
+    if (!ad.pad || ph_open() || rd(sc.pid, sc.base + SC_CTL + 2, &v, 2) || !(v & ~0x6301)) return 0;
+    w = v & 0x6301; /* L2, R2 and Circle are cine.h's, Cross is phone.h's */
     wr(sc.pid, sc.base + SC_CTL + 2, &w, 2);
-    return v & ~0x2301u;
+    return v & ~0x6301u;
 }
 static void ht_tick(uint32_t pid, uint64_t base, unsigned long now) {
     uint64_t r[2];

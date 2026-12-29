@@ -476,6 +476,11 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("cinematic_drive", v);
     }
+    if (web_q(q, "phone", v, sizeof(v)) && (v[0] == '0' || v[0] == '1') && g_phone != (uint32_t)(v[0] - '0')) {
+        g_phone = (uint32_t)(v[0] - '0');
+        v[1] = 0;
+        cfg_set("phone_menu", v);
+    }
     if (web_q(q, "flash", v, sizeof(v)) && v[0] >= '0' && v[0] <= '2' && g_flash != (uint32_t)(v[0] - '0')) {
         g_flash = (uint32_t)(v[0] - '0');
         v[1] = 0;

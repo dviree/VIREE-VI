@@ -114,6 +114,7 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "auto_indicators", &g_ind, 1, 1, "1 = our own driver signals turns and lane changes" } };
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
+static uint32_t g_phone = 1; /* phone.h: phone_menu: VIREE VI in the game's phone, in the place of News */
 static uint32_t g_cine = 1; /* cine.h: cinematic_drive: 0 no, 1 a fourth speed, 2 in place of the game's */
 static uint32_t g_quiet = 0; /* siren.h: quiet_siren */
 static uint32_t g_way = 1; /* traffic makes way: 0 never, 1 Auto Drive, 2 the player's own driving too */
@@ -177,7 +178,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    g_ad_type = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < 9; i++) *HP_CFG[i].v = HP_CFG[i].own;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
@@ -221,7 +222,8 @@ static int config_save(void) {
                "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
                "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n"
-               "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash, g_quiet, g_cine);
+               "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n"
+               "# phone_menu: VIREE VI in the game's phone, in the place of News: 1 = yes, 0 = no\nphone_menu=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_flash, g_quiet, g_cine, g_phone);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source: at start, after a game, every 10 min\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -257,7 +259,7 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 45, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 46, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -304,6 +306,7 @@ static int config_load(void) {
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
         else if (help_key(p, v)) missing--;
         else if (!strcmp(p, "hotel_travel")) { g_hotel = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "phone_menu")) { g_phone = v != 0; missing--; }
         else if (!strcmp(p, "cinematic_drive")) { g_cine = v <= 2 ? v : 1; missing--; }
         else if (!strcmp(p, "quiet_siren")) { g_quiet = v == 1; missing--; }
         else if (!strcmp(p, "auto_flash")) { g_flash = v <= 2 ? v : 2; missing--; }
@@ -1121,6 +1124,7 @@ int main(void) {
                     logmsg("INFO", "GTA VI pid %u exited %lu s after its start%s", pid, (now - seen_at) / 1000ul,
                            g_late_n ? ", before the patches that wait 45 s" : "");
                     focus_gone(pid, now);
+                    ph_gone();
                 }
                 g_late_n = 0;
                 pid = 0; base = 0;

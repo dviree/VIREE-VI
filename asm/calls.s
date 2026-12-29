@@ -1,9 +1,10 @@
 # The ELF's way to ask one of the game's own script functions something (payload/calls.h). The game's script thread runs
 # it, at the end of GET_ENTITY_COORDS (which scripts call many times a frame): that function's last jump comes here.
-#   CTL   +0 u16 state: 1 asked (the ELF), 2 running, 3 done (the game)   +2 u16 1: a stick or trigger was pressed; the D-pad's and triangle's own bits
+#   CTL   +0 u16 state: 1 asked (the ELF), 2 running, 3 done (the game)   +2 u16 1: a stick or trigger was pressed; the buttons' own bits
 #         +4 u32 the function's RVA, 0 = the vehicle's part list (0 when it has none)   +8 u64 PADR's own way on
 #   ARGS  48 bytes: arguments +00 .. +30, the first 16 are the answer afterwards
 #   TAIL  4 x u32: arguments +30, +38, +40, +48   (+50 is always 7.5 and +58 -1.0)
+#   PADBLK u32: buttons that the game does not get
 # No numbers are read out of the code: the console cannot (v2.0.25).
         .intel_syntax noprefix
         .text
@@ -66,23 +67,27 @@ _start: cmp  word ptr [rip + CTL], 1
 9:      leave
         ret
 
-# scePadReadState while Auto Drive drives: notes a stick or trigger that is really pressed (bit 0) and the buttons, changes nothing
+# scePadReadState while Auto Drive drives or the phone's menu is in: notes a stick or trigger that is really pressed (bit 0) and the
+# buttons. Keeps from the game only what PADBLK asks for (payload/phone.h: the buttons that are for the menu), else nothing is changed
         .globl padr
-        .org 0x110, 0xcc
+        .org 0x10c, 0xcc
 padr:   push rbx
         mov  rbx, rsi
         call qword ptr [rip + PADNEXT]
         test eax, eax
         jnz  2f
-        mov  ecx, dword ptr [rbx]       # the buttons: R3 4, D-pad 0x10 .. 0x80, L2 0x100, R2 0x200, circle 0x2000, triangle 0x1000
-        and  ecx, 0x33f4
-        or   word ptr [rip + PADHIT], cx
-        mov  ecx, dword ptr [rbx + 4]   # the left stick: 64 .. 191 is at rest
-        sub  cx, 0x4040
-        test cx, 0x8080
+        mov  ecx, dword ptr [rbx]       # the buttons: R3 4, D-pad 0x10 .. 0x80, L2 0x100, R2 0x200, triangle 0x1000, circle 0x2000, cross 0x4000
+        and  ecx, 0x73f4
+        mov  edx, dword ptr [rbx + 4]   # the left stick: 64 .. 191 is at rest
+        sub  dx, 0x4040
+        test dx, 0x8080
         jnz  1f
         test word ptr [rbx + 8], 0xc0c0 # L2, R2 from 64 on
-        jz   2f
-1:      or   byte ptr [rip + PADHIT], 1
+        jz   3f
+1:      inc  ecx
+3:      or   word ptr [rip + PADHIT], cx
+        mov  ecx, dword ptr [rip + PADBLK]
+        not  ecx
+        and  dword ptr [rbx], ecx
 2:      pop  rbx
         ret
