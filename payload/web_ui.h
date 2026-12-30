@@ -106,7 +106,7 @@ static const char XP_WEB_HTML[] =
     "  </div>\n"
     "  <div class=\"card\">\n"
     "    <h2>Police</h2>\n"
-    "    <div class=\"row\"><label>Flee the Cops automatically<small>With stars, Auto Drive flees first and then drives on</small></label><select id=\"gf\" onchange=\"adset()\"><option value=\"0\">Off</option><option value=\"1\">On</option></select></div>\n"
+    "    <div class=\"row\"><label>Flee the Cops automatically<small>With stars, Auto Drive flees first, with Rival AI, and then drives on</small></label><select id=\"gf\" onchange=\"adset()\"><option value=\"0\">Off</option><option value=\"1\">On</option></select></div>\n"
     "    <div class=\"bar\"><button class=\"btn sec\" id=\"adpol\" onclick=\"car('police')\">Read the police</button></div>\n"
     "  </div>\n"
     "  <div class=\"card\">\n"

@@ -5,6 +5,8 @@
  * of the nearest police car, 100 km far, 45 m/s, ability and aggressiveness 1, style AD_RECKLESS - all as LPDFR (lpdfrmod) has
  * a driver flee, its driveFlee. The roads chosen here are for when they have lost the player (2, 3), and when no police car near
  * has a driver, or that does not get the car away (all of it as the user wants it, 2026-12-29).
+ * Before all that comes the Rival AI (racers.h, gr_on; the user, 2026-12-30: "vid flee the cops så vill jag att race ska användas"): the driving that the
+ * others in a race have, from one of the roads chosen here to the next. When the car does not keep it, or it does not get away, it goes as above.
  * The places are from the game's own program; each is checked by the id its code holds.
  */
 #define FL_STARS 0x06adb5f0u  /* GET_PLAYER_WANTED_LEVEL(ped) */
@@ -22,7 +24,7 @@ static struct {
     uint32_t pid; int in, then, type, stars, none, evade, tries, picks, ncop, cops;
     unsigned long look, ask, picked;
     int mis, asked, lost; uint32_t fn; uint64_t obj[FL_COPS], from; /* mis: 0 = to be tried, 1 = it drives, 2 = given up this time, -1 = not in this game */
-    float cop[FL_COPS][2], mid[2], wide, dir[2], was[2]; int known;
+    float cop[FL_COPS][2], mid[2], wide, dir[2], was[2], begun; int known;
 } fl;
 
 static int fl_open(void) {
@@ -99,7 +101,7 @@ static int fl_mission(const float at[4], unsigned long now) {
     uint64_t r[2];
     int skip = 0, k = -1, bad;
     float d;
-    if (fl.mis < 0 || fl.mis == 2 || fl.evade != 1) return 0;
+    if (fl.mis < 0 || fl.mis == 2 || fl.evade != 1 || gr_on()) return 0;
     if (!fl.fn) {
         gw_find((const uint64_t[]){ FL_ID_MISSION }, &fl.fn, 1);
         logmsg(fl.fn ? "OK" : "WARN", "police: the game's own flight is at %08x", fl.fn);
@@ -178,7 +180,7 @@ static int fl_pick(const float at[4], unsigned long now) {
     if (!got) { to[0] = at[0] + D[first][0] * 300.f; to[1] = at[1] + D[first][1] * 300.f; }
     ad_target(to, at);
     ad.tries = tries; /* one that is stuck stays stuck */
-    fl.picked = now;
+    fl.picked = now; fl.begun = ad_dist(to, at);
     if (fl.picks++ < 40) logmsg("INFO", "police: %d stars, %d police cars near, search area %.0f m: away, %.0f m%s", fl.stars, fl.ncop, fl.known ? (double)fl.wide : 0., (double)ad_dist(to, at), got ? "" : " (no road found there)");
     return ad_task() ? -1 : 0;
 }
@@ -190,7 +192,8 @@ static int fl_ask(void) {
     return fl.stars;
 }
 static int fl_go(int then, const float at[4], unsigned long now) {
-    fl.then = then; fl.type = ad.wants ? ad.wants : (int)ad.type;
+    fl.then = then; fl.type = ad.wants ? ad.wants : ad.rival ? AD_RIVAL : (int)ad.type;
+    ad.rlost = 0; ad.straight = 0;
     ow_off();
     if (fl.mis > 0) fl.mis = 0;
     fl.asked = 0;
@@ -200,6 +203,7 @@ static int fl_go(int then, const float at[4], unsigned long now) {
     if (ad.type != AD_MAX) ad.type = AD_PARTNER;
     if (ad.ap < 0) ad.ap = 0;
     ad.mode = AD_FLEE;
+    if (gr_on()) { ad.ap = 0; sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); sc_ent(SC_AGGR, ad.me, sc_f(1.f), NULL); logmsg("OK", "police: away from them with the Rival AI"); }
     ad_say("OK", "the police: away from them");
     fl.lost = 0;
     fl_seen();
@@ -272,6 +276,7 @@ static int fl_tick(const float at[4], unsigned long now) {
     }
     if (left > 130.f && now - fl.picked < 30000ul && !((why || ad.tries >= 3) && now - fl.picked > 7000ul)) return 0;
     if (ad.backing) return 0;
+    if (gr_on() && (ad.tries >= 3 || (now - fl.picked >= 30000ul && left > fl.begun - 100.f))) { gr_lost(GR_TASK, "does not get away"); ad.tries = 0; }
     if (fl_where() || fl_pick(at, now)) fl.picked = now - 25000ul; /* paused: soon again */
     return 1;
 }

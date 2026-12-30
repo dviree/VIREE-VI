@@ -1,10 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Races: Rival AI is the only driver.** Press Drive the race; there is nothing to choose any more.
-- **Fixed: Rival AI lost the car while it was in the lead** when it was started again in the middle of a race.
+- **Flee the Cops drives with Rival AI**, the same driving that the others in a race have. If the car does not keep it, the way it fled before takes over.
+- **R1 and L1 turn the page** in VIREE VI's menu in the phone.
 
-Rival AI in races has been confirmed on a console, the fix has not.
+Not confirmed on a console yet.
 
 ## Download
 Use **one** of them, not both:

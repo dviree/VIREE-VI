@@ -11,11 +11,12 @@ static struct { uint32_t pid; float plus, was[2]; struct ent car, me; int able, 
 #define GR_DRIVER 0x06c4f540u
 #define GR_TRIES 4
 /* On the road, to the waypoint (driving type Rival AI): only the one with a goal, as nothing else tells it where to. First with Jason's style, which has the GPS
- * route in it, then with the rivals' own; after both, Jason for the rest of that drive. Whether it follows roads without a race isn't known. */
+ * route in it, then with the rivals' own; after both, Jason for the rest of that drive. Whether it follows roads without a race isn't known.
+ * Away from the police it is the first choice whatever the type for the road is (the user, 2026-12-30), from one road of flee.h to the next. */
 #define GR_ROAD 2
 static int gr_goal(void) { return ad.mode != AD_RACE || gr.way == 1; }
 static int gr_on(void) {
-    if (ad.mode == AD_RACE ? ad.rp != RP_RACER + 1 : !(ad.mode == AD_WAY && ad.rival && !ad.slow && !ad.straight && !ad.hands && ad.rlost < GR_ROAD)) return 0;
+    if (ad.mode == AD_RACE ? ad.rp != RP_RACER + 1 : !((ad.mode == AD_FLEE || (ad.mode == AD_WAY && ad.rival && !ad.slow)) && !ad.straight && !ad.hands && ad.rlost < GR_ROAD)) return 0;
     if (gr.pid != sc.pid) { memset(&gr, 0, sizeof gr); gr.pid = sc.pid; }
     if (!gr.in) {
         gr.in = sc_is(GR_CAR, 0x23a, 0x1f53806e0a62c08eull) && sc_is(GR_DRIVER, 0x349, 0xcab5b4fc7cb24446ull) ? 1 : -1;
@@ -27,7 +28,7 @@ static void gr_new(void) { gr.lost = gr.held = gr.away = 0; } /* a race begins; 
 static int gr_ask(void) {
     uint64_t q[2], ai;
     uint32_t p[2];
-    uint32_t style = ad.mode != AD_RACE && !ad.rlost ? AD_PT_FLAGS : 0;
+    uint32_t style = ad.mode == AD_RACE || ad.rlost ? 0 : ad.mode == AD_FLEE ? AD_PT_FLAGS & ~AD_GPS : AD_PT_FLAGS;
     if (!gr_goal() && ad.ap == 2 && ad_kind(ln_task(ad.car, &ai), p) == GR_TASK) return 0; /* it goes on by itself */
     memcpy(q, ad.to, 16);
     int no = gr_goal() ? sc_call(GR_DRIVER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, q[0], q[1], style, 0 }, NULL) : sc_ent(GR_CAR, ad.car, 0, NULL);
@@ -44,8 +45,8 @@ static void gr_lost(uint32_t kind, const char *why) {
     gr.held = gr.away = 0;
     if (ad.mode != AD_RACE) {
         ad.rlost++;
-        logmsg("WARN", "rival AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ": Speed it up (Jason) for this drive");
-        if (ad.rlost == GR_ROAD) notify_raw("VIREE VI | Rival AI does not hold here: Speed it up drives");
+        logmsg("WARN", "rival AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ad.mode == AD_FLEE ? ": the game's own flight and Speed it up (Jason)" : ": Speed it up (Jason) for this drive");
+        if (ad.rlost == GR_ROAD && ad.mode != AD_FLEE) notify_raw("VIREE VI | Rival AI does not hold here: Speed it up drives");
         sc_ent(SC_VCLEAR, ad.car, 0, NULL);
         ad.ap = 0; ad.aplost = 0;
         return;

@@ -8,7 +8,7 @@
 #define PH_MAGIC 0x4e4f4850u
 enum { PH_NOPS = 560, PH_NARGS = 500, PH_NVALS = 37, PH_NSLOTS = 32, PH_HTML = 192,
        PH_OPS = 0x40, PH_STR = 0x8c80, PH_CELL = 0x8f40, PH_VAL = 0x9080, PH_ARG = 0x9780, PH_TXT = 0xf600, PH_HEAD = 0x10f00, PH_SIZE = 0x11000 };
-enum { PB_UP = 0x10, PB_RIGHT = 0x20, PB_DOWN = 0x40, PB_LEFT = 0x80, PB_CIRCLE = 0x2000, PB_CROSS = 0x4000, PB_ALL = 0x60f0 };
+enum { PB_UP = 0x10, PB_RIGHT = 0x20, PB_DOWN = 0x40, PB_LEFT = 0x80, PB_L1 = 0x400, PB_R1 = 0x800, PB_CIRCLE = 0x2000, PB_CROSS = 0x4000, PB_ALL = 0x6cf0 };
 enum { PS_X, PS_Y, PS_W, PS_H, PS_ALPHA, PS_BGC, PS_SCALEX, PS_ROOT, PS_TEXT, PS_ADD, PS_REMOVE, PS_VISIBLE, PS_BG, PS_EMBED, PS_HTML,
        PS_MULTI, PS_SELECT, PS_MOUSE, PS_TAB, PS_SHAPE, PS_GFX, PS_CLEAR, PS_FILL, PS_ELLIPSE, PS_END, PS_MOVE, PS_LINE, PS_STRS };
 static const char *const PH_WORDS[PS_STRS] = { "x", "y", "width", "height", "alpha", "backgroundColor", "scaleX", "root", "flash.text.TextField",
@@ -302,8 +302,8 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
 }
 static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
 static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
-    static const char *const hint[PR_N] = { "X Start   O Back", "L/R Change   O Back", "X Start   O Back", "X Start   O Back", "X Start   O Back",
-        "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
+    static const char *const hint[PR_N] = { "X Start   R1 Page   O Back", "L/R Change   R1 Page   O Back", "X Start   R1 Page   O Back", "X Start   R1 Page   O Back", "X Start   R1 Page   O Back",
+        "L/R Pick   X Do   R1 Page   O Back", "L/R Pick   X Do   R1 Page   O Back", "L/R Pick   X Do   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "L/R Change   R1 Page   O Back", "X Stop   R1 Page   O Back" };
     char v[64];
     int run = ad.mode != AD_OFF;
     if (ph.row < ph.top) ph.top = ph.row;
@@ -336,7 +336,7 @@ static void ph_page(void) { /* as the source's: a head with a count, five rows, 
     size_t len = strlen(v);
     ph_text(20, 816, 472, 68, "center", len >= 46 ? 18 : len >= 36 ? 20 : len >= 30 ? 23 : 26, run ? "34C759" : "8E919B", v);
     ph_back(0x16171d);
-    ph_text(20, 896, 472, 62, "center", 26, "A1A5B0", hint[ph.row]);
+    ph_text(20, 896, 472, 62, "center", 24, "A1A5B0", hint[ph.row]);
     ph_back(0x16171d);
 }
 static void ph_shape(int sel) { /* our icon over the one of News: a disc with VI in it */
@@ -427,6 +427,11 @@ static void ph_press(uint32_t k, unsigned long now) {
     if (k & PB_UP) ph.row = (ph.row + PR_N - 1) % PR_N;
     else if (k & PB_DOWN) ph.row = (ph.row + 1) % PR_N;
     if (k & (PB_UP | PB_DOWN)) { pr_typed(); return; }
+    if (k & (PB_L1 | PB_R1)) { /* a page on or back, round at the ends (the user, 2026-12-30) */
+        int n = (PR_N + PH_ROWS - 1) / PH_ROWS, p = (ph.row / PH_ROWS + (k & PB_R1 ? 1 : n - 1)) % n;
+        ph.row = p * PH_ROWS; ph.top = ph.row > PR_N - PH_ROWS ? PR_N - PH_ROWS : ph.row;
+        pr_typed(); return;
+    }
     if (!d && !(k & PB_CROSS)) return;
     switch (ph.row) {
     case PR_TYPE: g_ad_type = PR_T[(pr_type() + (d < 0 ? PR_TN - 1 : 1)) % PR_TN].t; ph.type_at = now; return;
