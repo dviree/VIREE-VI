@@ -62,12 +62,19 @@ jobs:
           if [ "$TESTED" = 1 ]; then bash -c "$ELF"; else bash tests/all.sh "$ELF"; fi
           sha256sum payload/VIREE_VI.elf
 
+      - name: FGNG without its logo and name (tools/fgng_quiet.py)
+        run: |
+          curl -fsSL --retry 3 -o /tmp/fgng.elf https://github.com/johnnybarroso/ps5-fgng-gta6-ppsa01547/releases/download/v1.0.0-lsfg4/FGNG-GTA6-PPSA01547-01.003.001-LSFG4.elf
+          python3 tools/fgng_quiet.py /tmp/fgng.elf payload/FGNG_quiet.elf
+          python3 tests/emulate_fgng.py /tmp/fgng.elf
+
       - uses: actions/upload-artifact@v4
         with:
           name: PPSA38500.xml
           path: |
             src/PPSA38500.xml
             payload/VIREE_VI.elf
+            payload/FGNG_quiet.elf
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
@@ -76,7 +83,7 @@ jobs:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
         run: |
           [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $TAG"; exit 1; }
-          gh release create "$TAG" src/PPSA38500.xml payload/VIREE_VI.elf \
+          gh release create "$TAG" src/PPSA38500.xml payload/VIREE_VI.elf payload/FGNG_quiet.elf \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
             --notes-file .github/release-notes.md
@@ -89,12 +96,19 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os, datetime
           tag, repo = os.environ['TAG'], os.environ['GITHUB_REPOSITORY']
-          sha = hashlib.sha256(open('payload/VIREE_VI.elf', 'rb').read()).hexdigest()
           j = json.load(open('repo.json'))
+          if not any(p['filename'] == 'FGNG_quiet.elf' for p in j['payloads']):
+              j['payloads'].insert(1, {'id': 'fgng-quiet', 'name': 'FGNG (no logo)', 'filename': 'FGNG_quiet.elf', 'url': '', 'checksum': '',
+                  'description': "FGNG Community v1.0.0-lsfg4 without its logo and name on the screen: only its frame generation. Load it instead of FGNG Community, before VIREE VI. Settings on port 8111 of the PS5. GPL-3.0-or-later.",
+                  'version': tag, 'last_update': '', 'category': 'Game Patches',
+                  'author': 'Swordpdf, bsk193, jamesst20, johnnybarroso; changed by dviree'})
           for p in j['payloads']:
-              if p['filename'] == 'VIREE_VI.elf':
+              if p['filename'] in ('VIREE_VI.elf', 'FGNG_quiet.elf'):
+                  sha = hashlib.sha256(open('payload/' + p['filename'], 'rb').read()).hexdigest()
+                  if p['filename'] == 'FGNG_quiet.elf' and p['checksum'] == sha:
+                      continue  # the same file: no update to offer
                   p.update(version=tag, checksum=sha, last_update=datetime.date.today().isoformat(),
-                           url=f'https://github.com/{repo}/releases/download/{tag}/VIREE_VI.elf',
+                           url=f'https://github.com/{repo}/releases/download/{tag}/' + p['filename'],
                            details_url=f'https://github.com/{repo}/releases/tag/{tag}',
                            source=f'https://github.com/{repo}')
           open('repo.json', 'w').write(json.dumps(j, indent=2) + '\n')

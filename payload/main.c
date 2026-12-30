@@ -146,7 +146,7 @@ static const struct { const char *key; uint32_t *v, least, most, own; const char
     { "auto_slide_grip", &g_ai_slide, 0, 1, 1, "1 = the car slides less, for you and for Auto Drive (slide grip x1.5 at least)" } };
 static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
-static uint32_t g_racer = 3; /* calls.h, RP: who drives the race: RP_RACER, Rival AI, and nobody else to choose (the user, 2026-12-30) */
+static uint32_t g_racer = 3; /* calls.h, RP: who drives the race: RP_RACER, Race AI, and nobody else to choose (the user, 2026-12-30) */
 static uint32_t g_rival = 1; /* rubber.h: how fast they may be: 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard (easy: the user, 2026-12-29) */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_phone = 1; /* phone.h: phone_menu: VIREE VI in the game's phone, in the place of News */
@@ -163,10 +163,13 @@ static const char *ad_key(uint32_t t);
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
+static uint32_t rd_had_shuffle(void); /* radio.h */
+static uint32_t g_shuffle = 1; /* radio_shuffle: the songs of a playlist in a random order */
 /* radio_station: the music as a station on the radio wheel (station.h), on */
 static uint32_t g_station = 1;
 /* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
 static uint32_t g_pro_auto = 1;
+static uint32_t g_fg_hide = 1; /* fgng_hidden: fg.h, fg_hide */
 static int xp_is_pro(void);
 /* 1 while FGNG (ps5-fg-ng.elf) runs beside this ELF (fg.h) */
 static int g_fg_on;
@@ -218,9 +221,9 @@ static void config_defaults(void) {
     for (int i = 0; i < HP_N; i++) *HP_CFG[i].v = HP_CFG[i].own;
     for (int i = 0; i < RA_N; i++) *RA_CFG[i].v = RA_CFG[i].own;
     g_auto_update = 1;
-    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
+    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1; g_shuffle = 1;
     g_web = 1;
-    g_pro_auto = 1;
+    g_pro_auto = 1; g_fg_hide = 1;
 }
 
 /* the page Car, Cheats: all off until the user turns them on (the user, 2026-12-30) */
@@ -276,12 +279,14 @@ static int config_save(void) {
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
                "# radio_station: 1 = your music as a station on the car radio's wheel, always on unless you turn it off (needs custom_radio=1, radio_mode is not used)\n"
                "radio_station=%u\n"
+               "# radio_shuffle: 1 = the songs of a playlist (a folder) in a random order, 0 = by name\nradio_shuffle=%u\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:4206/\nweb_ui=%u\n\n",
-            g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_web);
+            g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_shuffle, g_web);
     fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, our patches go in through it at the\n"
                "# game's start ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
-               "pro_auto=%u\n\n", g_pro_auto);
+               "pro_auto=%u\n"
+               "# fgng_hidden: 1 = FGNG's QR code and its tabs in the game's Settings are off; its settings are on http://<PS5 IP>:8111/\nfgng_hidden=%u\n\n", g_pro_auto, g_fg_hide);
     fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n"
@@ -305,7 +310,7 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 54 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0, cheats = 0;
+    int missing = (int)XP_GROUP_COUNT + 56 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0, cheats = 0, shuf = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -326,9 +331,11 @@ static int config_load(void) {
         else if (!strcmp(p, "custom_radio")) { g_radio = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
         else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
+        else if (!strcmp(p, "radio_shuffle")) { g_shuffle = v ? 1 : 0; shuf = 1; missing--; }
         else if (!strcmp(p, "radio_station")) { g_station = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "frame_gen")) { } /* old key: no frame generation in this ELF any more */
+        else if (!strcmp(p, "fgng_hidden")) { g_fg_hide = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
@@ -370,6 +377,7 @@ static int config_load(void) {
     if (!g_pl_flags) PL_MEASURED(); /* a file from before it was known */
     /* a config from before leonida_weather_fix: Markov was on by default there and would keep the fix resting */
     if (!seen_wf && g_markov) { g_markov = 0; logmsg("INFO", "weather_markov=0: Leonida's weather fix is the default now (set it to 1 again if you want it)"); }
+    if (!shuf) g_shuffle = rd_had_shuffle(); /* a config.txt from before it */
     /* up to v2.0.16 the ELF itself wrote radio_station=0 when the game ended early: on again, once */
     /* a file from up to v2.0.130: what was on there goes off, once */
     if (!cheats) {

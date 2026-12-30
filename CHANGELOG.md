@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.134
+
+- **Radio: playlists and shuffle** (the user: "fixa radion du missade mycket"): every folder is a playlist, picked on the page Radio (or in VI Radio, FruitBasket port12); each keeps its place. The player could do that all along (`folder k`, `folders.txt`), nothing asked for it. `radio_shuffle` (on; an older config.txt takes it from the player's radio.txt): changing it starts the player anew. `/api/lists`, `/api/radio?list=`, `c=nextlist|prevlist`, `shuffle=`. Not confirmed on a console.
+- **FGNG's QR code and its tabs in the game's Settings are off** (the user; `fgng_hidden=1`, page Game): FGNG's own `web_qr=0` and `game_menu=0`, written before a game starts. Its web page (port 8111) stays. Turned off again it puts both back.
+- **FGNG without its logo and name** (the user: "only its function"): `FGNG_quiet.elf`, FGNG Community v1.0.0-lsfg4 with five small changes (`tools/fgng_quiet.py`, test `tests/emulate_fgng.py`): no logo after the loading screens, no banner at the start, none of its news as notifications; what goes wrong is still shown, under the name FrameGen. A payload of its own in Payload Manager, in place of FGNG Community.
+- **Rival AI is called Race AI now** (the user). Its key in config.txt is still `rival`.
+
 ## v2.0.133
 
 - **Flee the Cops drives with Rival AI** (the user: "vid flee the cops så vill jag att race ska användas"): the driving that the others in a race have, from one road away from the police to the next, whatever the driving type for the road is. When the car does not keep it, or it does not get away in 30 s, twice, the game's own flight and Speed it up (Jason) do it as before. Not confirmed on a console.

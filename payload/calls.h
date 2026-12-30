@@ -187,7 +187,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     { "racing", "AutoDrive 2.0", 0, 0.f }, /* AD_RACING */
     { "five", "AutoDrive V", 0, 0.f }, /* AD_FIVE */
     { "racer", "AutoDrive Race", 0, 0.f },
-    { "leonida", "Leonida", 0x104083u, 0.f }, { "rival", "Rival AI", 0x44180014u, 0.f } }; /* AD_RACER */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
+    { "leonida", "Leonida", 0x104083u, 0.f }, { "rival", "Race AI", 0x44180014u, 0.f } }; /* AD_RACER */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
 #define AD_GPS 0x4000000u
 /* Jason or Lucia at the wheel with the player in the back seat, read from the game by kazby (PartnerDrive, notes only, no
  * code): the same call as RydeMe's; as usual pace 2, 35 m/s; hurried pace 3, 80 m/s, sent right after the usual one */
@@ -201,7 +201,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
 #define AD_FIVE 11        /* AutoDrive V: the same, and in a race it learns the bends, attacks and defends (own/racecraft.h) */
 #define AD_LEON 13       /* Leonida Menu's (leon.h; the user, 2026-12-30): the game's driver, to the waypoint and around, at a speed and with a style of the user's choice */
-#define AD_RIVAL 14      /* Rival AI on the road (the user, 2026-12-30: "kan vi ha den som autodrive"): Jason with ad.rival, so all that is done for him goes for it; racers.h, gr_on */
+#define AD_RIVAL 14      /* Race AI on the road (the user, 2026-12-30: "kan vi ha den som autodrive"): Jason with ad.rival, so all that is done for him goes for it; racers.h, gr_on */
 #define AD_RACER 12       /* AutoDrive Race (the user, 2026-12-30): AutoDrive V that drives nearer to what the car can do in a race */
 #define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver. Until it has the car the game's drives as the partner (the user's choice, v2.0.77; there it is the bold one with the racing setup) */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
@@ -224,7 +224,7 @@ static struct {
     int cine; /* cine.h: in the cinematic camera, in place of the game's own */
     int hands, taken; /* Semi Auto Drive: 1 = the player drives and it waits, 2 = the game still has to let the task go; how often */
     int rp; /* 1 + who drives this race (RP), 0 = the type that is chosen for the road */
-    int rival, rlost; /* the driving type Rival AI is chosen; how often it did not hold on this drive */
+    int rival, rlost; /* the driving type Race AI is chosen; how often it did not hold on this drive */
     int leads; unsigned long leadto; /* so often because the game did not take his task; not handed over before leadto */
     int lead; unsigned long nolead; /* race.h, rc_lead: our own driver drives it off, 1 = now; not again before nolead */
     int near; /* hit: when it crashed, 0 = it drives again */
@@ -239,11 +239,11 @@ static uint32_t ad_pick(int t) { return t == AD_LEON || t == AD_RIVAL ? (uint32_
 #define RP_N 4
 #define RP_LINES 255
 #define RP_JASON 2 /* Speed it up Race: Jason's driving with more car under him, see racers.h and helps.h */
-#define RP_RACER 3 /* Rival AI: the driving that the others in a race have, racers.h gr_* */
+#define RP_RACER 3 /* Race AI: the driving that the others in a race have, racers.h gr_* */
 #define RP_GAMES(rp) ((rp) > RP_JASON) /* ad.rp: one of the game's own two */
 static const struct { const char *name, *tag; uint8_t type, craft, plus; } RP[RP_N] = {
     { "AutoDrive Race", "Race", AD_RACER, 2, RP_LINES }, { "Aggressive", "Rough", AD_RACER, 4, RP_LINES }, { "Speed it up Race", "Speed", AD_PARTNER, 0, 10 },
-    { "Rival AI", "Rival", AD_PARTNER, 0, 10 } };
+    { "Race AI", "Race AI", AD_PARTNER, 0, 10 } };
 static uint32_t ad_chosen(void) { return ad.mode == AD_RACE && ad.rp ? RP[g_racer % RP_N].type : g_ad_type; }
 static int rp_plus(float want); static void rp_look(unsigned long now); /* racers.h */
 static const char *ad_key(uint32_t t) { return AD[t < 15 ? t : 0].key; }
@@ -724,7 +724,7 @@ static void ad_tick(unsigned long now) {
         float near = ad.type && ad.type != 2 ? 22.f + v * v / 9.f : 80.f;
         near = near < 80.f ? 80.f : near > (v > 80.f ? 400.f : 240.f) ? (v > 80.f ? 400.f : 240.f) : near;
         if (!ad.slow && left < near && (ad.type || g_ad_kmh > 40)) {
-            if (gr_on()) { ad.slow = 1; ad.ap = 0; sc_ent(SC_VCLEAR, ad.car, 0, NULL); logmsg("INFO", "rival AI: %.0f m left: Speed it up's driver brakes for it", (double)left); ad_task(); return; } /* it has one speed only */
+            if (gr_on()) { ad.slow = 1; ad.ap = 0; sc_ent(SC_VCLEAR, ad.car, 0, NULL); logmsg("INFO", "race AI: %.0f m left: Speed it up's driver brakes for it", (double)left); ad_task(); return; } /* it has one speed only */
             ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
     if (le_other() && !ad.backing) { ad_task(); return; }
