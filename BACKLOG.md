@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.133** waits for a log of Flee the Cops with Rival AI ("police: away from them with the Rival AI", "on the road it …").
 0. **v2.0.132** waits for a log: Rival AI alone in a race against Hard with the cheats off (does it still win?), "race: found again on the course", and "nitrous: it does not light" (half of the tries, also with unlimited nitrous).
 0. **Drive to Waypoint from beside the road** (log, 12:41:50): 23 m beside the GPS line the own driver stood 5 s before it took the road beside it; the user gave up after 7 s. Could take that road at once.
 0. **Skip Trip glitch** (log of v2.0.123, to 12:49): after the trip at 12:42:04 the car stood until about 12:42:35, then was driven normally near -1780,5839: it did not fall through the ground. What the user saw is asked, not answered. v2.0.124 is out and logs "travel: the car is at ...". Skip Trip was then tried with R3 alone about 10 times (12:42:56-12:43:23): only D-pad Left and R3 together start it.
