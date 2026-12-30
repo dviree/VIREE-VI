@@ -16,7 +16,7 @@
 #include "../own.h"
 #include "pilot.h"
 #include "course.h"
-#include "learned.h"
+#include "ghost.h"
 #include "racecraft.h"
 #include "wheels.h"
 #include "side_road.h"
@@ -66,7 +66,7 @@ struct Trip {
     Pos wp;
     double roadLeft = 0;
     bool gpsLost = false, race = false, over = false;  // over: not for people on foot
-    int craft = 0;                                     // 1: AutoDrive V: what racecraft.h knows, in a race; 2: AutoDrive Race: that, and nearer to what the car can do
+    int craft = 0;                                     // 1: AutoDrive V: what racecraft.h knows, in a race; 2: AutoDrive Race: that, and nearer to what the car can do; 3: Formula GTA: on a practised line nothing slows it that was only seen from afar; 4: Aggressive: 2, and it pushes
 };
 
 uint64_t bits(double value) { const float f = float(value); uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -132,7 +132,8 @@ struct Trip g_now;
 bool coords(const Vehicle&, Pos* at) { return *at = g_frame.at, true; }
 Vec facing(const Vehicle&) { return g_frame.nose; }
 
-std::vector<gps::Other> g_others;
+bool g_ridesNarrow = false;  // one is on a motorcycle oneself
+std::vector<gps::Other> g_others, g_bikes;  // motorcycles are driven over, as people on foot are, by whoever isn't on one himself (the user, 2026-12-30)
 std::vector<Vec> g_route;
 std::vector<double> g_routeZ;
 double g_lookedAround = -9;
@@ -217,8 +218,8 @@ bool sitsInCar(const Entity& ped) {
     const Told* t = g_job->find(a);
     return t && t->good;
 }
-bool insideOther(const Pos& p) {
-    for (const gps::Other& o : g_others) {
+bool insideOne(const std::vector<gps::Other>& of, const Pos& p) {
+    for (const gps::Other& o : of) {
         const Vec to = Vec{p.x, p.y} - (o.at + o.velocity * std::clamp((g_job ? g_job->clock : g_clock) - g_lookedAround, 0., 1.));
         if (std::fabs(to.x) + std::fabs(to.y) > 25) continue;
         const Vec nose = gps::length(o.nose) > 0 ? o.nose : Vec{1, 0};
@@ -227,6 +228,7 @@ bool insideOther(const Pos& p) {
     }
     return false;
 }
+bool insideOther(const Pos& p) { return insideOne(g_others, p) || insideOne(g_bikes, p); }
 const char* g_solidWas = "";
 bool solidBetween(const Vehicle& mine, Pos from, const Pos& to, Pos* at = nullptr, bool people = false) {
     Entity without = mine;
@@ -433,7 +435,7 @@ struct OwnDriver {
         if (!g_controls.way || probing) return notGood = probing ? nullptr : badForTest(mine), findOut(t);
         if (!on) begin(t, mine.d);
 
-        planner.race = t.race && started, planner.eager = t.craft > 1 && planner.race;
+        planner.race = t.race && started, planner.eager = t.craft > 1 && planner.race, planner.rough = t.craft == 4;
         crafty = t.craft && planner.race, planner.feels = crafty && grips.sure;
         if (crafty && !astray && !joins) craft(mine);
         else line.gain.clear(), line.crest.clear(), bends.leave(), duel = {}, planner.push = 1, planner.lean = 0, planner.chase = 0;
@@ -500,7 +502,7 @@ struct OwnDriver {
         const bool was = rescue.on;
         if (rescue.wanted(trouble) && !was && notes++ < 300)
             log("own driver has to get out of something at %.0f, %.0f, %.0f: %.1f m beside the line, %.0f degrees off its way, %.0f m free ahead and %.0f behind, kept by %s", at.x, at.y, at.z, d,
-                trouble.aside * 180 / kPi, trouble.ahead, trouble.behind, *plan.why ? plan.why : "nothing"), explainWay();
+                trouble.aside * 180 / kPi, trouble.ahead, trouble.behind, *plan.why ? plan.why : "nothing"), explainWay(), explainOthers(at), remember(at);
         if (was && !rescue.on && notes++ < 300) log("own driver is back on its way");
         metres += speed * every;
         if (flatDist(at, anchor) > 15) anchor = at, anchored = g_clock;
@@ -512,6 +514,12 @@ struct OwnDriver {
     void craft(const pilot::Me& me) {
         char key[60];
         snprintf(key, sizeof key, g_course >= 0 ? "bends_%016llx_%d" : "bends_%016llx", static_cast<unsigned long long>(model), g_course);
+        // A bend that it doesn't know yet, where the others went through faster than it would: their speed, up to 15 % more than thought. After that its own laps count.
+        bends.others = [this](const racecraft::Bend& b) {
+            double off = 9;
+            const double v = theirSpeed(b.at, &off), pace = size_t(b.apex) < line.pace.size() ? line.pace[size_t(b.apex)] : 1;
+            return v > 0 && std::fabs(off) < 3.5 ? std::clamp(0.98 * v / std::max(std::sqrt(planner.grip / std::max(std::fabs(b.turn), 1e-4)) * pace, 1.), 1., 1.15) : 1;
+        };
         bends.open(key), bends.into(&line), racecraft::crestsOf(g_route, g_routeZ, &line);
         duel.look(g_clock, line, others, me, planner.grip);
         if (duel.lean != 0) {  // only where there is road for it
@@ -520,10 +528,18 @@ struct OwnDriver {
             if (i < slices.size() && slices[i].known && (~slices[i].paved & pilot::cells(std::fmin(edge, 0), std::fmax(edge, 0)))) duel.quit(g_clock), duel.news = nullptr;
         }
         // Behind, it drives nearer to what the car can do; a little at a time, and not right after it hit something.
-        const double chase = g_clock - hitAt < 5 ? 0 : std::clamp(double(g_own_chase), planner.eager ? 0.5 : 0., 1.);
+        const double chase = g_clock - hitAt < (planner.rough ? 1 : 5) ? 0 : std::clamp(double(g_own_chase), planner.rough ? 1. : planner.eager ? 0.5 : 0., 1.);
         planner.chase += std::clamp(chase - planner.chase, -0.05, 0.02);
         planner.push = duel.push, planner.lean = duel.lean;
         if (duel.news && notes++ < 300) log("own driver: %s", duel.news);
+    }
+    static double theirSpeed(Vec at, double* off) { ghost::Held h; return ghost::g_ghost.speed(at, off); }
+    // Got stuck, or hit something that is none of the others: the next time it goes the way of the others there.
+    void remember(const Pos& at) {
+        if (!crafty || astray || metres < 80) return;
+        for (const gps::Other& o : g_others) if (gps::length(o.at - Vec{at.x, at.y}) < 7 && gps::length(o.velocity) > 1.5) return;
+        ghost::Held h;
+        if (ghost::g_ghost.stuck({at.x, at.y}) && notes++ < 300) log("own driver: keeps in mind that something stands at %.0f, %.0f: the way of the others there, the next time", at.x, at.y);
     }
     // How far it is from the edge of the road on that side, m: below 0 when it is over it.
     double toEdge(double d, double side) const {
@@ -1023,7 +1039,7 @@ private:
             for (int i = 0; i < pilot::Car::kAt; i++) car.knows(i, std::clamp(n[i], 0.3, 3.));
             car.holds = std::clamp(n[4], 5., car.most), car.brakes = std::clamp(n[5], 4., 18.), car.pulls = std::clamp(n[6], 0.15, 3.2);
         }
-        hands.car = car, sharper = 1;
+        g_ridesNarrow = car.width < 1.2 && car.length < 3, hands.car = car, sharper = 1;
         if (notes++ < 300)
             log("car %016llx, %.1f m long, %.1f m wide, %.1f m high%s; %s", static_cast<unsigned long long>(model), car.length, car.width, size.height, size.measured ? "" : " (a guess: the game doesn't say)",
                 !isCar ? "the own driver leaves two wheels to the game's" : knows ? "how it handles is known from before" : "how it handles isn't known yet");
@@ -1077,7 +1093,7 @@ private:
         if (pose.v < 5) stoodAt = g_clock;
         if (again || notes++ >= 300) return;
         log("hit something at %.0f, %.0f, %.0f: from %.0f to %.0f km/h", at.x, at.y, at.z, (pose.v + gone) * 3.6, pose.v * 3.6);
-        explain();
+        explain(), explainOthers(at), remember(at);
     }
 
     // ---- Whether the car does what it is told ----
@@ -1307,7 +1323,7 @@ private:
             Struck struck;
             if (!loadedGround(b.x, b.y, z + 3, &far2) || far2 < z - 4) far2 = z;
             Ray ray = look(vehicle, {a.x, a.y, z + kBumper + 0.1}, {b.x, b.y, far2 + kBumper + 0.1}, &struck);
-            for (int k = 0; g_now.over && k < 4 && ray == Ray::Hit && struck.is == 3; k++) {  // past the people, to what stands behind them
+            for (int k = 0; g_now.over && k < 4 && ray == Ray::Hit && (struck.is == 3 || insideOne(g_bikes, struck.at)); k++) {  // past the people and the motorcycles, to what stands behind them
                 const Pos on = struck.at;
                 const Entity who = struck.what;
                 struck = Struck();
@@ -1426,6 +1442,7 @@ private:
         for (size_t i = 0; i < which.size(); i++) {
             const Scan& s = scans[which[i]];
             slices[i] = s.is, slices[i].solid = shifted(s.is.solid, by[i]), slices[i].maybe = shifted(s.is.maybe, by[i]), slices[i].paved = shifted(s.is.paved, by[i]);
+            if (g_now.craft == 3 && g_course >= 0) slices[i].maybe = 0;  // that line was driven: what is really there shows from nearby
             const pilot::Cells all = slices[i].solid | slices[i].maybe;
             edges[0].push_back(99), edges[1].push_back(99);
             for (int c = pilot::kMiddle + 5; c < pilot::kCells; c++) if (all >> c & 1) { edges[0].back() = (c - pilot::kMiddle) * pilot::kCell; break; }
@@ -1616,6 +1633,18 @@ private:
     Vec dontPush;
     struct { bool good = false, car = false; Pos at; Vec nose; double free = 0, half = 0, behind = 10, ahead = 10; } felt;
 
+    // For the log: who is near.
+    void explainOthers(const Pos& at) const {
+        const Vec nose{std::cos(pose.nose), std::sin(pose.nose)};
+        int lines = 0;
+        for (const gps::Other& o : g_others) {
+            const Vec to = o.at - Vec{at.x, at.y};
+            const double ahead = gps::dot(to, nose), beside = gps::dot(to, gps::leftOf(nose));
+            if (ahead < -4 || ahead > 16 || std::fabs(beside) > 6 || lines++ > 3) continue;
+            log("  a vehicle %.1f m ahead and %.1f m to the left, %.1f m long, %.0f km/h, %.0f degrees across", ahead, beside, o.length, gps::length(o.velocity) * 3.6, std::fabs(std::atan2(gps::dot(gps::leftOf(nose), o.nose), gps::dot(nose, o.nose))) * 180 / kPi);
+        }
+    }
+
     // For the log: what it takes the next metres of the road for, and since when.
     void explainWay() const {
         double s0 = 0, d0 = 0;
@@ -1782,7 +1811,9 @@ void lookAround() {
         log("own driver: %d vehicles in the game's list; which way they point %s", n, g_noseFits ? "is known" : "is not where it was: taken from how they move");
     }
     const double ownRoad = roadHeight(at.x, at.y);
-    g_others.clear();
+    g_others.clear(), g_bikes.clear();
+    const auto narrow = [](const Known& k) { return k.state == 1 && k.size.width < 1.2 && k.size.length < 3; };
+    const bool rides = g_ridesNarrow || narrow(sizeOf(g_cars[0]));
     for (int i = 1; i < n; i++) {
         const own_car& c = g_cars[size_t(i)];
         const Vec is{c.at[0], c.at[1]}, to = is - Vec{at.x, at.y};
@@ -1800,8 +1831,9 @@ void lookAround() {
         const Vec velocity = over > 0.05 ? (is - seen->was.front().second) * (1 / over) : Vec();
         Vec way = g_noseFits ? Vec{c.way[0], c.way[1]} : gps::length(velocity) > 1 ? velocity : Vec();
         way = gps::length(way) > 0.2 ? way * (1 / gps::length(way)) : Vec();
-        const Size size = sizeOf(c).size;
-        g_others.push_back({is, velocity, way, size.length, size.width});
+        const Known& known = sizeOf(c);
+        const Size size = known.size;
+        (g_now.over && !rides && narrow(known) ? g_bikes : g_others).push_back({is, velocity, way, size.length, size.width});
     }
     g_seen.erase(std::remove_if(g_seen.begin(), g_seen.end(), [&](const Seen& s) { return now - s.when > 2; }), g_seen.end());
     g_lookedAround = now;
@@ -2018,6 +2050,15 @@ bool g_knew = false;
 size_t g_courseMany = 0;  // the points of it once round
 void takeCourse() {
     double off = 0;
+    { ghost::Held h; ghost::g_ghost.open(g_route, g_routeZ); }
+    struct Theirs {  // whichever way it leaves here
+        ~Theirs() {
+            if (!g_now.craft) return;
+            ghost::Held h;
+            const int n = ghost::g_ghost.round(&g_route);
+            if (ghost::g_ghost.known() > 0.02) log("own driver: the others' way and speed are known on %.0f%% of this course; it goes their way at %d places where it got stuck", 100 * ghost::g_ghost.known(), n);
+        }
+    } theirs;
     const int best = course::practised(&g_route, &g_routeZ, &g_pace, &off);
     if (best < 0) {
         g_learned.open(g_route, g_routeZ);
@@ -2090,7 +2131,7 @@ void own_drive(const own_trip* t) {
     g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0, g_now.craft = t->craft;
     g_controls = Controls(), g_controls.id = t->id;
     g_course = -1, g_pace.clear();
-    g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_seen.clear(), g_carCount = 0;
+    g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_bikes.clear(), g_seen.clear(), g_carCount = 0;
     g_frames = g_missed = 0, g_lastFrame = 0, g_heavy = g_loadSum = 0, g_hasExtra = g_clearTasks = false, g_hasNitrous = false;
     const double began = g_clock = own_now() - g_paused;
     g_own.~OwnDriver();

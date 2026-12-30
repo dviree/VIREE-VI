@@ -11,6 +11,8 @@
 - `.github/workflows/build.yml` — CI; publishes a release on a `v*` tag or a manual run with a version.
 
 - `payload/own/learned.h`, `learn.cpp` — race courses learned while they are driven (files `/data/viree_vi/course_N.bin`), test `tests/learned_host.cpp`.
+- `payload/own/ghost.h` — where and how fast the rivals drive on a course, places where our driver got stuck; test in `tests/learned_host.cpp`.
+- `payload/racers.h` — Race Driver: extra top speed for the own car (`rp_plus`), the rivals' drivers read (`rp_rival`). Table `RP` and `ad_chosen` in calls.h, `ad.rp` = 1 + profile, 0 = the road's type.
 - `payload/own/wheels.h` — how fast each wheel turns (AutoDrive V), test `tests/wheels_host.cpp`.
 
 ## The car's wheels (newer update, from 0x040ab540, which makes them)

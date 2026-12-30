@@ -1,9 +1,13 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **AutoDrive Race**, a fifth driving type: AutoDrive V that takes more in a race. Later on the brakes, faster through the bends, on the attack all the time.
-- **Nitrous**: Auto Drive now asks for it in every car, electric ones too, also where the game says that the car has none.
-- **The start of a race**: our driver no longer runs into the car in front of it on the grid; it waits until that one drives off.
+- **Race Driver**: choose who drives the race, apart from the driving type for the road, also in the middle of a race. Page Race, or "Race Driver" in the phone menu: AutoDrive Race, Aggressive, Formula GTA, Game Racer (Hard), AutoDrive V, Speed it up (Jason) or Follow.
+- **Aggressive**: AutoDrive Race that pushes its way past rivals who drive the same way.
+- **Formula GTA**: full pace on Formula GTA's practised lines, with its 3 to 5 % more top speed.
+- **Game Racer (Hard)**, a test: the game's own driving, with what your rivals' drivers have, and your car gets the extra of Race Difficulty Hard.
+- **Our driver learns from your rivals**: where they drive and how fast, for the next race on that course.
+- **Motorcycles** no longer stop our driver.
+- **Phone**: the VI icon no longer shows for a moment over another app that you open.
 
 Not confirmed on a console yet.
 

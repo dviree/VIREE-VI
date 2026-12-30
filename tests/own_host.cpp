@@ -23,6 +23,7 @@ static struct World {
     std::vector<Other> cars;
     std::vector<Vec> folk;           // m along and beside: they stand there
     int ran = 0; double least = 99;  // over how many; the slowest it was near one
+    bool bikes = false; int over_ = 0;  // all the others are motorcycles; how many it ran over
     bool over = false; int craft = 1; int nitro = 0; double burnt = 0;  // nitro: 0 none, 1 it has some, 2 it has, but the game says no
     double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
     bool burns = false;
@@ -136,9 +137,10 @@ static void step(double dt) {
         w.sinceWall = 0, w.v *= 0.9;
         const Vec back = w.point(s, d > 0 ? w.hi - 0.2 : w.lo + 0.2); w.x = back.x, w.y = back.y;
     }
+    if (w.bikes) for (const Other& o : w.cars) if (std::fabs(o.s - s) < 2.4) w.least = std::min(w.least, w.v), w.over_ += std::fabs(o.d - d) < 1.2;
     for (Other& o : w.cars) {
         if (!o.parked && w.t >= o.from) { if (o.s > o.halts) o.v = std::max(o.v - 9 * dt, 0.); o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
-        if (std::fabs(o.s - s) < 4.8 && std::fabs(o.d - d) < 1.9) {
+        if (!w.bikes && std::fabs(o.s - s) < 4.8 && std::fabs(o.d - d) < 1.9) {
             if (w.sinceHit > 45) { w.hits++; if (g_show) printf("%.1f HIT s %.0f d %.1f v %.1f his %.1f d %.1f\n", w.t, s, d, w.v, o.v, o.d); }
             w.sinceHit = 0; if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
         }
@@ -195,7 +197,7 @@ int own_ask(own_op* o, int n) {
             memcpy(out(r.a[1]), &hit, 4);
         } break;
         case 0x06be9460: q.ret[0] = 2; break;
-        case 0x06a8d740: { float* a = out(q.a[2]), *b = out(q.a[3]); a[0] = -1, a[1] = -2.4f, a[2] = -0.7f, b[0] = 1, b[1] = 2.4f, b[2] = 0.8f; } break;
+        case 0x06a8d740: { float* a = out(q.a[2]), *b = out(q.a[3]); const bool bike = w.bikes && q.a[0] >= 0x500; a[0] = bike ? -0.4f : -1, a[1] = bike ? -1.1f : -2.4f, a[2] = -0.7f, b[0] = bike ? 0.4f : 1, b[1] = bike ? 1.1f : 2.4f, b[2] = 0.8f; } break;
         case 0x06cd0b60: { const float f = 56; memcpy(q.ret, &f, 4); } break;
         case 0x06cb55c0: q.ret[0] = w.nitro == 1; break;
         case 0x06cc14d0: q.ret[0] = w.nitro && w.burns; break;
@@ -225,7 +227,7 @@ int own_cars(own_car* c, int) {
     for (size_t i = 0; i < w.cars.size(); i++, n++) {
         const Vec p = w.point(w.cars[i].s, w.cars[i].d);
         const double h = w.heading(w.cars[i].s) + (w.cars[i].v < 0 ? M_PI : 0);
-        c[n] = {0x2000 + i * 0x100, 0x9000 + i % 3, uint32_t(0x40010 + i), {float(p.x), float(p.y), float(w.height(w.cars[i].s) + 0.5)}, {float(std::cos(h)), float(std::sin(h))}};
+        c[n] = {0x2000 + i * 0x100, (w.bikes ? 0x9100 : 0x9000) + i % 3, uint32_t(0x40010 + i), {float(p.x), float(p.y), float(w.height(w.cars[i].s) + 0.5)}, {float(std::cos(h)), float(std::sin(h))}};
     }
     return n;
 }
@@ -533,6 +535,40 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
             CHECK(!w.walls && !w.bad && w.lap > 60, "a lap without a wall"); printf("     %.1f s\n", w.lap);
         }
         CHECK(lap[1] < lap[0] - 1.5, "AutoDrive Race is sooner round");
+    }
+    PART {  // motorcycles that stand all over the road: over them in a race, round or behind them where nobody may be run over
+        for (int over : {1, 0}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            road({{1400, 0}}), w.race = true, w.grid = 5, w.craft = 2, w.over = over, w.bikes = true;
+            for (double d : {-3., -1.5, 0., 1.5, 3., 4.5, 6.}) w.cars.push_back({700, d, 0, true});
+            go(over ? "motorcycles in the way" : "and where they count", 40);
+            printf("     slowest near them %.0f km/h, touched for %d frames\n", w.least * 3.6, w.over_);
+            CHECK(over ? w.least > 25 && w.over_ && !w.bad && w.far > 1200 : (w.far < 705 || w.least < 25) && !w.bad, "motorcycles");
+        }
+    }
+    PART {  // Aggressive: three abreast who are slower. The others wait behind them; it pushes through
+        double far[2] = {};
+        for (int rough : {0, 1}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            road({{2600, 0}}), w.race = true, w.grid = 5, w.over = true, w.craft = rough ? 4 : 2;
+            for (double d : {-3., 0.2, 3.4, 6.6}) w.cars.push_back({120, d, 15, false});
+            go(rough ? "Aggressive behind a wall of cars" : "AutoDrive Race behind it", 70), far[rough] = w.far;
+            printf("     %.0f m, %d touches\n", w.far, w.hits);
+            CHECK(!w.walls && !w.bad && (rough ? w.hits > 0 : w.hits <= 2), "a wall of cars");
+        }
+    }
+    PART {  // Aggressive and Formula GTA round a known course
+        for (int craft : {3, 4}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = craft;
+            for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+            w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+            w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+            if (craft == 4) for (int i = 0; i < 6; i++) w.cars.push_back({60. + i * 45, i % 2 ? 2.5 : -2.5, 19. + i % 3, false});
+            go(craft == 4 ? "Aggressive among six others" : "Formula GTA", 190);
+            printf("     the last lap: %.1f s\n", w.lap);
+            CHECK(w.walls <= (craft == 4 ? 3 : 0) && !w.bad && w.lap > 60 && w.lap < 90, "a lap");
+        }
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

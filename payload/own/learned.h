@@ -24,7 +24,7 @@ constexpr uint32_t kMagic = 0x31435656;
 
 class Course {
 public:
-    int slot = -1;
+    int slot = -1, first = 0;  // first: the number of its first file
     bool changed = false;
     double metres() const { return double(spots.size()) * kStep; }
     double known() const {  // the share of it that was driven
@@ -52,7 +52,7 @@ public:
         uint32_t least = ~0u;
         for (int i = 0; i < kCourses; i++) {
             Head h;
-            const int n = own_course(i, raw.data(), int(raw.size()), 0);
+            const int n = own_course(first + i, raw.data(), int(raw.size()), 0);
             if (!good(raw, n, &h)) { if (empty < 0) empty = i; continue; }
             stamp = std::max(stamp, h.stamp);
             if (h.stamp < least) least = h.stamp, oldest = i;
@@ -65,13 +65,13 @@ public:
         slot = empty >= 0 ? empty : oldest, closed = round;
         lay(route, z);
     }
-    void forget() { slot = -1, changed = false, spots.clear(), base.clear(), side.clear(), last = -1; }
+    void forget() { slot = -1, changed = false, theirLast_ = -1, spots.clear(), base.clear(), side.clear(), last = -1; }
     void save() {
         if (slot < 0 || !changed || known() < 0.1) return;
         std::vector<uint8_t> raw(sizeof(Head) + spots.size() * sizeof(Spot));
         const Head h{kMagic, ++stamp, uint32_t(spots.size()), closed};
         memcpy(raw.data(), &h, sizeof h), memcpy(raw.data() + sizeof h, spots.data(), spots.size() * sizeof(Spot));
-        changed = own_course(slot, raw.data(), int(raw.size()), 1) < 0;
+        changed = own_course(first + slot, raw.data(), int(raw.size()), 1) < 0;
     }
 
     // A car is driven here, some times a second. `edges`: m from it to the left and to the right edge of the road (the right one below 0), where that is seen.
@@ -97,6 +97,15 @@ public:
     bool line(std::vector<Vec>* route, std::vector<double>* z, std::vector<double>* pace) const {
         const int n = int(spots.size());
         if (!ready() || n < 40) return false;
+        // Where one car's way ends and another's begins it doesn't jump from the one to the other.
+        std::vector<Spot> spots = this->spots;
+        for (int i = closed ? 0 : 7; i < (closed ? n : n - 8); i++) {
+            const Spot &p = this->spots[wrap(i)], &q = this->spots[wrap(i + 1)];
+            if (p.drove == kNot || q.drove == kNot || std::abs(q.drove - p.drove) < 100) continue;
+            const Spot &a = this->spots[wrap(i - 6)], &b = this->spots[wrap(i + 7)];
+            if (a.drove == kNot || b.drove == kNot) continue;
+            for (int k = 1; k < 13; k++) spots[wrap(i - 6 + k)].drove = int16_t(a.drove + (b.drove - a.drove) * k / 13);
+        }
         std::vector<double> lo(spots.size()), hi(lo), at(lo);
         for (int i = 0; i < n; i++) {
             const Spot& s = spots[size_t(i)];
@@ -138,7 +147,25 @@ public:
         return true;
     }
 
-private:
+    // Where nobody has driven for us yet: the way of one of the others.
+    void theirs(Vec at, double v) {
+        double s = 0, d = 0;
+        const double was = last;
+        last = theirLast_;
+        const bool on = slot >= 0 && v > 5 && beside(at, &s, &d);
+        last = was;
+        if (!on) return void(theirLast_ = -1);
+        const double gone = theirLast_ < 0 ? 0 : closed ? std::remainder(s - theirLast_, double(spots.size())) : s - theirLast_;
+        if (gone < 0 && gone > -3) return;
+        if (gone > 0 && gone < 18)
+            for (int i = int(std::floor(theirLast_)) + 1; i <= int(std::floor(theirLast_ + gone)); i++)
+                if (closed || i < int(spots.size())) if (spots[wrap(i)].drove == kNot) put(i, theirD_ + (d - theirD_) * (i - theirLast_) / gone);
+        theirLast_ = s, theirD_ = d;
+    }
+    void theirsLost() { theirLast_ = -1; }
+
+protected:
+    double theirLast_ = -1, theirD_ = 0;
     static constexpr double kFree = 3.4;  // the car, and what it cuts a bend by: with 2.4 it touched the walls inside of them
     std::vector<Spot> spots;
     std::vector<Vec> base, side;  // each place, and to its left

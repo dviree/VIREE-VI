@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 D=$(mktemp -d); n=0; pids=()
 run() { local i=$((n++)); echo "$1" > "$D/$i.cmd"; bash -c "$1" > "$D/$i.log" 2>&1 & pids+=($!); }
-CXX="g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload"
+CXX="g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload -pthread"
 c="true"; for t in gen_payload b3 station focus leonida calls eyes phone; do c="$c && python3 tools/$t.py --check"; done; run "$c"
 run "python3 tests/emulate_payload.py && python3 tests/emulate_station.py && python3 tests/emulate_focus.py && python3 tests/emulate_leonida.py && python3 tests/emulate_calls.py"
 run "python3 tests/emulate_eyes.py && python3 tests/emulate_phone.py && python3 tests/check_npc_rvas.py && python3 tests/emulate_b3.py"
@@ -15,7 +15,7 @@ run "$CXX tests/nitro_host.cpp payload/own/nitro.cpp -o $D/nitro && nice -n 19 $
 run "$CXX tests/racecraft_host.cpp -o $D/craft && $D/craft"
 run "$CXX tests/learned_host.cpp payload/own/learn.cpp -o $D/learned && $D/learned"
 run "$CXX tests/wheels_host.cpp -o $D/wheels && $D/wheels"
-run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 26 | nice -n 19 xargs -P 4 -I{} $D/own {}"
+run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 29 | nice -n 19 xargs -P 4 -I{} $D/own {}"
 for x in "$@"; do run "$x"; done
 bad=0
 for i in "${!pids[@]}"; do

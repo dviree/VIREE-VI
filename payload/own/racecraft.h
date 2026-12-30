@@ -3,6 +3,7 @@
 // Metres, seconds; to the left is positive, as in pilot.h.
 #pragma once
 #include <cstdio>
+#include <functional>
 #include <string>
 
 #include "pilot.h"
@@ -34,6 +35,7 @@ inline std::vector<Bend> bendsOf(const Line& line) {
 class Bends {
 public:
     double least = 0.8, most = 1.2, up = 0.06;
+    std::function<double(const Bend&)> others;  // for a bend that it doesn't know yet: how much faster than thought the others take it, 1 = not
     struct One { Vec at; double turn = 0, k = 1, bad = 9; };  // bad: so fast it was too much
     std::vector<One> known;
     std::string key;
@@ -67,8 +69,9 @@ public:
         line->gain.assign(line->p.size(), 1.);
         for (const Bend& b : bendsOf(*line)) {
             const One* o = in_ && b.from <= 1 && b.turn * now_.turn > 0 ? &now_ : find(b.at, b.turn);
-            if (!o) continue;
-            for (int i = std::max(b.from - 2, 0); i <= std::min(b.to + 2, int(line->gain.size()) - 1); i++) line->gain[size_t(i)] = o->k;
+            const double k = o ? o->k : others ? std::clamp(others(b), 1., most) : 1;
+            if (!o && k <= 1) continue;
+            for (int i = std::max(b.from - 2, 0); i <= std::min(b.to + 2, int(line->gain.size()) - 1); i++) line->gain[size_t(i)] = k;
         }
     }
 
@@ -90,7 +93,7 @@ public:
                 if (b.from > 1) break;
                 if (b.from == 0 && b.apex == 0) continue;  // half through it already
                 const One* o = find(b.at, b.turn);
-                in_ = true, now_ = o ? *o : One{b.at, b.turn, 1, 9}, most_ = 0, left_ = (b.to + 1) * Line::kStep + 12, used_ = held_ = wide_ = cut_ = slid_ = 0, room_ = 9, spoilt_ = wall_ = false, v_ = 1e9;
+                in_ = true, now_ = o ? *o : One{b.at, b.turn, others ? std::clamp(others(b), 1., most) : 1, 9}, most_ = 0, left_ = (b.to + 1) * Line::kStep + 12, used_ = held_ = wide_ = cut_ = slid_ = 0, room_ = 9, spoilt_ = wall_ = false, v_ = 1e9;
                 break;
             }
             if (!in_) return false;

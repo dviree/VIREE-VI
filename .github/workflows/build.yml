@@ -14,12 +14,30 @@ on:
 
 permissions:
   contents: write
+  checks: read
 
 jobs:
   build:
+    # a branch of this repository is tested when it is pushed: its pull request needs no second run of the same
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # A merge whose files are all the same as those of the branch that went in, and that branch passed every test: only the ELF is built.
+      - name: Were exactly these files tested already?
+        id: same
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          B=$(git rev-parse -q --verify HEAD^2 || true)
+          if [ -n "$B" ] && [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$B^{tree}")" ]; then
+            OK=$(gh api "repos/$GITHUB_REPOSITORY/commits/$B/check-runs" --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "build") | .conclusion] | any(. == "success") and all(. == "success" or . == "skipped")' || echo false)
+            [ "$OK" = true ] && echo "tested=1" >> "$GITHUB_OUTPUT" && echo "tested as $B"
+          fi
+          exit 0
 
       - uses: actions/setup-python@v5
         with:
@@ -35,10 +53,13 @@ jobs:
         run: python3 tests/emulate.py src/PPSA38500.xml
 
       - name: Tables, tests and the payload ELF, at the same time
+        env:
+          TESTED: ${{ steps.same.outputs.tested }}
         run: |
           V="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}"
           export V="${V#v}"
-          bash tests/all.sh 'sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm && wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip && sudo unzip -q -d /opt ps5-payload-sdk.zip && make -C payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk XP_VERSION="${V:-dev}"'
+          ELF='sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm && wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip && sudo unzip -q -d /opt ps5-payload-sdk.zip && make -C payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk XP_VERSION="${V:-dev}"'
+          if [ "$TESTED" = 1 ]; then bash -c "$ELF"; else bash tests/all.sh "$ELF"; fi
           sha256sum payload/VIREE_VI.elf
 
       - uses: actions/upload-artifact@v4

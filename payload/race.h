@@ -235,6 +235,7 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
         return 1;
     }
     nr_rank(0);
+    rp_look(now);
     if (ad.backing) return 0;
     if (rc_holds(at, v, off, now)) return 1;
     if (rc_follow()) {
