@@ -43,6 +43,8 @@ int  own_cars(struct own_car *c, int most);                   /* every vehicle, 
 int  own_kind(const uint64_t e[2]);                           /* 2 = vehicle, 3 = person, 1 = something else, 0 = nothing */
 int  own_entity(uint64_t obj, uint64_t e[2]);
 int  own_model(uint64_t model, uint64_t *key);
+int  own_wheels(const uint64_t car[2], uint64_t *at, int most); /* where its wheels are (those that are still on), how many */
+int  own_peek(uint64_t at, void *to, int n);                  /* the game's memory; 0 = read */
 double own_now(void);                                         /* s */
 void own_wait(int ms);
 void own_log(const char *lvl, const char *fmt, ...);

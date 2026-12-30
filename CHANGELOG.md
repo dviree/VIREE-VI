@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.119
+
+- **AutoDrive V feels its wheels** (`payload/own/wheels.h`, only in races): the game's list of the car's wheels is read (`own_wheels`, `payload/eyes.h`) and each tyre's radius. Where a wheel keeps how fast it turns is not known, so it is looked for while driving: the number that, times the radius, is the car's speed on every wheel when it rolls, and goes off with much gas or brakes. The place is kept (`wheel_turns` in the own driver's file) and checked all the time. Then, on every frame: a wheel more than 10 % too fast takes gas off, one more than 14 % too slow takes brakes off.
+- With the wheels known, the 18 race courses are driven with 76 % of the grip and 72 % of the brakes, in place of 70 % and 65 %.
+
 ## v2.0.118
 
 - **Auto drive in the cinematic camera, the fourth speed** (`payload/cine.h`): R2 after Speed 3 did start Speed it up (Jason), but the game leaves that camera when its own drive is switched off, and the next R2 then ended the drive as "you are driving" (logs of v2.0.101 and v2.0.114: on for 9 and 2 s). Now R2 does not end it; the stick, L2 or holding Circle does. A notification says when Speed 3 is reached.

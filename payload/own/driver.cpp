@@ -17,6 +17,7 @@
 #include "pilot.h"
 #include "course.h"
 #include "racecraft.h"
+#include "wheels.h"
 #include "side_road.h"
 
 volatile int g_own_stop, g_own_state, g_own_turn;
@@ -432,7 +433,7 @@ struct OwnDriver {
         if (!on) begin(t, mine.d);
 
         planner.race = t.race && started;
-        crafty = t.craft && planner.race;
+        crafty = t.craft && planner.race, planner.feels = crafty && grips.sure;
         if (crafty && !astray && !joins) craft(mine);
         else line.gain.clear(), line.crest.clear(), bends.leave(), duel = {}, planner.push = 1, planner.lean = 0, planner.chase = 0;
         const auto think = [&] { return planOn(planner, mine, t); };
@@ -562,6 +563,19 @@ struct OwnDriver {
     racecraft::Duel duel;
     bool crafty = false;  // AutoDrive V in a race
     racecraft::Guard guard;
+    wheels::Wheels wheel;  // AutoDrive V
+    struct { bool sure = false; double told = 0; } grips;
+    // How its wheels turn, on every frame. Whether that is known.
+    bool turning(const Trip& t, const Pos& at, double dt, bool odd) {
+        const double slides = std::fabs(std::remainder(pose.nose - pose.course, 2 * kPi));
+        wheel.look(reinterpret_cast<const uint64_t*>(&t.vehicle), {along(), pose.turns, told.gas, told.brake, !odd && !besideIt(at) && slides < 0.06}, g_clock, dt);
+        if (g_clock - grips.told > 30) {
+            if (wheel.cuts + wheel.eases && grips.told > 0)
+                log("wheels: less gas in %d frames (one spun %.0f%% too fast), less brakes in %d (one was %.0f%% too slow)", wheel.cuts, wheel.worstSpin * 100, wheel.eases, wheel.worstLock * 100);
+            grips.told = g_clock, wheel.cuts = wheel.eases = 0, wheel.worstSpin = wheel.worstLock = 0;
+        }
+        return wheel.sure();
+    }
 
     // The grid may be beside the course (Beach Blast: 26 m, and 57 degrees off its way). It isn't lost there: from the car a curve leads into the course, and it
     // drives along that until it is on it.
@@ -838,6 +852,8 @@ struct OwnDriver {
         else told = hands.look(pose, planner.grip * std::fmax(line.gained(0) * line.gained(0), 1), dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
         guard.look(crafty && !blind && carried(), dt);
         if (!blind && !rescue.on && started) guard.onto(&told);
+        grips.sure = t.craft && turning(t, at, dt, odd);
+        if (grips.sure && !holds) told.gas *= wheel.gas, told.brake *= wheel.brake;
         if (holds) told = {0, 0, 0.3};
         // Semi Auto Drive: with a trigger the player's foot is on that pedal and this goes on steering; with the stick the car is theirs at once.
         const int feet = own_feet();
@@ -953,6 +969,7 @@ private:
     void getIn(const Vehicle& v) {
         letGo("another car");
         if (watched > 0 || metres > 0) save();
+        wheel.newCar(), grips.sure = false;
         vehicle = v, model = modelOf(v), scans.clear(), found.clear(), jobs.clear(), feel.forget(), watched = metres = 0;
         const Size size = sizeOfCar(v);
         isCar = !size.measured || size.width > 1.35;  // two wheels lean

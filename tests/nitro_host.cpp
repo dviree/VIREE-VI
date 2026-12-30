@@ -59,6 +59,8 @@ int own_cars(own_car* c, int most) {
     for (const Car& o : w.cars) if (n < most) { const Vec p = w.point(o.s, o.d); c[n] = {0x2000 + uint64_t(n), 1, 2, {float(p.x), float(p.y), 3}, {1, 0}}, n++; }
     return n;
 }
+int own_wheels(const uint64_t*, uint64_t*, int) { return 0; }
+int own_peek(uint64_t, void*, int) { return -1; }
 int own_model(uint64_t, uint64_t* key) { return *key = 0x77ull << 32, 0; }
 void own_log(const char* lvl, const char* fmt, ...) { if (!g_show) return; va_list a; va_start(a, fmt); printf("%.1f [%s] ", w.t, lvl); vprintf(fmt, a); printf("\n"); va_end(a); }
 int own_get(const char* key, char* text, size_t size) { const auto i = g_file.find(key); if (i == g_file.end()) return 0; snprintf(text, size, "%s", i->second.c_str()); return 1; }

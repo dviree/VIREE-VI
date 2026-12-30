@@ -17,7 +17,7 @@ SRCS := main.c core/ps5_sys.c core/ptwalk.c
 OBJS := $(SRCS:.c=.o) own/driver.o own/nitro.o
 HDRS := bends.h overhaul.h patches.h patches_b3.h fg.h radio.h station.h station_code.h web.h web_ui.h tile.h snow.h rain.h extras.h sticks.h leonida_code.h stuck.h focus.h water_sun.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
 
-OWN_HDRS := own.h own/race_lines.h own/course.h own/nitro.h own/gps_line.h own/pilot.h own/racecraft.h own/side_road.h
+OWN_HDRS := own.h own/race_lines.h own/course.h own/nitro.h own/gps_line.h own/pilot.h own/racecraft.h own/side_road.h own/wheels.h
 
 all: $(ELF)
 

@@ -1,8 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Fourth speed in the cinematic camera**: R2 after Speed 3 starts Speed it up (Jason), and pressing R2 again no longer turns it off. The stick, L2 or holding Circle does. Needs a waypoint.
-- **Semi Auto Drive**: the stick could be read as the brakes. Fixed.
+- **AutoDrive V feels its wheels**: in a race it looks at how fast each wheel really turns, on every frame. A wheel that spins gets less gas, one that locks gets less brakes. It finds what it needs by itself in the first race and keeps it.
+- On the known race courses it then takes the bends and the brakes a little harder.
 
 Not confirmed on a console yet.
 

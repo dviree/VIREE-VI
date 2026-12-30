@@ -226,6 +226,18 @@ int own_entity(uint64_t obj, uint64_t e[2]) {
     return 0;
 }
 int own_model(uint64_t model, uint64_t *key) { return !model || rd(sc.pid, model + 0x60, key, 8) || !(*key >> 32) ? -1 : 0; }
+int own_peek(uint64_t at, void *to, int n) { return at < 0x10000 || rd(sc.pid, at, to, (size_t)n) ? -1 : 0; }
+/* the wheels' block (ViceHook's C32): +94 how many, +98 their list; a wheel: +1190 its state, bit 38 = broken off */
+int own_wheels(const uint64_t car[2], uint64_t *at, int most) {
+    struct ent c = { car[0], car[1] };
+    uint64_t b = ln_block(ln_obj(c), 0x40000, 0x0dbf7fc4, 0x32, 0x328), list = 0, p[10];
+    uint32_t n = 0, state;
+    int k = 0;
+    if (!b || rd(sc.pid, b + 0x94, &n, 4) || !n || n > 10 || rd(sc.pid, b + 0x98, &list, 8) || !list || rd(sc.pid, list, p, 8ul * n)) return 0;
+    for (uint32_t i = 0; i < n && k < most; i++)
+        if (p[i] && !(p[i] & 7) && !rd(sc.pid, p[i] + 0x1194, &state, 4) && !(state & 0x40)) at[k++] = p[i];
+    return k;
+}
 void own_log(const char *lvl, const char *fmt, ...) {
     char s[640];
     va_list ap;
