@@ -297,7 +297,7 @@ static void *hs_thread(void *x) {
         if (!(speed < 150.f) || !(flat > .1f) || !(flat < 1.1f)) continue;
         float ahead = v[0] * f[0] + v[1] * f[1] + v[2] * f[2], side = (v[0] * f[1] - v[1] * f[0]) / flat, stick = 0.f, pedal = 0.f, gas = 0.f, back = 0.f;
         if (hs.kind == 1) { /* not after a hit, going sideways or backwards, or with the handbrake */
-            stick = st_press(&st, g_stick, (o[2].ret[0] & 0xff) != 0, ahead > .8f * speed ? speed : 0.f, v[2], now);
+            stick = st_press(&st, hs.races && !hs.mine ? 0 : g_stick, (o[2].ret[0] & 0xff) != 0, ahead > .8f * speed ? speed : 0.f, v[2], now);
             if (now < rest || ((o[3].ret[0] & 0xff) && hand > .1f)) stick = 0.f;
         }
         if (sticks) { down = stick; when = now; continue; }
@@ -594,7 +594,7 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     hs.races = ad.mode == AD_RACE && RP_GAMES(ad.rp);
     hs.sticks = sc.pid == pid && ad.mode != AD_OFF && !ad.hands && ad.own != 2 && !ad.backing && !ad.slow;
     hp_news();
-    g_own_grip = HS_GRIP[hs.races && MX_GRIP < 2 ? 2 : MX_GRIP & 3]; g_own_dirt = HS_GRIP[hs.races && MX_DIRT < 2 ? 2 : MX_DIRT & 3]; g_own_stops = MX_BRAKES < 6 ? OV_STRENGTH[MX_BRAKES] : 1.f; g_own_stick = g_stick; g_own_push = hp.pid == pid ? hp.fn[HF_PUSH] : 0;
+    g_own_grip = HS_GRIP[hs.races && MX_GRIP < 2 ? 2 : MX_GRIP & 3]; g_own_dirt = HS_GRIP[hs.races && MX_DIRT < 2 ? 2 : MX_DIRT & 3]; g_own_stops = MX_BRAKES < 6 ? OV_STRENGTH[MX_BRAKES] : 1.f; g_own_stick = hs.races ? 0 : g_stick; /* Race AI in a race: as it was when it won (v2.0.128), nothing of this on the car */ g_own_push = hp.pid == pid ? hp.fn[HF_PUSH] : 0;
     if (sc.pid == pid && ad.mode != AD_OFF && ad.own == 2) {
         if (g_ind || hp.ind) { if (tf_open()) hp_blink(g_ind ? g_own_turn : 0); }
     } else if (hp.ind) { if (sc.pid == pid && ad.car.a && ln_obj(ad.car)) hp_blink(0); else hp.ind = 0; }
