@@ -9,14 +9,14 @@ _Static_assert(0x100u + (OWN_OPS + OWN_HOLD + 1u) * 0x100u <= SM_AT && SM_AT + 0
 struct sm_box { uint32_t left, no, shown, list, which, name, is, z; char text[16]; uint64_t map, z2; };
 _Static_assert(sizeof(struct sm_box) == 0x40, "asm/speed.s");
 static struct {
-    uint32_t pid; int in, runs, looks, said; volatile int stop; volatile uint32_t metric;
+    uint32_t pid; int in, runs, looks, said; volatile int stop;
     uint64_t at; pthread_t th; unsigned long next;
 } sm;
 
-static void sm_text(char s[16], float v, int metric) {
+static void sm_text(char s[16], float v) { /* always km/h (the user, 2026-12-30), whatever the game is set to */
     memset(s, 0, 16);
     if (!(v >= .14f)) v = 0.f; /* it rolls a little where it stands */
-    snprintf(s, 16, "%d %s", (int)(v * (metric ? 3.6f : 2.2369363f) + .5f), metric ? "km/h" : "mph");
+    snprintf(s, 16, "%d km/h", (int)(v * 3.6f + .5f));
 }
 static void *sm_thread(void *arg) {
     char last[16] = "", s[16];
@@ -42,7 +42,7 @@ static void *sm_thread(void *arg) {
             v = gw_len(gw_len(f[0], f[1]), f[2]);
         }
         if (v < 200.f) {
-            sm_text(s, v, sm.metric == 1);
+            sm_text(s, v);
             if (strcmp(s, last)) { memcpy(last, s, 16); if (!++no) no = 1; wr(sm.pid, sm.at + 0x20, s, 16); wr(sm.pid, sm.at + 4, &no, 4); }
             left = 180;
             wr(sm.pid, sm.at, &left, 4);
@@ -116,10 +116,9 @@ static void sm_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (sm.in < 0 || (long)(now - sm.next) < 0) return;
     sm.next = now + 1000ul;
     if (!sm.in && (!g_sp_sits || sm_open(pid, base))) return;
-    uint32_t m = 0, no = 0;
-    if (!rd(pid, base + SM_METRIC, &m, 4)) sm.metric = m;
+    uint32_t no = 0;
     if (!g_sp_sits || sm.looks < 0 || rd(pid, sm.at + 8, &no, 4) || !no) return;
-    if (!sm.said) { sm.said = 1; logmsg("OK", "speedometer: the game shows it (%s)", m == 1 ? "km/h" : "mph"); }
+    if (!sm.said) { sm.said = 1; logmsg("OK", "speedometer: the game shows it"); }
     if (sm.looks < 5) sm.looks = sm_arrow() ? -1 : sm.looks + 1;
     if (sm.looks == 5) { sm.looks = -1; logmsg("INFO", "speedometer: the arrow beside the number was not found: it stays"); }
 }

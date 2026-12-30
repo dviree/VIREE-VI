@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.140
+
+- **The speed in km/h beside the minimap is on** (the user: "fixa så att jag ser km/h"). It came with v2.0.136, but off, and nothing said so. An older config.txt with `speedometer=0` is turned on once; turned off on the page Game after that, it stays off. Always km/h, whatever the game is set to.
+- **Flee the Cops keeps to Race AI** (the user: "låt flee the cops ha kvar men med race ai"). When the car does not get away, or the game takes the task out of it, Race AI is asked for again with the other of its two styles, not the game's own flight or Speed it up (Jason). Only a car that never takes Race AI gets those.
+- Host tests pass. Not confirmed on a console.
+
 ## v2.0.139
 
 - **Races: Stick to ground, Slides less and asking for the car again over the start line are back for Race AI** (the user's choice, after they had been taken out in v2.0.138). The driving code is v2.0.137's again. Nothing else changed; Flee the Cops still has Race AI.

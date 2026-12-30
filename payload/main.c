@@ -109,7 +109,7 @@ static uint32_t g_baggie = 1, g_sticks = 1, g_thunder = 1;
 static uint32_t g_semi; /* Semi Auto Drive: calls.h, se_look */
 static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x110003, g_tx_kmh = 180; /* tx: the game's own driver in a hurry */
 static uint32_t g_sprint = 1; /* sprint.h */
-static uint32_t g_speedo; /* speedo.h: speedometer, off until the user turns it on */
+static uint32_t g_speedo = 1; /* speedo.h: speedometer, on until the user turns it off */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
 static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max, g_dirt, g_lock, g_slide, g_stick = 1;
@@ -226,7 +226,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 0; g_fair = 1; g_rival = 1; g_racer = 3; g_speedo = 0; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 0; g_fair = 1; g_rival = 1; g_racer = 3; g_speedo = 1; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < HP_N; i++) *HP_CFG[i].v = HP_CFG[i].own;
     for (int i = 0; i < RA_N; i++) *RA_CFG[i].v = RA_CFG[i].own;
     g_auto_update = 1;
@@ -236,6 +236,7 @@ static void config_defaults(void) {
 }
 
 /* the page Car, Cheats: all off until the user turns them on (the user, 2026-12-30) */
+#define SPEEDO_LINE "# the speed in km/h beside the minimap is on until you turn it off"
 #define CHEATS_LINE "# the car's cheats are off until you turn them on"
 static uint32_t *const CHEATS[] = { &g_power, &g_topup, &g_grip, &g_dirt, &g_brakes, &g_strong, &g_tyres, &g_nitrous, &g_max };
 
@@ -300,7 +301,7 @@ static int config_save(void) {
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n"
                "# hotel_travel: 1 = fast travel into and out of three hotels, with the D-pad at their doors (newer game update)\nhotel_travel=%u\n"
-               "# speedometer: 1 = the speed beside the minimap while you drive (newer game update)\nspeedometer=%u\n\n", g_sprint, g_hotel, g_speedo);
+               SPEEDO_LINE "\n# speedometer: 1 = the speed beside the minimap while you drive (newer game update)\nspeedometer=%u\n\n", g_sprint, g_hotel, g_speedo);
     fprintf(f, "# --- the vehicle you drive, after better-driving (newer game update) ---\n" CHEATS_LINE "\n");
     for (int i = 0; i < HP_N; i++) fprintf(f, "# %s\n%s=%u\n", HP_CFG[i].what, HP_CFG[i].key, *HP_CFG[i].v);
     for (int i = 0; i < RA_N; i++) fprintf(f, "# %s\n%s=%u\n", RA_CFG[i].what, RA_CFG[i].key, *RA_CFG[i].v);
@@ -320,7 +321,7 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 57 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0, cheats = 0, shuf = 0;
+    int missing = (int)XP_GROUP_COUNT + 57 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0, cheats = 0, speedo = 0, shuf = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -328,6 +329,7 @@ static int config_load(void) {
         while (*p == ' ' || *p == '\t') p++;
         if (strstr(p, "radio's wheel (test;")) old_st = 1; /* written up to v2.0.16 */
         if (!strncmp(p, CHEATS_LINE, sizeof CHEATS_LINE - 1)) cheats = 1;
+        if (!strncmp(p, SPEEDO_LINE, sizeof SPEEDO_LINE - 1)) speedo = 1;
         if (*p == '#' || !(eq = strchr(p, '='))) continue;
         *eq = 0;
         for (char *e = eq - 1; e >= p && (*e == ' ' || *e == '\t'); e--) *e = 0;
@@ -391,6 +393,10 @@ static int config_load(void) {
     if (!shuf) g_shuffle = rd_had_shuffle(); /* a config.txt from before it */
     /* up to v2.0.16 the ELF itself wrote radio_station=0 when the game ended early: on again, once */
     /* a file from up to v2.0.130: what was on there goes off, once */
+    if (!speedo) { /* up to v2.0.139 it was written as 0 without anybody having chosen that */
+        g_speedo = 1; old_keys = 1;
+        logmsg("INFO", "speedometer: km/h beside the minimap is on by default now (page Game turns it off)");
+    }
     if (!cheats) {
         int on = 0;
         for (unsigned i = 0; i < sizeof CHEATS / sizeof *CHEATS; i++) { on += *CHEATS[i] != 0; *CHEATS[i] = 0; }
