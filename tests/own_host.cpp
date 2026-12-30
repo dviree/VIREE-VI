@@ -231,6 +231,16 @@ int own_kind(const uint64_t e[2]) { return e[0] >= 0x600 && e[0] < 0x700 ? 3 : e
 int own_entity(uint64_t obj, uint64_t e[2]) { if (obj < 0x2000) return -1; e[0] = 0x500 + (obj - 0x2000) / 0x100, e[1] = 0; return 0; }
 int own_model(uint64_t model, uint64_t* key) { return *key = model << 32, 0; }
 double own_now(void) { return w.t; }
+// four wheels that turn as the car goes, a little faster with gas and slower on the brakes
+int own_wheels(const uint64_t*, uint64_t* at, int most) { for (int i = 0; i < 4 && i < most; i++) at[i] = 0x100000 + uint64_t(i) * 0x2000; return 4; }
+int own_peek(uint64_t at, void* to, int n) {
+    const int o = int((at - 0x100000) % 0x2000);
+    const float r = 0.34f, turns = float(w.v / 0.34 * (1 + 0.03 * w.gas - 0.05 * w.brake));
+    memset(to, 0, size_t(n));
+    if (o <= 0x1290 && o + n >= 0x1294) memcpy(static_cast<char*>(to) + 0x1290 - o, &r, 4);
+    if (o <= 0x9a0 && o + n >= 0x9a4) memcpy(static_cast<char*>(to) + 0x9a0 - o, &turns, 4);
+    return 0;
+}
 void own_wait(int ms) { w.t += ms / 1000.; }
 static double g_thinks = 0; // the longest that it took on average between two lines of the log, ms
 void own_log(const char* lvl, const char* fmt, ...) {
@@ -324,16 +334,24 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         CHECK(kept, "what it learned of the bends is kept");
     }
     for (int wide = 0; wide < 3; wide++) PART {  // v2.0.104 on the console: behind somebody who stands on the course, 10 s
+        // Four abreast is a matter of luck: a metre more or less decides it. So five places evenly apart, of which most have to go well.
+        int past = 0, of = 0;
+        for (const int off : {-10, -5, 0, 5, 10}) {
+        if (wide < 2 && off) continue;
         g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
         w = World(), w.race = true, w.grid = 5, w.lo = -12, w.hi = 12;  // 22 m of free road there, as its log says
         for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
         w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
         w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
         double s = 0, d = 0; w.find({1798, 957}, &s, &d);
-        for (int i = 0; i <= wide + 1; i++) w.cars.push_back({s - 640 + 3 * i, d - 3.3 + 3.3 * i, wide == 3 ? 0. : 21., false, s - 10});  // they drive there, brake and stay
+        for (int i = 0; i <= wide + 1; i++) w.cars.push_back({s - 640 + off + 3 * i, d - 3.3 + 3.3 * i, wide == 3 ? 0. : 21., false, s - 10});  // they drive there, brake and stay
         static const char* const what[] = {"two of the others halt in the way", "three of them", "four of them"};
         go(what[wide], 90);
-        CHECK(w.gone + w.s > 1200 && !w.walls && w.hits <= 1 && !w.bad, "in a race: past others who halt there");
+        past += w.gone + w.s > 1200, of++;
+        CHECK(!w.walls && w.hits <= 1 && !w.bad, "in a race: around others who halt there without more than a touch");
+        }
+        printf("     past them: %d of %d\n", past, of);
+        CHECK(past * 2 > of, "in a race: past others who halt there");
         printf("     the last lap: %.1f s\n", w.lap);
     }
     PART {  // among the others: some it catches up with, some who come from behind

@@ -1360,6 +1360,12 @@ int main(void){
         { int m=ad.mode; ad.mode=AD_RACE; CHECK(ad_speed()>16.6f && ad_speed()<16.7f, "own: in a race too"); ad.mode=m; } ow_want=OWN_IDLE; SEE(2); DRV(800); CHECK(cg.aspeed==120.f, "own: no test needed: full speed");
         ow_want=OWN_DRIVES; SEE(2); DRV(800); cg.autos=0; cg.temp=0; cg.cruise=0; n=cg.vclear; cg.speed=0; DRV(40000); CHECK(ad.own==2 && ad.mode==AD_WAY && !cg.autos && !cg.temp && !cg.cruise && ow_held==6, "own: drives: nobody else touches the car, not even when it stands"); cg.speed=20;
         cg.to[0]=300; DRV(800); CHECK(ad.own==2 && ey.t.to[0]==300.f && ow_starts==1, "own: the waypoint moved: goes on to the new one"); cg.to[0]=0; DRV(800);
+        { /* where its wheels are: the block's list, without one that is broken off */
+          const uint32_t WT=0xc618000, WS=0xc61a000, WL=0xc61c000, WH=0xc620000; uint32_t id=U32(VO+0x9c), k1=U32(0xdbf7fc4); uint64_t k2=U64(0xdbf7fd0), k3=U64(0xdbf7fe0), at[8]; uint64_t me_[2]={ey.t.car[0],ey.t.car[1]};
+          U32(VO+0x9c)=0x40002; U32(0xdbf7fc4)=0x40; U64(0xdbf7fd0)=WT; U64(0xdbf7fe0)=WS; *(uint16_t*)(MEM+WT+2*(2*0x40+0x32))=2; U64(WS+0x320)=WL-2*0x328; U64(WS+0x328)=0x328;
+          U32(WL+0x94)=4; U64(WL+0x98)=WL+0x400; for(int i=0;i<4;i++){ U64(WL+0x400+8*i)=WH+0x1400*i; U32(WH+0x1400*i+0x1194)=i==2?0x40:0; }
+          int n=own_wheels(me_,at,8); CHECK(n==3&&at[0]==WH&&at[1]==WH+0x1400&&at[2]==WH+0x3c00, "own: its wheels, but not the one that is off"); U32(WL+0x94)=99; CHECK(!own_wheels(me_,at,8), "own: no wheels where the block makes no sense");
+          U32(VO+0x9c)=id; U32(0xdbf7fc4)=k1; U64(0xdbf7fd0)=k2; U64(0xdbf7fe0)=k3; }
         { uint64_t e[2]; struct own_car c[4]; int k=own_cars(c,4); CHECK(k>=1 && c[0].obj==VO && c[0].at[0]>990 && c[0].at[0]<1010, "own: sees itself among the cars"); CHECK(own_kind(ow_trip.car)==2 && !own_kind((uint64_t[2]){0x123,0}), "own: what a thing is"); CHECK(own_entity(OB,e)==0 && e[0]==0xCC, "own: and its name"); }
         cg.stars=2; n=ow_released; DRV(3000); CHECK(ad.mode==AD_FLEE && !ad.own && !ow_runs && ow_released>n, "own: the police: lets go, the game's driver flees"); cg.stars=0; DRV(6000); SEE(1); DRV(800); CHECK(ad.mode==AD_WAY && ad.own==2 && ow_starts==2, "own: gone: ours again");
         ow_want=OWN_IDLE; SEE(2); cg.autos=0; DRV(800); CHECK(ad.own==1 && cg.autos, "own: lets go: the game's driver takes over"); ow_want=OWN_DRIVES; SEE(2); DRV(800);
