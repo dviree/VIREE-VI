@@ -23,6 +23,29 @@ inline std::vector<Vec> courseLine(const race_lines::Track& c, std::vector<doubl
     }
     return all;
 }
+// How far the road goes to both sides of that line, m
+struct Room { Vec at, way; double left, right; };
+inline std::vector<Room> roomsOf(const race_lines::Track& c) {
+    const std::vector<Vec> line = courseLine(c, nullptr, nullptr);
+    std::vector<Room> all;
+    for (size_t i = 0; i < size_t(c.many); i++) {
+        const race_lines::Point& p = race_lines::kPoints[size_t(c.from) + i];
+        const Vec way = i + 1 < line.size() ? line[i + 1] - line[i] : line[i] - line[i - 1];
+        all.push_back({line[i], way * (1 / std::fmax(gps::length(way), 0.01)), p.left / 10., p.right / 10.});
+    }
+    return all;
+}
+// At a place that is driven past in the direction `way`; null: it isn't on it
+inline const Room* roomAt(const std::vector<Room>& all, Vec at, Vec way) {
+    const Room* best = nullptr;
+    double least = 12;
+    for (const Room& r : all) {
+        const Vec to = at - r.at;
+        const double l = std::fabs(to.x) + std::fabs(to.y);
+        if (l < least && gps::dot(way, r.way) > 0.5) least = l, best = &r;
+    }
+    return best;
+}
 // How far the points of one way are from another that goes the same way, on average; 1e9 where one of them isn't on it. Every so many metres is enough.
 inline double apart(const std::vector<Vec>& a, const std::vector<Vec>& b) {
     double sum = 0, next = 0, s = 0;

@@ -10,7 +10,7 @@
 
 static struct {
     int n, at, back, round, kind, moved, turns, off, goal, laps; uint32_t sum, type;
-    unsigned long look, sent, gone, asked;
+    unsigned long look, sent, gone, asked, slow;
     int fw, on, away; float held; /* follow: the way he is asked (rc_follow), whether he has been on the course since, looks beside it, metres on it */
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
@@ -185,7 +185,10 @@ static int rc_lead(const float at[4], float v, unsigned long now) {
         rc_send(at, v, now);
         return 1;
     }
-    if (ad.wants || (ad.type != AD_PARTNER && ad.type != AD_FOLLOW) || v >= 3.f || (long)(now - ad.nolead) < 0 || (rc.moved && !(ad.still && now - ad.still > 2500ul))) return 0;
+    if (v >= 3.f) { rc.slow = 0; return 0; }
+    if (!rc.slow) rc.slow = now;
+    /* after a crash he stands still through every try to ask him again (the console, v2.0.122: 6 of them, 27 s), so ours is quick then */
+    if (ad.wants || (ad.type != AD_PARTNER && ad.type != AD_FOLLOW) || (long)(now - ad.nolead) < 0 || (rc.moved && now - rc.slow <= (ad.hit || ad.tries ? 700ul : 2500ul))) return 0;
     ad.lead = 1; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0;
     logmsg("INFO", "race: it stands: our own driver drives it off");
     return 0;

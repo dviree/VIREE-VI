@@ -179,7 +179,7 @@ struct Nitro {
     }
     bool lights = false;
     int told = 0;
-    double litAt = -99, restTill = -99, begun = -99;
+    double litAt = -99, goodAt = -99, restTill = -99, begun = -99;
     double strays = 0.5;  // 1: he doesn't keep to the practised line
     double was = 0, aside = 0;
 
@@ -196,14 +196,42 @@ struct Nitro {
         return dt;
     }
 
+    // He drives into the back of others at 118 km/h and misses bends (the console, v2.0.121), as the car's autopilot is asked for no brakes. Only what he can't make
+    // any more is slowed down for: he goes as fast as before everywhere else.
+    double slows() const {
+        constexpr double kMost = 12;
+        double all = 0;
+        if (!on || pose.v < 9) return 0;
+        // The limits are for 0.7 of what the car holds and 0.64 of its brakes; this is for nearly all of it.
+        if (line.length() > 24 && std::fabs(was) < 9 && aside < 0.5) {
+            const double over = pose.v - 1.17 * limitAt(pose.v * 0.12);
+            if (over > 0.5) all = std::min((over - 0.5) * 6, kMost);
+        }
+        const Vec to{std::cos(pose.course), std::sin(pose.course)};
+        for (const Seen& o : seen) {
+            if (!o.moves) continue;
+            const Vec at = o.at + o.v * std::clamp(clock - o.when, 0., 0.4) - pose.at;
+            const double along = gps::dot(at, to), theirs = gps::dot(o.v, to), closing = pose.v - theirs, gap = along - (hands.car.length + 4.6) / 2;
+            if (along < 2 || theirs < -3 || closing < 4 || gap > closing * 1.1) continue;
+            const double t = std::max(gap, 0.) / closing, turned = 0.5 * pose.turns * pose.v * t * t;
+            if (std::fabs(gps::dot(at + o.v * t, gps::leftOf(to)) - turned) > (hands.car.width + 1.9) / 2 - 0.15) continue;  // past him
+            const double needs = closing * closing / (2 * std::max(gap - 0.5, 0.5));
+            if (needs > 5) all = std::max(all, std::min(needs * 1.1, kMost));
+        }
+        return all;
+    }
+    bool on = false;
+    double clock = 0;
+
     // Nitrous while the game's own driver (Speed it up (Jason)) has the car. The rules are the own driver's (OwnDriver::boosts): a straight, free road, the
     // car straight on it, and speed to gain; once lit it is held down for as long as that is so. Sooner, where he is getting past somebody.
     bool nitro(const as_in& in, bool lit) {
         follow(in);
         const bool was = lights;
         lights = false;
+        on = in.ground && !in.handbrake && in.now - hitAt > 0.5, clock = in.now;
+        if (!route.empty() && pose.v > 8 && in.now - planned > kPlans) planned = in.now, plan(in.now, in.rain);
         if (route.empty() || !in.ground || in.now - hitAt < 1 || in.brake > 0.05 || in.handbrake || pose.v < (was ? 11. : 50 / 3.6)) return quit(in.now, was, lit);
-        if (in.now - planned > kPlans) planned = in.now, plan(in.now, in.rain);
         if (line.length() < 24 || std::fabs(this->was) > 12 || aside > (was ? 0.3 : 0.15)) return quit(in.now, was, lit);
         const double slides = std::fabs(std::remainder(pose.nose - pose.course, 6.283185307179586));
         if (slides > (was ? 0.12 : 0.05) || std::fabs(in.wheel) > (was ? 0.3 : 0.12)) return quit(in.now, was, lit);
@@ -218,10 +246,15 @@ struct Nitro {
             past |= gap < 60 && beside < 7 && closing > -4;
         }
         const double seconds = was ? 1.2 : past ? 1.6 : 2.5, over = was ? 0.5 : 3;
-        for (double s = 0; s <= pose.v * seconds + 2; s += 3) if (limitAt(s) < pose.v + over) return quit(in.now, was, lit);
+        for (double s = 0; s <= pose.v * seconds + 2; s += 3)
+            if (limitAt(s) < pose.v + over) {
+                if (was && in.now - goodAt < 0.4 && limitAt(s) > pose.v - 1) return lights = true;  // one look is no reason to put it out
+                return quit(in.now, was, lit);
+            }
         // How full it is cannot be read here. When it goes out by itself it is empty, and gets half of the 20 s that it takes to fill up.
         if (lit) litAt = in.now;
         if (in.now < restTill) return false;
+        goodAt = in.now;
         if (!was) begun = in.now;
         if (in.now - begun > 0.6 && in.now - litAt > 0.4) {
             if (told++ < 20) own_log("INFO", litAt > begun ? "nitrous: it is empty after %.1f s" : "nitrous: it does not light (%.1f s)", in.now - begun);
@@ -232,7 +265,8 @@ struct Nitro {
         return lights = true;
     }
     bool quit(double now, bool was, bool) {
-        if (was && now - begun > 1.5) restTill = std::max(restTill, now + std::min(2 * (now - begun), 10.));
+        // Lit nine times in 1.7 s, it gave nothing (the console, v2.0.121): a while without it after each
+        if (was) restTill = std::max(restTill, now + (now - begun > 1.5 ? std::min(2 * (now - begun), 10.) : 1));
         return false;
     }
 
@@ -242,4 +276,5 @@ struct Nitro {
 
 void as_begin(const own_trip* t, double) { g_as.begin(*t); }
 void as_look(double now, const float at[2], const float nose[2], int slot) { g_as.look(now, {at[0], at[1]}, {nose[0], nose[1]}, slot); }
+float as_slows(void) { return float(g_as.slows()); }
 int as_nitro(const as_in* in, int lit) { return g_as.nitro(*in, lit != 0); }

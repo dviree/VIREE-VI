@@ -12,7 +12,7 @@
 
 - `payload/own/learned.h`, `learn.cpp` — race courses learned while they are driven (files `/data/viree_vi/course_N.bin`), test `tests/learned_host.cpp`.
 - `payload/own/ghost.h` — where and how fast the rivals drive on a course, places where our driver got stuck; test in `tests/learned_host.cpp`.
-- `payload/racers.h` — Race Driver: extra top speed for the own car (`rp_plus`), the rivals' drivers read (`rp_rival`). Table `RP` and `ad_chosen` in calls.h, `ad.rp` = 1 + profile, 0 = the road's type.
+- `payload/racers.h` — Race Driver: extra top speed for the own car (`rp_plus`), the edges in `race_lines.h` are used by `course::roomsOf`. Table `RP` and `ad_chosen` in calls.h, `ad.rp` = 1 + profile, 0 = the road's type.
 - `payload/own/wheels.h` — how fast each wheel turns (AutoDrive V), test `tests/wheels_host.cpp`.
 
 ## The car's wheels (newer update, from 0x040ab540, which makes them)
@@ -64,6 +64,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.123: Speed it up Race (RP 7), Jason held back before cars and bends (`as_slows`), own driver off the verge in races, Max Performance / grip / top_speed (`MX_*` in main.c), notifications (`hp_news`). v2.0.121 confirmed by the user's log: it waits on the grid and gets away without a hit; nitrous burns in the electric race car.
 - v2.0.118: `ad.fourth`, `ad_taken()` in calls.h: a drive begun by R2 in the cinematic camera is not ended by R2. Host tested only.
 - v2.0.117: `AD_FOLLOW` (5) is a type again: `rc_follow()` in race.h: 2 = SC_WANDER with Follow's flags and AD_GPS, 1 = SC_AUTO with AD_GPS and `rc_far()`, 0 = `rc_ahead()`; judged in `rc_holds()`. Sport: `ov_sport()` in overhaul.h, asked in hs_thread, HP_CFG `gearbox`. Host tested only.
 - v2.0.111: `race_difficulty` (NR_L, `g_rival` in rubber.h), `rc_lead()` in race.h (AutoDrive 2.0 drives Jason off the grid, hands over at 50 km/h), `nr_gone()` (the others leave the grid), Skip Trip `tv_line()` (end of the GPS line). Host tested only. SET_VEHICLE_CHEAT_POWER_INCREASE counts for one frame only: not usable for the others every 3 s.

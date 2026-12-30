@@ -1,13 +1,11 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Race Driver**: choose who drives the race, apart from the driving type for the road, also in the middle of a race. Page Race, or "Race Driver" in the phone menu: AutoDrive Race, Aggressive, Formula GTA, Game Racer (Hard), AutoDrive V, Speed it up (Jason) or Follow.
-- **Aggressive**: AutoDrive Race that pushes its way past rivals who drive the same way.
-- **Formula GTA**: full pace on Formula GTA's practised lines, with its 3 to 5 % more top speed.
-- **Game Racer (Hard)**, a test: the game's own driving, with what your rivals' drivers have, and your car gets the extra of Race Difficulty Hard.
-- **Our driver learns from your rivals**: where they drive and how fast, for the next race on that course.
-- **Motorcycles** no longer stop our driver.
-- **Phone**: the VI icon no longer shows for a moment over another app that you open.
+- **Fewer drivers.** A race: **AutoDrive Race**, **Aggressive** or the new **Speed it up Race** (the game's own driver with 10 % more top speed, twice the grip and help with the brakes). The road: **AutoDrive 2.0** or **Speed it up (Jason)**.
+- **After a crash** in a race with Speed it up Race, our own driver takes the car out of there at once.
+- **Our own driver** keeps between the edges of the 18 known courses when it goes past others, and pushes past a car that stands in its way. Its nitrous no longer goes out every half second.
+- **Max Performance** (page Car, and the phone menu): engine x5, 40 % more top speed, grip and brakes x3, sturdy, tyres that never burst, and armour. **Grip**, **Top speed** and engine power up to x5 can also be set by themselves.
+- **A notification** when a setting of your car changes, such as "Brakes x3".
 
 Not confirmed on a console yet.
 
