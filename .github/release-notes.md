@@ -1,8 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **AutoDrive V feels its wheels**: in a race it looks at how fast each wheel really turns, on every frame. A wheel that spins gets less gas, one that locks gets less brakes. It finds what it needs by itself in the first race and keeps it.
-- On the known race courses it then takes the bends and the brakes a little harder.
+- **AutoDrive V learns new race courses**: drive a course through once, yourself or with Auto Drive, and it is saved. In the next race there, AutoDrive V has a racing line of its own for it.
+- **Auto Drive waits less after a crash**: about 1.5 seconds behind the car it hit, in place of up to 9.
 
 Not confirmed on a console yet.
 

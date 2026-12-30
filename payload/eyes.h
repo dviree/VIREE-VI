@@ -7,6 +7,9 @@
 #include "eyes_code.h"
 #include "own.h"
 
+#ifndef XP_COURSE_PATH
+#define XP_COURSE_PATH "/data/viree_vi/course_%d.bin"
+#endif
 #define EY_MAGIC 0x4e574f56u
 #define EY_SIZE 0x9000u
 #ifndef EY_WAIT
@@ -272,6 +275,19 @@ void own_set(const char *key, const char *text) {
     bad = ferror(o);
     if (fclose(o) || bad) remove(XP_OWN_PATH ".new");
     else rename(XP_OWN_PATH ".new", XP_OWN_PATH);
+}
+
+int own_me(struct own_car *c) { uint64_t o = ln_obj((struct ent){ ey.t.car[0], ey.t.car[1] }); return o && !ey_vehicle(o, c, 0); }
+int own_course(int i, void *b, int size, int write) {
+    char at[80], to[88];
+    size_t n;
+    FILE *f;
+    snprintf(at, sizeof at, XP_COURSE_PATH, i);
+    snprintf(to, sizeof to, "%s.new", at);
+    if (!(f = fopen(write ? to : at, write ? "wb" : "rb"))) return -1;
+    n = write ? fwrite(b, 1, (size_t)size, f) : fread(b, 1, (size_t)size, f);
+    if (fclose(f) || (write && (n != (size_t)size || rename(to, at)))) { if (write) remove(to); return -1; }
+    return (int)n;
 }
 
 /* ---- calls.h's side ---- */

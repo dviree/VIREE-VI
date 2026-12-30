@@ -16,6 +16,7 @@
 #include "../own.h"
 #include "pilot.h"
 #include "course.h"
+#include "learned.h"
 #include "racecraft.h"
 #include "wheels.h"
 #include "side_road.h"
@@ -460,7 +461,7 @@ struct OwnDriver {
         trouble.waits = (!strcmp(plan.why, "car") || !strcmp(plan.why, "oncoming")) && !(pose.v < 1.5 && inFront(3.4) == Front::Parked);  // even where that stands only half in its way
         bool car = false;
         trouble.race = t.race;
-        trouble.patience = t.race ? 0.8 : pose.v < 1.5 && freeSide(d) != 0 ? 3 : 9;  // with a free lane beside it nobody waits for long, and in a race not at all
+        trouble.patience = t.race ? 0.8 : pose.v < 1.5 && freeSide(d) != 0 ? 3 : g_clock - hitAt < 20 ? 1.5 : 9;  // who it just ran into doesn't drive on. With a free lane beside it nobody waits for long, and in a race not at all
         trouble.ahead = trouble.behind = 10;  // when it is faster nobody asks
         if (pose.v < 5) {
             double behind = 10, ahead = 10;
@@ -530,6 +531,19 @@ struct OwnDriver {
             if (c < 0 || c >= pilot::kCells || !(slices[0].paved >> c & 1) || (slices[0].solid >> c & 1)) return far - hands.car.width / 2;
         }
         return 9;
+    }
+    // How far the road goes to its left and to its right (below 0) from the car's middle.
+    bool edges(double* to) const {
+        if (slices.empty() || !slices[0].known || line.length() < 24 || astray) return false;
+        double s = 0, d = 0;
+        line.find(pose.at, &s, &d);
+        const pilot::Cells free = slices[0].paved & ~slices[0].solid & ~slices[0].maybe;
+        const int c = pilot::kMiddle + int(std::lround(d / pilot::kCell));
+        if (std::fabs(s) > 5 || c < 1 || c >= pilot::kCells - 1 || !(free >> c & 1)) return false;
+        int a = c, b = c;
+        while (a > 0 && (free >> (a - 1) & 1)) a--;
+        while (b + 1 < pilot::kCells && (free >> (b + 1) & 1)) b++;
+        return to[0] = (b - c) * pilot::kCell, to[1] = (a - c) * pilot::kCell, true;
     }
     // And whether the bend that it was in can be taken faster the next time.
     void judge(const Pos& at) {
@@ -1980,11 +1994,22 @@ uint64_t modelOf(const Vehicle&) {
 
 // ---- The trip ----
 
+learned::Course g_learned;  // a course that nobody practised: what is known of it
+bool g_knew = false;
 size_t g_courseMany = 0;  // the points of it once round
 void takeCourse() {
     double off = 0;
     const int best = course::practised(&g_route, &g_routeZ, &g_pace, &off);
-    if (best < 0) return void(log("own driver: no practised racing line for this course: along the game's own"));
+    if (best < 0) {
+        g_learned.open(g_route, g_routeZ);
+        g_knew = g_learned.ready();
+        if (g_now.craft && g_learned.line(&g_route, &g_routeZ, &g_pace)) {
+            g_courseMany = g_route.size(), g_course = 100 + g_learned.slot;
+            return void(log("own driver: a racing line of its own for this course (number %d, %.0f m, %.0f%% of its edges seen)", g_learned.slot, g_learned.metres(), 100 * g_learned.seen()));
+        }
+        return void(log("own driver: no practised racing line for this course: along the game's own; %.0f%% of it is learned", 100 * g_learned.known()));
+    }
+    g_learned.save(), g_learned.forget();
     g_courseMany = g_route.size(), g_course = best;
     log("own driver: the course is %s: its practised racing line, %.1f m from the game's on average (Formula GTA)", race_lines::kTracks[best].name, off);
 }
@@ -2053,6 +2078,7 @@ void own_drive(const own_trip* t) {
     new (&g_own) OwnDriver();
     const auto over = [&](int state, const char* why) { snprintf(g_why, sizeof g_why, "%s", why); g_own_state = state; };
     const auto end = [&](const char* why) {
+        g_learned.save(), g_learned.forget();
         g_own.letGo(why), g_controls.letGo(g_now.vehicle);
         if (g_frames) log("own driver: %d frames in %.0f s, %.2f ms of the game's time for each, %.1f at most", g_frames, g_clock - began, g_loadSum / g_frames, g_heavy);
     };
@@ -2091,6 +2117,11 @@ void own_drive(const own_trip* t) {
             if (!t->race && !g_route.empty() && g_now.roadLeft < 24 && speed < 7) { over(OWN_AT_END, "the road ends here"); break; }
             if (noRoute > 80 && !g_own.on) { over(OWN_GAVE_UP, "there is no GPS line"); break; }
             g_own.think(g_now, at, speed);
+            if (t->race && g_learned.slot >= 0) {
+                double edges[2];
+                g_learned.drove(me, g_own.state() == 2 ? speed : 0, g_own.edges(edges) ? edges : nullptr);
+                if (!g_knew && g_learned.ready()) g_knew = true, g_learned.save(), log("own driver: the whole course is known now: a racing line of its own the next time");
+            }
             if (!g_own.isCarNow()) { over(OWN_GAVE_UP, "it only drives cars"); break; }
             if (g_own.quits) { over(OWN_GAVE_UP, g_own.quits); break; }
             if (g_own.lost) { over(OWN_GAVE_UP, g_own.lost); break; }

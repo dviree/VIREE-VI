@@ -13,8 +13,9 @@ run "gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o $D/ptw -lpt
 run "gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o $D/host -lpthread && $D/host"
 run "$CXX tests/nitro_host.cpp payload/own/nitro.cpp -o $D/nitro && nice -n 19 $D/nitro"
 run "$CXX tests/racecraft_host.cpp -o $D/craft && $D/craft"
+run "$CXX tests/learned_host.cpp payload/own/learn.cpp -o $D/learned && $D/learned"
 run "$CXX tests/wheels_host.cpp -o $D/wheels && $D/wheels"
-run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 21 | nice -n 19 xargs -P 4 -I{} $D/own {}"
+run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 23 | nice -n 19 xargs -P 4 -I{} $D/own {}"
 for x in "$@"; do run "$x"; done
 bad=0
 for i in "${!pids[@]}"; do
