@@ -516,7 +516,8 @@ static const char *const HP_SAY[HP_N][2] = { { "Steady start", "Off|Light|Strong
     { "Acceleration", "Stock|x1.25|x1.5|x2|x3|Max" }, { "Strength", "Stock|Max" }, { "Tyres never burst", "Off|On" }, { "Seat belt", "Off|On" }, { "Indicators", "Off|On" },
     { "Brake for bends", "Off|Light|Strong" }, { "Traction control", "Off|Normal|Sport" }, { "Stability control", "Off|Normal|Sport" }, { "Brakes", "Stock|x1.25|x1.5|x2|x2.5|Max" },
     { "Launch control", "Off|On" }, { "Launch revs", "45%|60%|75%|90%" }, { "Driving times", "Off|On" }, { "Faster reversing", "Off|60 km/h|90 km/h" }, { "Catch slides", "Off|Light|Strong" },
-    { "Gearbox", "Stock|Sport" }, { "Asphalt handling", "Stock|x1.5|x2|Max" }, { "Speed", "Stock|+10%|+20%|+30%|Max" }, { "Max Performance", "Off|On" }, { "Off-road handling", "Stock|x1.5|x2|Max" } };
+    { "Gearbox", "Stock|Sport" }, { "Asphalt handling", "Stock|x1.5|x2|Max" }, { "Speed", "Stock|+10%|+20%|+30%|Max" }, { "Max Performance", "Off|On" }, { "Off-road handling", "Stock|x1.5|x2|Max" },
+    { "Steering lock", "Stock|x0.75|x1.25|x1.5" }, { "Slide grip", "Stock|x1.25|x1.5|x2" } };
 static char hp_said[200]; /* the last one, for the tests */
 static void hp_news(void) {
     static uint32_t told[HP_N], last[HP_N];

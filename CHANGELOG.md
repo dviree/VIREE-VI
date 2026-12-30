@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.128
+
+- **Steering Lock and Slide Grip** (`payload/handling.h`; after what Leonida Menu changes, none of its code): the wheels' lock x0.75, x1.25 or x1.5, and what a sliding tyre still holds x1.25, x1.5 or x2. Written into the vehicle's own handling record (kind 0x0a20e5b0, found by the user's run of `tools/match_builds.py`), only when its numbers fit together (the lock and one divided by it), and put back when it is turned off, at another vehicle and when the ELF ends. The lock only while the player drives.
+- **Auto Drive slides less** (`auto_slide_grip`, on; the user: "funktioner som förbättrar våran ai"): slide grip x1.5 for every driver, on the road and in races.
+- The log says what the car's record has (tyre grip, brakes), as a first step to a driver that plans with the real numbers.
+
 ## v2.0.127
 
 - **Leonida, a third driving type** (the user's wish: Leonida Menu v0.7.1's Auto-drive as another way to drive). Read in its ELF: it calls the game's TASK_VEHICLE_DRIVE_TO_DESTINATION (0xEBCABA7C80DBE5F2: driver, vehicle, place, 50 m/s, style 0x104083, 1, 10, 10, 0, 0). `payload/leon.h` makes the same call; the function is looked up by its id in the running game. None of its code is used. Speed (80 to 432 km/h) and style (by the rules, hurried, as Jason) on the page Car, nitrous on straights as a switch of its own. Helped loose when it stands; when it does not get off three times, or the function is not there, the usual way to the waypoint with the same style. In races the Race Driver drives as before.
