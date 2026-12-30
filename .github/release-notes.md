@@ -1,9 +1,10 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **The car's cheats are off until you turn them on.** This update turns all of them off once: acceleration, speed, handling, brakes, strength, tyres and unlimited nitrous. Turn on what you want on the page **Car**, under **Cheats**; that stays on.
+- **Races: Rival AI is the only driver.** Press Drive the race; there is nothing to choose any more.
+- **Fixed: Rival AI lost the car while it was in the lead** when it was started again in the middle of a race.
 
-Not tried on a console yet.
+Rival AI in races has been confirmed on a console, the fix has not.
 
 ## Download
 Use **one** of them, not both:
