@@ -145,7 +145,7 @@ struct Nitro {
             const double there = d * std::clamp(1 - s / 120, 0., 1.);  // the car comes back to the line by and by
             const double is = std::fabs(k) / std::clamp(1 - k * there, 0.6, 1.6);
             const double g = grip;
-            raw[i] = std::sqrt(g / std::max(is + (i < line.crest.size() ? g * line.crest[i] / 9.8 : 0), 1e-4)) * (line.pace.empty() ? 1 : std::clamp(line.pace[i], 0.4, 1.));
+            raw[i] = pilot::bendAt(g, is + (i < line.crest.size() ? g * line.crest[i] / 9.8 : 0), hands.car.press) * (line.pace.empty() ? 1 : std::clamp(line.pace[i], 0.4, 1.));
         }
         // The practised line is as fast as it is because it uses all of the road. Who drives beside it gets what the middle of the road gives.
         if (first >= 0 && strays > 0.05) {
@@ -154,7 +154,7 @@ struct Nitro {
             for (size_t i = 0; i < n && middle.p.size() > 8; i++) {
                 double k = 1e-4;
                 for (size_t j = i < 2 ? 0 : i - 2; j <= i + 2 && j < middle.p.size(); j++) k = std::max(k, std::fabs(middle.bends[j]));
-                if (const double is = 0.94 * std::sqrt(grip / k); is < raw[i]) raw[i] += (is - raw[i]) * strays;
+                if (const double is = 0.94 * pilot::bendAt(grip, k, hands.car.press); is < raw[i]) raw[i] += (is - raw[i]) * strays;
             }
         }
         limit = raw;
@@ -169,6 +169,7 @@ struct Nitro {
     void plan(double now, double rain) {
         const double wet = 1 - 0.22 * std::clamp(rain, 0., 1.);
         double s = 0, d = 0;
+        hands.car.press = pilot::Car::kPress * std::clamp(g_own_grip - 1., 0., 2.);
         line = pilot::Line();
         lines(kGrip * hands.car.holds * wet, kBrake * hands.car.brakes * wet, was);
         if (line.length() < 24) return;

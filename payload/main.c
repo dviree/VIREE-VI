@@ -111,8 +111,8 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max;
-#define HP_N 22
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max, g_dirt;
+#define HP_N 23
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
@@ -131,11 +131,13 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "gearbox", &g_gear, 1, 0, "0 = the car's own, 1 = sport: each gear is held longer, the more throttle the longer" },
     { "grip", &g_grip, 3, 0, "0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3: the car is pressed onto the road, the faster the more" },
     { "top_speed", &g_topup, 4, 0, "0 = the car's own, 1 = 10, 2 = 20, 3 = 30, 4 = 40 % more" },
-    { "max_performance", &g_max, 1, 0, "1 = engine x5, 40 % more top speed, grip and brakes x3, sturdy, tyres that never burst, whatever is set above" } };
+    { "max_performance", &g_max, 1, 0, "1 = engine x5, 40 % more top speed, grip and brakes x3, sturdy, tyres that never burst, whatever is set above" },
+    { "grip_offroad", &g_dirt, 3, 0, "the same beside the road: 0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3" } };
 /* what counts: Max Performance leaves the settings themselves as they are */
 #define MX_POWER (g_max ? 5u : g_power)
 #define MX_BRAKES (g_max ? 5u : g_brakes)
 #define MX_GRIP (g_max ? 3u : g_grip)
+#define MX_DIRT (g_max ? 3u : g_dirt)
 #define MX_TOP (g_max ? 4u : g_topup)
 #define MX_STRONG (g_max || g_strong)
 #define MX_TYRES (g_max || g_tyres)

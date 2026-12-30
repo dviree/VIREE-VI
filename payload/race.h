@@ -86,6 +86,7 @@ static int rc_ahead(const float at[4], float v) {
 #define FW_FAR 3000.f
 #define FW_OFF 25.f
 static int g_fw_bad[3];
+static int rc_ended(void) { return rc.moved && rc.turns > 4 && rc.n > 40 && (rc.at > rc.n - 1 - rc.n / 20 || rc.at < rc.n / 20); } /* by the line, after a lap */
 static int rc_follow(void) { return ad.type == AD_FOLLOW && !ad.wants ? rc.fw : 0; }
 static void rc_way(void) { rc.fw = g_fw_bad[2] < 2 ? 2 : g_fw_bad[1] < 2 ? 1 : 0; rc.on = rc.away = 0; rc.held = 0.f; }
 static float rc_len(int i, int e) { float l = 0.f; for (; i < e; i++) l += gw_len(rc.p[RC(i + 1)][0] - rc.p[RC(i)][0], rc.p[RC(i + 1)][1] - rc.p[RC(i)][1]); return l; }

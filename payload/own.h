@@ -34,6 +34,7 @@ struct own_car { uint64_t obj, model; uint32_t id; float at[3], way[2]; };
 int  own_ask(struct own_op *o, int n);                        /* all of them in one go. 0 = done, -1 = the game does not answer */
 void own_hold(const struct own_op *o, int n, const struct own_op *off, int m); /* with every own_ask from now on; off: once, when it ends */
 void own_values(int i, uint64_t v, int at);                   /* another argument for one that is held */
+void own_push(int i, uint32_t fn);                            /* the function of one that is held, 0 = left out */
 void own_release(void);                                       /* no longer */
 uint64_t own_out(int i, int k);                               /* where op i's out[k] is in the game */
 int  own_feet(void);                                          /* Semi Auto Drive: 1 = the player gives gas, 2 = brakes, 3 = steers, 0 = none of it */
@@ -59,6 +60,8 @@ int  own_me(struct own_car *c);                               /* only the player
 enum { OWN_IDLE, OWN_NEEDS, OWN_TESTS, OWN_DRIVES, OWN_GAVE_UP, OWN_AT_END };
 extern volatile int g_own_stop, g_own_state, g_own_turn;     /* turn: what the indicators should say: 1 left, -1 right */
 extern volatile float g_own_chase;                           /* AutoDrive V in a race: 0 = leads or not known, .5 = somebody ahead, 1 = last. race.h tells it */
+extern volatile float g_own_grip, g_own_dirt, g_own_stops;   /* what was added to the car: how many times its grip on a road and beside it, and its brakes. 1 = as built */
+extern volatile uint32_t g_own_push;                         /* the game's function that pushes a vehicle, 0 = none */
 extern volatile uint32_t g_own_line;                          /* counts up while it lives */
 const char *own_why(void);
 void own_drive(const struct own_trip *t);                     /* until g_own_stop, or it gives up */

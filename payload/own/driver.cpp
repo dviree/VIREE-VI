@@ -22,7 +22,8 @@
 #include "side_road.h"
 
 volatile int g_own_stop, g_own_state, g_own_turn;
-volatile float g_own_chase;
+volatile float g_own_chase, g_own_grip = 1, g_own_dirt = 1, g_own_stops = 1;
+volatile uint32_t g_own_push;
 volatile uint32_t g_own_line;
 
 namespace {
@@ -320,6 +321,20 @@ struct Controls {
         if (boosts != boosted) boosted = boosts, own_values(8, boosts ? 2 : 0, 3);
         return true;
     }
+    // What was added to the car (Max Performance, page Car): pressed onto the road with `down` and held back with `back`, m/s2. The game's function pushes for a frame.
+    uint32_t pushed = 0;
+    double pressed = 0, stopped = 0;
+    void press(double down, double back) {
+        const uint32_t fn = down > 0.05 || back > 0.05 ? g_own_push : 0;
+        if (!held || (fn == pushed && (!fn || (std::fabs(down - pressed) < 0.05 && std::fabs(back - stopped) < 0.05)))) return;
+        if (fn) {
+            const float p[4] = {0, float(-back), float(-down), 0};  // to its right, forwards, up
+            uint64_t a[2];
+            memcpy(a, p, 16), own_values(9, a[0], 3), own_values(9, a[1], 4);
+        }
+        if (fn != pushed) own_push(9, fn);
+        pushed = fn, pressed = down, stopped = back;
+    }
     bool boosts = false;
     void letGo(const Vehicle&) { if (held) own_release(), held = kNone, boosts = false; }
     const char* why() const { return ""; }
@@ -348,7 +363,9 @@ private:
                 on[n].fn = kSetFloat, on[n].a[2] = keyOf(controls[i]), on[n].a[4] = way == kOther;
             }
         }
-        n = 9, on[8].fn = kSetInt, on[8].a[0] = v.e[0], on[8].a[1] = v.e[1], on[8].a[2] = keyOf(kBoost);
+        n = 10, on[9].a[0] = v.e[0], on[9].a[1] = v.e[1], on[9].a[6] = on[9].a[7] = on[9].a[8] = 1;  // press(): its function comes with the first push
+        pushed = pressed = stopped = 0;
+        on[8].fn = kSetInt, on[8].a[0] = v.e[0], on[8].a[1] = v.e[1], on[8].a[2] = keyOf(kBoost);
         off[0].fn = kOverride, off[1].fn = kBrake;
         for (own_op& o : off) o.a[0] = v.e[0], o.a[1] = v.e[1];
         own_hold(on, n, off, way == kTaken ? 1 : way == kNativeBrakes ? 2 : 0);
@@ -392,7 +409,10 @@ struct OwnDriver {
         if (!mine()) return;
         if (failed) return void(quits = kCantMove);
         readPose(t.vehicle, at);
-        (void)0;
+        if (fits() != fitted) {
+            save(), watched = metres = 0, recall(&hands.car);
+            if (notes++ < 300) log("own driver: the car's grip is another one now: x%.1f on the road, x%.1f beside it, brakes +%.0f m/s2", double(g_own_grip), double(g_own_dirt), hands.car.stops);
+        } else fit(&hands.car);
         const Vec me{at.x, at.y}, nose = facing(t.vehicle);
         pilot::Line now;
         // It goes on straight behind its end, so that there is something to steer by up to there.
@@ -528,10 +548,10 @@ struct OwnDriver {
         bends.others = [this](const racecraft::Bend& b) {
             double off = 9;
             const double v = theirSpeed(b.at, &off), pace = size_t(b.apex) < line.pace.size() ? line.pace[size_t(b.apex)] : 1;
-            return v > 0 && std::fabs(off) < 3.5 ? std::clamp(0.98 * v / std::max(std::sqrt(planner.grip / std::max(std::fabs(b.turn), 1e-4)) * pace, 1.), 1., 1.15) : 1;
+            return v > 0 && std::fabs(off) < 3.5 ? std::clamp(0.98 * v / std::max(pilot::bendAt(planner.grip, std::fabs(b.turn), hands.car.press) * pace, 1.), 1., 1.15) : 1;
         };
         bends.open(key), bends.into(&line), racecraft::crestsOf(g_route, g_routeZ, &line);
-        duel.look(g_clock, line, others, me, planner.grip);
+        duel.look(g_clock, line, others, me, planner.grip * hands.car.more(pose.v));
         if (duel.lean != 0) {  // only where there is road for it
             const size_t i = size_t(pose.v / pilot::kSlice);
             const double edge = duel.lean + std::copysign(me.width / 2 + 0.3, duel.lean);
@@ -578,7 +598,7 @@ struct OwnDriver {
         double s = 0, d = 0;
         line.find({at.x, at.y}, &s, &d);
         racecraft::Bends::Look l;
-        l.v = pose.v, l.turns = pose.turns, l.d = bends.outside() * (d * bends.outside() - std::fmax(plan.to * bends.outside(), 0)), l.slides = std::remainder(pose.nose - pose.course, 2 * kPi), l.grip = planner.grip, l.dt = every, l.room = toEdge(d, bends.outside());
+        l.v = pose.v, l.turns = pose.turns, l.d = bends.outside() * (d * bends.outside() - std::fmax(plan.to * bends.outside(), 0)), l.slides = std::remainder(pose.nose - pose.course, 2 * kPi), l.grip = planner.grip * hands.car.more(pose.v), l.dt = every, l.room = toEdge(d, bends.outside());
         bool near = false;
         for (const pilot::Other& o : others) near |= std::fabs(o.s) < 9 && std::fabs(o.d - d) < 5;
         l.wall = g_clock - hitAt < every + 0.05 && !near;
@@ -903,7 +923,7 @@ struct OwnDriver {
         else if (rescue.on) told = rescue.look(trouble, dt);
         else if (along() < -0.5) told = {0, 0, 0.6};
         else if (trouble.tight || holdsBack) told = {0, 0, 0.4};
-        else told = hands.look(pose, planner.grip * std::fmax(line.gained(0) * line.gained(0), 1), dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
+        else told = hands.look(pose, planner.grip * hands.car.more(pose.v) * std::fmax(line.gained(0) * line.gained(0), 1), dt, odd || besideIt(at)), holds = pose.v < 0.7 && hands.wantsSpeed < 0.7;
         guard.look(crafty && !blind && carried(), dt);
         if (!blind && !rescue.on && started) guard.onto(&told);
         grips.sure = t.craft && turning(t, at, dt, odd);
@@ -914,6 +934,9 @@ struct OwnDriver {
         if (feet == 3) return told = {}, g_controls.letGo(vehicle);
         if (feet) told.gas = feet == 1 ? 1 : 0, told.brake = feet == 2 ? 0.8 : 0, holds = false;
         if (!g_controls.tell(vehicle, told, holds)) return blame("the controls can't be told anything", false);
+        const bool rolls = !blind && !rescue.on && g_frame.wheels && forward > 1.5 && g_clock - hitAt > 0.3;
+        const double x = std::fmin(pose.v / 20, 1), times = g_frame.onRoad ? g_own_grip : g_own_dirt;
+        g_controls.press(rolls ? std::clamp(times - 1, 0., 2.) * 9.81 * x * x : 0, rolls && pose.v > 3 ? hands.car.stops * pilot::brakesGive(told.brake) : 0);
         watchAnswers(dt, odd || blind);
         if (!stop) stopFrom = -1;
         else if (stopFrom < 0) stopFrom = g_clock, stopSpeed = pose.v;
@@ -1044,6 +1067,30 @@ private:
 
     // ---- The car ----
 
+    // Somebody has driven this model before. With more grip than it was built with it is kept as another car: what is learned there is not true for this one.
+    int fitted = 0;  // the grip that was added, in halves
+    void keyFor(char (&key)[40]) const { snprintf(key, sizeof key, fitted ? "car_%016llx_%d" : "car_%016llx", static_cast<unsigned long long>(model), fitted); }
+    void fit(pilot::Car* car) {
+        car->press = g_own_push ? pilot::Car::kPress * std::clamp(g_own_grip - 1., 0., 2.) : 0;
+        car->stops = g_own_push ? 2 * std::clamp(g_own_stops - 1., 0., 2.) : 0;
+    }
+    int fits() const { return g_own_push ? int(std::lround(2 * std::clamp(g_own_grip - 1., 0., 2.))) : 0; }
+    bool recall(pilot::Car* car) {
+        char key[40], text[160] = "";
+        double n[7] = {};
+        fitted = fits(), fit(car);
+        for (const int once : {fitted, 0}) {
+            const int is = fitted;
+            fitted = once, keyFor(key), fitted = is;
+            GetPrivateProfileStringA("", key, "", text, sizeof text, g_ini);
+            if (sscanf(text, "%lf %lf %lf %lf %lf %lf %lf", n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6) != 7 || !std::all_of(n, n + 7, [](double x) { return std::isfinite(x) && x > 0.1 && x < 30; })) continue;
+            for (int i = 0; i < pilot::Car::kAt; i++) car->knows(i, std::clamp(n[i], 0.3, 3.));
+            car->holds = std::clamp(n[4], 5., car->most), car->brakes = std::clamp(n[5], 4., 18.), car->pulls = std::clamp(n[6], 0.15, 3.2);
+            return true;
+        }
+        return false;
+    }
+
     void getIn(const Vehicle& v) {
         letGo("another car");
         if (watched > 0 || metres > 0) save();
@@ -1057,17 +1104,7 @@ private:
         car.most = std::clamp(1.15 * falls, 7., 26.), car.holds = std::fmin(car.holds, 0.9 * car.most);
         const double top = topSpeedOf(v);
         if (sane(top) && top > 10) car.guess(top);
-        // Somebody has driven this model before.
-        char key[40], text[160] = "";
-        snprintf(key, sizeof key, "car_%016llx", static_cast<unsigned long long>(model));
-        GetPrivateProfileStringA("", key, "", text, sizeof text, g_ini);
-        double n[7] = {};
-        const bool knows = sscanf(text, "%lf %lf %lf %lf %lf %lf %lf", n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6) == 7 &&
-                           std::all_of(n, n + 7, [](double x) { return std::isfinite(x) && x > 0.1 && x < 30; });
-        if (knows) {
-            for (int i = 0; i < pilot::Car::kAt; i++) car.knows(i, std::clamp(n[i], 0.3, 3.));
-            car.holds = std::clamp(n[4], 5., car.most), car.brakes = std::clamp(n[5], 4., 18.), car.pulls = std::clamp(n[6], 0.15, 3.2);
-        }
+        const bool knows = recall(&car);
         g_ridesNarrow = car.width < 1.2 && car.length < 3, hands.car = car, sharper = 1;
         if (notes++ < 300)
             log("car %016llx, %.1f m long, %.1f m wide, %.1f m high%s; %s", static_cast<unsigned long long>(model), car.length, car.width, size.height, size.measured ? "" : " (a guess: the game doesn't say)",
@@ -1079,7 +1116,7 @@ private:
         if (metres + watched < 300) return;
         const pilot::Car& c = hands.car;
         char key[40], text[160], was[160] = "";
-        snprintf(key, sizeof key, "car_%016llx", static_cast<unsigned long long>(model));
+        keyFor(key);
         snprintf(text, sizeof text, "%.2f %.2f %.2f %.2f %.1f %.1f %.2f", c.turns[0], c.turns[1], c.turns[2], c.turns[3], c.holds, c.brakes, c.pulls);
         GetPrivateProfileStringA("", key, "", was, sizeof was, g_ini);
         if (!strcmp(was, text)) return;
@@ -1116,7 +1153,7 @@ private:
         lastV = pose.v, speeds.push_back({g_clock, pose.v});
         while (speeds.size() > 2 && g_clock - speeds[1].first >= 0.1) speeds.pop_front();
         const double over = g_clock - speeds.front().first, gone = speeds.front().second - pose.v;
-        if (dt <= 0 || over > 0.4 || gone < (told.brake > 0.05 ? 1.8 : 1.2) + (1.25 * pilot::brakesGive(told.brake) * hands.car.brakes + 3) * over) return;
+        if (dt <= 0 || over > 0.4 || gone < (told.brake > 0.05 ? 1.8 : 1.2) + (1.25 * pilot::brakesGive(told.brake) * (hands.car.brakes + hands.car.stops) + 3) * over) return;
         const bool again = g_clock - hitAt < 1;
         hitAt = g_clock, speeds.clear();
         if (pose.v < 5) stoodAt = g_clock;

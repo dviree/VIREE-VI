@@ -184,6 +184,28 @@ static void li_look(unsigned long now) {
     logmsg("WARN", "travel: the screen is still dark: the fade is taken back again%s", --li.looks ? "" : ", for the last time");
     sc_call(tf.fn[TF_REVOKE], (uint64_t[10]){ TV_FADE_ID, TV_FADE_MS, 21 }, NULL);
 }
+/* Skip Trip: does the car stay where it was put (the user, v2.0.123: "glitched", and the log ended there)? One that fell through a road that was not
+ * there yet is put back on it. */
+static struct { uint32_t pid; int looks, again; unsigned long next; struct ent car; float to[4], head; } cl;
+static void cl_look(unsigned long now) {
+    uint64_t r[2], w[2];
+    float p[4], z = 0.f;
+    if (!cl.looks || cl.pid != sc.pid || (long)(now - cl.next) < 0) return;
+    cl.next = now + 2000ul;
+    if (sc_ent(SC_POS, cl.car, 0, r)) return;
+    memcpy(p, r, 16);
+    cl.looks--;
+    int under = !tv_has(TF_GROUND) || tv_ground(p, 2.f, 8.f, &z), fell = !under && p[2] < cl.to[2] - 4.f;
+    logmsg("INFO", "travel: the car is at %.1f %.1f %.1f, put at %.1f %.1f %.1f; ground %s %.1f", (double)p[0], (double)p[1], (double)p[2], (double)cl.to[0], (double)cl.to[1], (double)cl.to[2], under ? "at" : "not seen", (double)z);
+    if (!fell || cl.again >= 2 || tv.who.a != cl.car.a || tv.who.b != cl.car.b) return;
+    tv_vec(w, cl.to, 0.f);
+    if (tv_has(TF_COLL)) sc_call(tf.fn[TF_COLL], (uint64_t[10]){ w[0], w[1] }, NULL);
+    if (!tv_ground(cl.to, 3.f, 8.f, &z)) { if (cl.looks < 1) cl.looks = 1; cl.next = now + 500ul; return; }
+    float up[4] = { cl.to[0], cl.to[1], z + .8f, 0.f };
+    cl.again++; cl.looks = 3;
+    logmsg("WARN", "travel: the car fell through the road: put on it again");
+    if (!tv_place(up, cl.head, 1) && tv_has(TF_STAND)) sc_call(tf.fn[TF_STAND], (uint64_t[10]){ cl.car.a, cl.car.b, 1, 0, 1 }, NULL);
+}
 static void ht_landed(void);
 static void ht_home(uint32_t pid, uint64_t base, unsigned long now);
 static void tv_tick(unsigned long now) {
@@ -247,7 +269,7 @@ static void tv_tick(unsigned long now) {
                 tv_place(up, tv.ehead, 1);
                 return;
             }
-            if (tv.ends != 2 || now - tv.asked < 1000ul) return;
+            if (tv.ends != 2 || now - tv.asked < 2500ul) return; /* the houses there come after the ground (the user, v2.0.123) */
             memcpy(road, tv.end, 12); head = tv.ehead;
         } else if (!tv.seen) { tv.seen = 1; tv.asked = now; }
         tv_vec(w, road, 0.f);
@@ -274,6 +296,7 @@ static void tv_tick(unsigned long now) {
         if (tv_freeze(0)) return;
         tv.held = 0;
         logmsg("OK", "travel: put down %.0f m from the waypoint after %lu ms", (double)ad_dist(road, tv.to), t);
+        cl.pid = sc.pid; cl.looks = 4; cl.again = 0; cl.next = now + 1500ul; cl.car = tv.who; cl.head = head; memcpy(cl.to, road, 12);
         tv.at = now; tv.step = TV_REST;
     } else if (tv.step == TV_REST) {
         if (t < (tv.car ? 700ul : 1600ul)) return;
@@ -553,7 +576,7 @@ static int travel_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (a == 1) tv_skip(pid, base, now);
     else if (a == 6) ht_home(pid, base, now);
     else if (a > 1) ht_go(a - 2, now);
-    if (!tv.step) { lt_look(now); li_look(now); }
+    if (!tv.step) { lt_look(now); li_look(now); cl_look(now); }
     if (!tv.step && (ad.mode == AD_WAY || ad.mode == AD_FLEE) && sk_pressed(now)) tv_skip(pid, base, now);
     if (tv.step) { tv_tick(now); return 1; }
     ht_tick(pid, base, now);

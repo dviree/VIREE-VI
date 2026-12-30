@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.124** waits for a log: "this car so far" with Max Everything on (does it hold more than 19?; if the car goes wide `Car::kPress` 0.3 is too much, if "now 106%" everywhere it is too little); "the car's grip is another one now". Log of v2.0.123 (Little Cuba Run): no more standing for long, Aggressive 2 km in 69 s, but last nearly all the way: 105 km/h on average. FruitBasket port10 has no Off-Road row yet. Skip Trip: what the user saw is not known; read "travel: the car is at". Speed it up Race went round the whole of Little Cuba Run in v2.0.123, 154 s.
 0. **The rivals' own task** (log of v2.0.122): type 0x1df, first word a5d4648, +0x1d4 = 100 m/s, +0x26c 8, +0x27c 0x101, +0x2dc 0x3fff; Jason's is 0x1e2 (a5ca428). To give our car that task the function that makes it has to be found: a NAS command on the eboot (who refers to that vtable). Not done.
 0. **Drivers left out in v2.0.123**: Formula GTA, AutoDrive V, Game Racer, Follow. The code of Follow (`rc_follow`, race.h) and the rows `AD_FIVE`, `AD_FOLLOW` are still there, not offered.
 0. **v2.0.123, race** also waits for: "race: it stands: our own driver drives it off" within a second of a crash; "somebody stands in its way ...: it pushes past"; no stop at -1196, -28.
