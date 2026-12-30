@@ -29,8 +29,20 @@ struct Slice {
     Cells solid = 0;         // the cells that something stands in which stops a car
     Cells maybe = 0;         // and those where it only looked like that from afar, where the game often hasn't loaded everything yet
     Cells paved = ~Cells(0);  // and those that are road
+    Cells verge = 0;         // what isn't road and has to count in a hurry too: posts and signs stand there, and they are seen late
+    Cells outside = 0;       // on a practised course: beyond the road's edges as they were measured, however the ground looks there
     bool known = false;
 };
+
+inline Cells between(Cells paved) {  // what isn't road for 1 to 5 cells, between two that have 3 cells of it or more
+    Cells all = 0;
+    for (int c = 0, begins = -1, wide = 0; c < kCells; c++) {
+        if (!(paved >> c & 1)) { if (wide >= 3) begins = c; wide = 0; continue; }
+        if (++wide == 3 && begins >= 0 && c - 2 - begins <= 5) all |= ((Cells(1) << (c - 2 - begins)) - 1) << begins;
+        if (wide == 3) begins = -1;
+    }
+    return all;
+}
 
 inline Cells cells(double from, double to) {  // the cells whose middle lies between two places across the road
     const int a = std::max(int(std::ceil(from / kCell - 1e-6)) + kMiddle, 0), b = std::min(int(std::floor(to / kCell + 1e-6)) + kMiddle, kCells - 1);
@@ -127,6 +139,8 @@ struct Me {
 struct Weights {
     double end = 0.6;        // for each m/s at the end of the five seconds
     double beside = 30;      // for each second off the road
+    double verge = 60;       // for each second beside the road or on a strip between two lanes, in a hurry too
+    double outside = 120;    // and beyond the edges of a practised course: walls and posts stand there
     double close = 7;        // for each second with less than 0.7 m to something
     double swerve = 0.15;    // for the sideways acceleration
     double change = 2;       // for each m between this plan's place and the last one's
@@ -305,6 +319,7 @@ public:
     bool feels = false;          // how its wheels turn is known (wheels.h)
     bool eager = false;          // AutoDrive Race: nearer to what the car can do
     bool rough = false;          // Aggressive: whoever drives the same way may be pushed (the user, 2026-12-30: the others in a race do it to us)
+    bool shove = false;          // it has stood in a race for seconds with somebody in the way who stands too: he is pushed aside, gently
     static constexpr double kPush = 6;  // m/s faster than he is, at most, when they touch
     double push = 1, lean = 0;   // racecraft.h's Duel: how much harder it brakes, and m to the left of a practised line that it would rather drive
     bool race = false;           // under way in a race: to stand behind somebody who doesn't go on is no way
@@ -321,9 +336,9 @@ public:
         hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? feels ? kFeltGrip : kCourseGrip : w.grip) * (eager ? kEagerGrip : 1) * (1 + kChase * chase) * car.holds, brake = (course_ ? feels ? kFeltBrake : kCourseBrake : w.brake) * (eager ? kEagerBrake : 1) * std::fmin(push * (1 + kChase * chase), std::fmax(push, 1.25)) * car.brakes;
         late_ = w.late * std::clamp(1.4 - 0.08 * me.length, 0.6, 1.) * car_.brakes;  // what is long and heavy is given more time
         limits(line, stopIn, stopAt), waysBack(road, me);
-        near_.clear();
+        near_.clear(), passes_ = !race, minds_ = false;
         for (const Other& o : others)
-            if (o.s > -60 && o.s < 60 + 8 * std::max(me.v, 10.) && std::fabs(o.d) < 16) near_.push_back(o);
+            if (o.s > -60 && o.s < 60 + 8 * std::max(me.v, 10.) && std::fabs(o.d) < 16) near_.push_back(o), minds_ |= o.s > 0 && o.vs > 4, passes_ |= o.s > 0 && o.s < 25 + 2 * me.v && o.vs > 4;
         // It goes through with what it has begun: somewhere else has to be better several times running, unless there is no way any more to where it meant to go.
         Plan best;
         if (had_ && std::fabs(last_ - me.d) < 11) for (const double hard : kHard) consider(&best, line, road, me, knownFor, oncoming, last_, hard);
@@ -364,6 +379,9 @@ public:
     }
 
 private:
+    static constexpr double kShove = 4;  // m/s
+    // one that stands is as solid as ever, unless it has been in the way for long; one that comes towards it always
+    bool pushes(const Other& o) const { return race && ((rough && o.vs > 4) || (shove && std::fabs(o.vs) < 2)); }
     Car car_;
     // On a course whose racing line is known (Formula GTA's) the whole way is known, and it is driven nearer to what the car can do. What stands there for certain
     // and who drives there counts as everywhere else.
@@ -374,6 +392,8 @@ private:
     double hurry_ = 0, bold_ = 1;  // a car that gains more by the same risk would take any: so each costs it more
     std::vector<double> limit_;  // m/s, every step of the line
     std::vector<Other> near_;
+    bool passes_ = false;  // somebody is just ahead
+    bool minds_ = false;   // somebody drives ahead, further on too: past him it stays between the edges. Alone it uses all of the width, and past one who stands any way will do
     double last_ = 0, late_ = 6;
     double other_ = 0;           // where it would rather go
     double asked_ = 0;           // and for how many plans running
@@ -519,8 +539,8 @@ private:
                 for (const Other& o : near_) {
                     const double ahead = o.s + o.vs * t - s, od = o.d + o.vd * std::min(t, 1.2), off = std::fabs(od - d) - (o.width + me.width) / 2;
                     const double gap = std::fabs(ahead) - (o.length + me.length) / 2;
-                    if (gap < 1.5 && off < 0.7 && !(rough && race && o.vs > 4)) tight = std::min(tight, off);
-                    const bool pushed = rough && race && o.vs > 4;  // one that stands or comes towards it is as solid as ever
+                    if (gap < 1.5 && off < 0.7 && !pushes(o)) tight = std::min(tight, off);
+                    const bool pushed = pushes(o);
                     if (off >= w.room * (pushed ? 0.4 : 1) + 0.25 * (bold_ - 1) + 0.1 * std::max(me.length - 4.8, 0.) + sway) continue;
                     if (gap < (ahead > 0 ? 0.5 : 2.5 + 0.4 * std::max(o.vs - v, 0.)) && off < 0.25 + sway) {  // they touch. What is behind the car now and drives into it does so by itself, unless the car gets in its way
                         const bool mine = ahead > 0 || std::fabs(d - me.d) > 0.8 || std::fabs(o.d - me.d) > 1.5;
@@ -529,7 +549,7 @@ private:
                     if (ahead <= 0) continue;
                     const double leads = std::max(o.vs, 0.), free = std::max(gap - (std::fabs(o.vs) < 1 ? 4 : 1.5) - w.follow * leads - 0.15 * std::max(v - leads, 0.), 0.);
                     if (o.vs < -2) atMost(std::max(0., std::sqrt(brake * std::max(gap - 5, 0.)) + o.vs / 2), "oncoming");
-                    else atMost((pushed ? kPush : 0) + leads + std::min(std::sqrt(2 * late_ * free), free / 0.8) - (gap < 1 ? 2 : 0), "car");  // he goes on meanwhile. Gently for the last metres
+                    else atMost((pushed ? o.vs > 4 ? kPush : kShove : 0) + leads + std::min(std::sqrt(2 * late_ * free), free / 0.8) - (gap < 1 && !pushed ? 2 : 0), "car");  // he goes on meanwhile. Gently for the last metres
                 }
                 const double in = std::fabs(may - v) < 1 ? 0.6 : Plan::kTick;  // no hurry for the last bit
                 const double a = v < may ? std::min((car_.pulls * gasGives(v)), (may - v) / in) : std::max(-car_.brakes, (may - v) / in);
@@ -556,6 +576,11 @@ private:
                     for (Cells c = under; c; c &= c - 1) all++;
                     for (Cells c = under & ~road[here].paved; c; c &= c - 1) off++;
                     cost += w.beside * bold_ * (1 - 0.8 * hurry_ / bold_) * Plan::kTick * off / std::max(all, 1);
+                    if (const Cells bad = (passes_ ? under & road[here].verge : 0) | (minds_ ? under & road[here].outside : 0)) {
+                        int over = 0;
+                        for (Cells c = under & (~road[here].paved | (minds_ ? road[here].outside : 0)); c; c &= c - 1) over++;
+                        cost += (bad & road[here].outside ? w.outside : w.verge) * Plan::kTick * std::min(v / 12, 1.) * (0.4 + 0.6 * over / std::max(all, 1));
+                    }
                 }
                 if (squeezed && v > kNarrow) cost += 0.25 * bold_ * (v - kNarrow) * Plan::kTick;
                 if (tight < 0.7) cost += w.close * bold_ * Plan::kTick * (0.7 - std::max(tight, 0.)) / 0.7;

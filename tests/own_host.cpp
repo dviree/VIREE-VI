@@ -10,6 +10,7 @@
 #include <vector>
 #include "own.h"
 #include "own/pilot.h"
+#include "own/course.h"
 #include "beach_blast.h"
 using gps::Vec;
 
@@ -23,6 +24,7 @@ static struct World {
     std::vector<Other> cars;
     std::vector<Vec> folk;           // m along and beside: they stand there
     int ran = 0; double least = 99;  // over how many; the slowest it was near one
+    int onIsle = 0;                  // frames on it
     bool bikes = false; int over_ = 0;  // all the others are motorcycles; how many it ran over
     bool over = false; int craft = 1; int nitro = 0; double burnt = 0;  // nitro: 0 none, 1 it has some, 2 it has, but the game says no
     double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
@@ -58,6 +60,10 @@ static struct World {
     }
     std::vector<double> bumps;  // at so many m it loses 10 km/h at once, on something small
     std::vector<double> ramps;  // only the rays meet them: 10 m wide, across the course at so many m
+    bool yields = false;  // who is touched is pushed on
+    bool paves = false; int beyond = 0; std::vector<course::Room> rooms;  // all looks like road; frames beyond the edges as they were measured
+    double isle = 0, isleTo = 0;  // from so many m to there: the road ends at -1.8 m, and beside it stands a post at -3 m every 60 m that is seen from 25 m
+    bool post(double s, double d) const { return s > isle && s < isleTo && std::fabs(d + 3) < 0.3 && std::fmod(s - isle, 60) < 0.6 && s > isle + 50; }
     bool ramp(Vec p) const {
         if (ramps.empty()) return false;
         double s = 0, d = 0;
@@ -75,6 +81,7 @@ static struct World {
         for (size_t i = 0; i < folk.size(); i++) if (gps::length(p - point(folk[i].x, folk[i].y)) < 0.35) return *car = 0x100 + int(i), true;
         find(p, &s, &d);
         *car = -1;
+        if (isleTo > 0 && post(s, d) && s - this->s < 25) return true;
         return d < lo - 1 || d > hi + 1;
     }
 } w;
@@ -132,6 +139,8 @@ static void step(double dt) {
     if (w.first < 0 && g_own_state == OWN_DRIVES) w.first = w.t;
     if (!w.bumps.empty() && w.s > w.bumps[0] && w.s < w.bumps[0] + 40) w.v = std::max(w.v - 2.8, 1.), w.bumps.erase(w.bumps.begin());
     w.sinceWall++, w.sinceHit++;
+    if (!w.rooms.empty()) { const Vec at{w.x, w.y}, by{std::cos(w.nose), std::sin(w.nose)}; if (const course::Room* r = course::roomAt(w.rooms, at, by)) { const double e = gps::dot(at - r->at, gps::leftOf(r->way)); const bool out = e > r->left + 1 || e < -r->right - 1; w.beyond += out; if (out && g_show) printf("%.1f OUT s %.0f d %.1f e %.1f of %.1f %.1f v %.0f\n", w.t, w.s, w.d, e, r->left, r->right, w.v); } }
+    if (w.isleTo > 0 && s > w.isle && s < w.isleTo) { w.onIsle += d < -2.4; for (double x : {-1., 0., 1.}) if (w.post(s + 2.2, d + x) && w.sinceHit > 45) { w.hits++, w.sinceHit = 0, w.v *= 0.3; if (g_show) printf("%.1f POST s %.0f d %.1f\n", w.t, s, d); } }
     if ((d > w.hi || d < w.lo) && std::fabs(w.v) > 1) {
         if (w.sinceWall > 45) { w.walls++; if (g_show) printf("%.1f WALL s %.0f d %.1f v %.1f\n", w.t, s, d, w.v); }
         w.sinceWall = 0, w.v *= 0.9;
@@ -142,7 +151,7 @@ static void step(double dt) {
         if (!o.parked && w.t >= o.from) { if (o.s > o.halts) o.v = std::max(o.v - 9 * dt, 0.); o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
         if (!w.bikes && std::fabs(o.s - s) < 4.8 && std::fabs(o.d - d) < 1.9) {
             if (w.sinceHit > 45) { w.hits++; if (g_show) printf("%.1f HIT s %.0f d %.1f v %.1f his %.1f d %.1f\n", w.t, s, d, w.v, o.v, o.d); }
-            w.sinceHit = 0; if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
+            w.sinceHit = 0; if (w.yields && o.s > s) o.s = s + 4.8, w.v = std::min(w.v, 5.); else if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
         }
     }
     for (const Vec& o : w.folk) if (std::fabs(o.x - s) < 2.4) w.least = std::min(w.least, w.v), w.ran += std::fabs(o.y - d) < 1.2;
@@ -176,7 +185,7 @@ int own_ask(own_op* o, int n) {
         case 0x06cbba30: q.ret[0] = 1; break;
         case 0x07bd9a90: { const uint32_t c = name(q.a[2]); const double v = c == 0x74D5E091 ? w.steer * w.flip : c == 0xEA0151DC ? w.gas : c == 0x0E83633C ? w.brake : -9; if (v < -8) break; q.ret[0] = 1; out(q.a[3])[0] = float(v); } break;
         case 0x06af1040: w.find({p[0], p[1]}, &s, &d); q.ret[0] = w.height(s) < p[2]; if (q.ret[0]) out(q.a[2])[0] = float(w.height(s)); out(q.a[3])[2] = 1; break;
-        case 0x06bf3dd0: w.find({p[0], p[1]}, &s, &d); q.ret[0] = d > -2 && d < 5.6; break;
+        case 0x06bf3dd0: w.find({p[0], p[1]}, &s, &d); q.ret[0] = w.paves ? 1 : w.isleTo > 0 && s > w.isle && s < w.isleTo ? d > -1.8 && d < 8 : d > -2 && d < 5.6; break;
         case 0x06beadf0: q.ret[0] = 77; if (uint32_t(q.a[4]) != 0xffffffff || q.a[7] != 7) w.bad++; {
             own_op& r = o[i + 1];
             if (r.fn != 0x06be9460 || q.flags != 4 || r.flags || r.a[5] != 1) w.bad++;
@@ -558,7 +567,7 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         }
     }
     PART {  // Aggressive and Formula GTA round a known course
-        for (int craft : {3, 4}) {
+        for (int craft : {2, 4}) {
             g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
             w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = craft;
             for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
@@ -569,6 +578,32 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
             printf("     the last lap: %.1f s\n", w.lap);
             CHECK(w.walls <= (craft == 4 ? 3 : 0) && !w.bad && w.lap > 60 && w.lap < 90, "a lap");
         }
+    }
+    PART {  // v2.0.121 on the console: slower cars in the way, and past them beside the road, into a post
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        road({{1500, 0}}), w.race = true, w.grid = 5, w.over = true, w.craft = 2, w.lo = -10, w.hi = 8, w.isle = 200, w.isleTo = 1300;
+        for (int i = 0; i < 3; i++) for (double d : {0.3, 3.4, 6.4}) w.cars.push_back({130. + i * 180 + d, d, 14. + i, false});
+        go("posts beside the road", 60);
+        printf("     beside the road for %d frames, %.0f m\n", w.onIsle, w.far);
+        CHECK(!w.hits && !w.bad && w.far > 700, "it stays on the road");
+    }
+    PART {  // v2.0.122 on the console, Little Cuba Run: past slower cars over the road's edge, where the ground looks like road too
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        const race_lines::Track& c = race_lines::kTracks[std::size(race_lines::kTracks) - 1];
+        w = World(), w.race = true, w.grid = 5, w.craft = 2, w.over = true, w.lo = -12, w.hi = 12, w.paves = true, w.rooms = course::roomsOf(c);
+        for (const Vec& at : course::courseLine(c, nullptr, nullptr)) w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at);
+        w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+        for (int i = 0; i < 12; i++) w.cars.push_back({150. + i * 200, i % 2 ? 1.2 : -1.2, 15. + i % 3, false});
+        go("Little Cuba Run among slower cars", 90);
+        printf("     %.0f m, %d frames a metre beyond the edges\n", w.gone + w.s, w.beyond);
+        CHECK(!w.bad && w.gone + w.s > 1700 && w.beyond < 15, "not a metre beyond the edges, among others");
+    }
+    PART {  // and it stood 17 s behind cars that stood there
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        road({{1500, 0}}), w.race = true, w.grid = 5, w.over = true, w.craft = 2, w.yields = true;
+        for (double d : {-4.6, -1.9, 0.8, 3.5, 6.2}) w.cars.push_back({300, d, 0, false});
+        go("behind cars that stand all over the road", 60);
+        CHECK(!w.bad && !w.walls && w.far > 700, "it pushes one of them aside");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

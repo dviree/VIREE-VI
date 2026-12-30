@@ -15,7 +15,7 @@ run "$CXX tests/nitro_host.cpp payload/own/nitro.cpp -o $D/nitro && nice -n 19 $
 run "$CXX tests/racecraft_host.cpp -o $D/craft && $D/craft"
 run "$CXX tests/learned_host.cpp payload/own/learn.cpp -o $D/learned && $D/learned"
 run "$CXX tests/wheels_host.cpp -o $D/wheels && $D/wheels"
-run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 29 | nice -n 19 xargs -P 4 -I{} $D/own {}"
+run "$CXX tests/own_host.cpp payload/own/driver.cpp -o $D/own && seq 0 32 | nice -n 19 xargs -P 4 -I{} $D/own {}"
 for x in "$@"; do run "$x"; done
 bad=0
 for i in "${!pids[@]}"; do
