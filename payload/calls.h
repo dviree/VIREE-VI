@@ -408,6 +408,7 @@ static int ad_let_go(void) { /* the car's own task too: it would drive on with n
     return bad | (sc_ent(SC_CLEAR, ad.me, 0, NULL) != 0);
 }
 static int ad_task(void);
+static int rc_ended(void); /* race.h */
 static void ad_ap_look(float v, unsigned long now) {
     uint64_t ai;
     uint32_t p[2], k;
@@ -422,11 +423,14 @@ static void ad_ap_look(float v, unsigned long now) {
     } else if (++ad.aplost < 3) return;
     /* a race's first seconds: the game takes nothing for this car yet, and its cruise task brakes (the console, v2.0.115: 142 to 77 km/h). So our own
      * driver has it along the course for 5 s, and then he is asked once more */
-    if (ad.mode == AD_RACE && k != AD_APTASK && v > 5.f && (ad.type == AD_PARTNER || ad.type == AD_FOLLOW) && !ad.wants && !ad.backing && ad.leads < 8) {
+    if (ad.mode == AD_RACE && k != AD_APTASK && v > 5.f && (ad.type == AD_PARTNER || ad.type == AD_FOLLOW) && !ad.wants && !ad.backing && ad.leads < 8 && !rc_ended()) {
         logmsg("INFO", "race: %s does not have the car yet (task 0x%x, %.0f km/h): our own driver has it for 5 s", AD[ad.type].name, k, (double)v * 3.6);
         ad.leads++; ad.lead = 1; ad.leadto = now + 5000ul; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0; ad.ap = 0;
         return;
     }
+    /* over the line at the end of a race: the game takes the car, and nobody drives it off again (the console, v2.0.123: from 110 to 0 km/h, 4 s before the
+     * race was gone) */
+    if (ad.mode == AD_RACE && k == 0x224 && rc_ended()) return;
     logmsg("WARN", "autodrive: the game's own driving does not hold (task 0x%x, %.0f km/h): the cruise task instead", k, (double)v * 3.6);
     if (k == AD_APTASK) sc_ent(SC_VCLEAR, ad.car, 0, NULL);
     ad.ap = -1; ad.aplast = now;

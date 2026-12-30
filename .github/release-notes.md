@@ -3,6 +3,8 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 ## New
 - **The car's five values at Max**, each a row of its own in the phone menu and on the page Car: **Speed, Acceleration, Asphalt Handling, Off-Road Handling** and **Strength**, and the brakes. **Max Everything** is all of them at once, with armour.
 - **AutoDrive Race, Aggressive and AutoDrive 2.0 get the handling and the brakes too**, and drive for them: later on the brakes and faster through bends. Until now only you and Speed it up (Jason) had the grip.
+- **Skip Trip** waits longer in the dark where no road is known, and puts the car back on the road if it fell through it.
+- **Speed it up Race**: nobody takes the car again after the finish line.
 
 Not confirmed on a console yet.
 

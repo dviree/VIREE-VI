@@ -7,6 +7,8 @@ What each release said when it came out.
 - **The car's five values** (the user's wish, after the stats that the game shows): rows Max Speed, Max Acceleration, Max Asphalt Handling, Max Off-Road Handling, Max Strength and Max Brakes in the phone menu, Max Performance is called Max Everything there. New setting `grip_offroad`: the same push as `grip`, where the game says that the car is not on a road (`HS_ONROAD`). Strength is `sturdy_vehicle` and `tyres_never_burst`. The bars that the game shows are not written.
 - **Our own driver has it too** (log of v2.0.123: with Max Performance on it still reckoned with 19 m/s2, as built, and got no push at all): it is told (`g_own_grip`, `g_own_dirt`, `g_own_stops`), pushes the car itself with what it holds every frame (`Controls::press`), and plans with it (`Car::press`, `bendAt`): 30 % of the weight that is added is taken to be grip, and 4 m/s2 more brakes at Max. What it learns of a car with more grip is kept apart (`car_<model>_<grip>`). In the test 71.5 s instead of 77.4 round Beach Blast, and no wall when the push gives no grip at all.
 - Speed it up (Jason): the help with his brakes knows the grip too, and leaves him more speed in bends.
+- **Skip Trip** (the user: "glitched", v2.0.123; the log: no road known, down at the GPS line's end 1.1 s after the car came there): 2.5 s there now, and `cl_look` says four times where the car is, and puts it on the road again when it fell through.
+- **The end of a race** (`rc_ended`): the game takes the car from Jason past the line, and our own driver took it for 5 s and stood still from 110 km/h. Left alone now.
 
 ## v2.0.123
 

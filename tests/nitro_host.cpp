@@ -41,6 +41,7 @@ static struct World {
 } w;
 
 extern "C" {
+volatile float g_own_grip = 1;
 int own_ask(own_op* o, int) {
     o[0].out[0][0] = -1, o[0].out[0][1] = -2.4f, o[0].out[0][2] = -.7f, o[0].out[1][0] = 1, o[0].out[1][1] = 2.4f, o[0].out[1][2] = .8f;
     const float top = 56; memcpy(o[1].ret, &top, 4);
