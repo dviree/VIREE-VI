@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **Drive to Waypoint from beside the road** (log, 12:41:50): 23 m beside the GPS line the own driver stood 5 s before it took the road beside it; the user gave up after 7 s. Could take that road at once.
 0. **Skip Trip glitch** (log of v2.0.123, to 12:49): after the trip at 12:42:04 the car stood until about 12:42:35, then was driven normally near -1780,5839: it did not fall through the ground. What the user saw is asked, not answered. v2.0.124 is out and logs "travel: the car is at ...". Skip Trip was then tried with R3 alone about 10 times (12:42:56-12:43:23): only D-pad Left and R3 together start it.
 0. **v2.0.124** waits for a log: "this car so far" with Max Everything on (does it hold more than 19?; if the car goes wide `Car::kPress` 0.3 is too much, if "now 106%" everywhere it is too little); "the car's grip is another one now". Log of v2.0.123 (Little Cuba Run): no more standing for long, Aggressive 2 km in 69 s, but last nearly all the way: 105 km/h on average. FruitBasket port10 has no Off-Road row yet. Skip Trip: what the user saw is not known; read "travel: the car is at". Speed it up Race went round the whole of Little Cuba Run in v2.0.123, 154 s.
 0. **The rivals' own task** (log of v2.0.122): type 0x1df, first word a5d4648, +0x1d4 = 100 m/s, +0x26c 8, +0x27c 0x101, +0x2dc 0x3fff; Jason's is 0x1e2 (a5ca428). To give our car that task the function that makes it has to be found: a NAS command on the eboot (who refers to that vtable). Not done.

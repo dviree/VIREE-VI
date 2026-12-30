@@ -64,6 +64,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.125: `lock_instance` before `ps5_log_open` (no false "NOT end cleanly" after an update), `ad_who()` in calls.h. Log fixes only.
 - v2.0.124 RELEASED 2026-12-30 (PR #138): the car's five values at Max (phone rows PR_SPEED.., `grip_offroad`), own driver pushes and plans with them (`Controls::press`, `Car::press`, `g_own_grip`)
 - v2.0.123: Speed it up Race (RP 2), Jason held back before cars and bends (`as_slows`), own driver off the verge in races, Max Performance / grip / top_speed (`MX_*` in main.c), notifications (`hp_news`). v2.0.121 confirmed by the user's log: it waits on the grid and gets away without a hit; nitrous burns in the electric race car.
 - v2.0.118: `ad.fourth`, `ad_taken()` in calls.h: a drive begun by R2 in the cinematic camera is not ended by R2. Host tested only.
