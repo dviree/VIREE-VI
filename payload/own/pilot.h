@@ -304,6 +304,8 @@ public:
     double chase = 0;            // from 0 to 1, how much harder it drives because it is behind (AutoDrive V)
     bool feels = false;          // how its wheels turn is known (wheels.h)
     bool eager = false;          // AutoDrive Race: nearer to what the car can do
+    bool rough = false;          // Aggressive: whoever drives the same way may be pushed (the user, 2026-12-30: the others in a race do it to us)
+    static constexpr double kPush = 6;  // m/s faster than he is, at most, when they touch
     double push = 1, lean = 0;   // racecraft.h's Duel: how much harder it brakes, and m to the left of a practised line that it would rather drive
     bool race = false;           // under way in a race: to stand behind somebody who doesn't go on is no way
     double every = 0.1;          // s since the plan before this one: what is counted in plans here is meant for ten a second
@@ -517,16 +519,17 @@ private:
                 for (const Other& o : near_) {
                     const double ahead = o.s + o.vs * t - s, od = o.d + o.vd * std::min(t, 1.2), off = std::fabs(od - d) - (o.width + me.width) / 2;
                     const double gap = std::fabs(ahead) - (o.length + me.length) / 2;
-                    if (gap < 1.5 && off < 0.7) tight = std::min(tight, off);
-                    if (off >= w.room + 0.25 * (bold_ - 1) + 0.1 * std::max(me.length - 4.8, 0.) + sway) continue;
+                    if (gap < 1.5 && off < 0.7 && !(rough && race && o.vs > 4)) tight = std::min(tight, off);
+                    const bool pushed = rough && race && o.vs > 4;  // one that stands or comes towards it is as solid as ever
+                    if (off >= w.room * (pushed ? 0.4 : 1) + 0.25 * (bold_ - 1) + 0.1 * std::max(me.length - 4.8, 0.) + sway) continue;
                     if (gap < (ahead > 0 ? 0.5 : 2.5 + 0.4 * std::max(o.vs - v, 0.)) && off < 0.25 + sway) {  // they touch. What is behind the car now and drives into it does so by itself, unless the car gets in its way
                         const bool mine = ahead > 0 || std::fabs(d - me.d) > 0.8 || std::fabs(o.d - me.d) > 1.5;
-                        cost += (mine ? 400 : 20) * (1 + 0.1 * std::fabs(v - o.vs)) / (0.5 + t);
+                        cost += (pushed ? 15 : mine ? 400 : 20) * (1 + 0.1 * std::fabs(v - o.vs)) / (0.5 + t);
                     }
                     if (ahead <= 0) continue;
                     const double leads = std::max(o.vs, 0.), free = std::max(gap - (std::fabs(o.vs) < 1 ? 4 : 1.5) - w.follow * leads - 0.15 * std::max(v - leads, 0.), 0.);
                     if (o.vs < -2) atMost(std::max(0., std::sqrt(brake * std::max(gap - 5, 0.)) + o.vs / 2), "oncoming");
-                    else atMost(leads + std::min(std::sqrt(2 * late_ * free), free / 0.8) - (gap < 1 ? 2 : 0), "car");  // he goes on meanwhile. Gently for the last metres
+                    else atMost((pushed ? kPush : 0) + leads + std::min(std::sqrt(2 * late_ * free), free / 0.8) - (gap < 1 ? 2 : 0), "car");  // he goes on meanwhile. Gently for the last metres
                 }
                 const double in = std::fabs(may - v) < 1 ? 0.6 : Plan::kTick;  // no hurry for the last bit
                 const double a = v < may ? std::min((car_.pulls * gasGives(v)), (may - v) / in) : std::max(-car_.brakes, (may - v) / in);

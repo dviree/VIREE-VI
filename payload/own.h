@@ -26,7 +26,7 @@ struct own_trip {
     int slot, race;         /* which of the game's routes; race: along its course, as often as it goes round */
     float to[3];
     int over;               /* type racing: people on foot are nothing to steer or brake for (the user's choice, unlike AutoDriveUnlocked's own driver) */
-    int craft;              /* 1: AutoDrive V: in a race, what racecraft.h knows; 2: AutoDrive Race: that, and nearer to what the car can do */
+    int craft;              /* 1: AutoDrive V: in a race, what racecraft.h knows; 2: AutoDrive Race: that, and nearer to what the car can do; 3: Formula GTA; 4: Aggressive */
 };
 struct own_car { uint64_t obj, model; uint32_t id; float at[3], way[2]; };
 
@@ -51,6 +51,7 @@ void own_log(const char *lvl, const char *fmt, ...);
 int  own_get(const char *key, char *text, size_t size);       /* what was learned, from the file */
 void own_set(const char *key, const char *text);
 int  own_course(int i, void *b, int size, int write);         /* a learned course's file: bytes read or written, -1 = none */
+int  own_rivals(struct own_car *c, int most);                 /* the others in a race, as many as are near */
 int  own_me(struct own_car *c);                               /* only the player's own car: 1 = read */
 
 /* what it gives */

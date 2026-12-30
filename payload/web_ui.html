@@ -165,7 +165,8 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <h2>Race</h2>
     <div class="bar" style="margin-top:0"><button class="btn" onclick="car('race')">Drive the race</button><button class="btn sec" onclick="car('stop')">Stop</button></div>
     <div class="dim" id="racesay" style="margin-top:10px"></div>
-    <div class="dim" style="margin-top:8px">Start the race in the game, sit on the grid and press Drive the race. Our driver follows the course. Touch the left stick, L2 or R2 to take over. Fastest with the driving type AutoDrive Race, in the Car tab.</div>
+    <div class="dim" style="margin-top:8px">Start the race in the game, sit on the grid and press Drive the race. Our driver follows the course. Touch the left stick, L2 or R2 to take over. Who drives is chosen below, also in the middle of a race; the driving type on the Car page is for the road.</div>
+    <div class="row"><label>Race Driver<small id="rdsay"></small></label><select id="rd" onchange="rdset()" style="width:44%;flex:none;text-overflow:ellipsis"><option value="0">AutoDrive Race</option><option value="1">Aggressive</option><option value="2">Formula GTA</option><option value="3">Game Racer (Hard), test</option><option value="4">AutoDrive V</option><option value="5">Speed it up (Jason)</option><option value="6">Follow</option></select></div>
   </div>
   <div class="card">
     <h2>Nitrous</h2>
@@ -239,7 +240,7 @@ function render(){
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
- $('ad_type').value=['partner','five','racer','follow'].includes(g('autodrive_type'))?g('autodrive_type'):'racing';$('gw').value=g('give_way')||'1';$('gf').value=g('police_evasion')||'1';$('fr').value=g('fair_races')||'1';$('rv').value=g('race_difficulty')||'1';$('sa').value=g('semi_auto_drive')||'0';$('af').value=g('auto_flash')||'2';$('qs').value=g('quiet_siren')||'0';$('cn').value=g('cinematic_drive')||'1';$('phm').value=g('phone_menu')||'1';HPK.forEach((k,i)=>$('hp'+i).value=g(k)||HPD[i]);document.querySelectorAll('[data-ra]').forEach(e=>{const k=e.dataset.ra,v=String(g(k)||RAK[k]);if(![...e.options].some(o=>o.value==v))e.add(new Option(v,v));e.value=v});adtxt();
+ $('ad_type').value=['partner','five','racer','follow'].includes(g('autodrive_type'))?g('autodrive_type'):'racing';$('gw').value=g('give_way')||'1';$('gf').value=g('police_evasion')||'1';$('fr').value=g('fair_races')||'1';$('rv').value=g('race_difficulty')||'1';$('rd').value=g('race_driver')||'0';rdtxt();$('sa').value=g('semi_auto_drive')||'0';$('af').value=g('auto_flash')||'2';$('qs').value=g('quiet_siren')||'0';$('cn').value=g('cinematic_drive')||'1';$('phm').value=g('phone_menu')||'1';HPK.forEach((k,i)=>$('hp'+i).value=g(k)||HPD[i]);document.querySelectorAll('[data-ra]').forEach(e=>{const k=e.dataset.ra,v=String(g(k)||RAK[k]);if(![...e.options].some(o=>o.value==v))e.add(new Option(v,v));e.value=v});adtxt();
  $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
  const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
  $('rhint').textContent=so?'Pick the station VIREE VI on the radio wheel in the car.':'Turn the game radio to Off while your music plays.';
@@ -249,8 +250,11 @@ const CARW={'reading the police':'Reading: get stars and let them chase you by c
 const say=t=>t?CARW[t]||t[0].toUpperCase()+t.slice(1):'';
 function adtxt(){$('adt').textContent=ADT[$('ad_type').value]}
 async function money(a){try{await api('/api/car?c='+a+'&n='+(a=='cash'?Math.min(100000,$('mon').value):$('mon').value));$('mosay').textContent='…'}catch(e){$('mosay').textContent=e.message}}
-async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&way=${$('gw').value}&flee=${$('gf').value}&fair=${$('fr').value}&rival=${$('rv').value}&semi=${$('sa').value}&flash=${$('af').value}&quiet=${$('qs').value}&cine=${$('cn').value}&phone=${$('phm').value}&help=${HPK.map((k,i)=>$('hp'+i).value).join('')}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Error: '+e.message)}}
+async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&way=${$('gw').value}&flee=${$('gf').value}&fair=${$('fr').value}&rival=${$('rv').value}&racer=${$('rd').value}&semi=${$('sa').value}&flash=${$('af').value}&quiet=${$('qs').value}&cine=${$('cn').value}&phone=${$('phm').value}&help=${HPK.map((k,i)=>$('hp'+i).value).join('')}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Error: '+e.message)}}
 document.querySelectorAll('[data-ra]').forEach(e=>e.onchange=async()=>{const k=e.dataset.ra;try{await api(`/api/race?k=${k}&v=${e.value}`,{method:'POST'});const c=cfg.find(x=>x.k==k);if(c)c.v=e.value}catch(x){toast('Error: '+x.message);loadCfg()}});
+const RDT=['Our own racing driver, close to what the car can do','As AutoDrive Race, and it pushes its way past rivals that drive the same way','Our driver on Formula GTA\'s practised lines, full pace and a little more top speed (3 to 5 %). For the tracks it knows','The game\'s own driving, with what your rivals\' drivers have where it can be read, and the 10 % of Race Difficulty Hard for your car','Learns the bends, attacks and defends','The game\'s own driver in a hurry','The game\'s own driver along the line on the map'];
+function rdtxt(){$('rdsay').textContent=RDT[$('rd').value]||''}
+function rdset(){rdtxt();car('set')}
 function adset(){adtxt();car('set')}
 const WHY={later:'goes in 45 seconds after the game starts',read:'the game memory could not be read',busy:'the place is used by another mod',code:'the game code looks different (another mod?)',
  write:'could not be written in full, restart the game',unmapped:'not for this version of the game',build:'unknown game version',
@@ -295,7 +299,7 @@ function copyLog(){let t='';try{const x=new XMLHttpRequest();x.open('GET','/api/
 const a=document.createElement('textarea');a.value=t;a.readOnly=true;a.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;font-size:16px;opacity:0';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,t.length);
 let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();toast(ok?'Copied: '+Math.max(1,Math.round(t.length/1024))+' kB. Paste it in the chat':'The browser did not copy')}
 async function loadLog(q=''){const t=await (await api('/api/log'+q)).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
-loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'–':v+' km/h'}catch(e){$('kmh').textContent='–'}},700);setInterval(()=>{if(!$('p-race').classList.contains('hide')&&!document.hidden)raLive()},500);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
+loadCfg();status();songs();setInterval(async()=>{if($('p-car').classList.contains('hide')||document.hidden)return;try{const v=+await (await api('/api/car?c=speed',{method:'POST'})).text();$('kmh').textContent=v<0?'–':v+' km/h'}catch(e){$('kmh').textContent='–'}},700);setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
 </script>
 </body>
 </html>

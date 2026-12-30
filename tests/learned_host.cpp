@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-#include "../payload/own/learned.h"
+#include "../payload/own/ghost.h"
 #include "../payload/own/learn.h"
 
 using gps::Vec;
@@ -26,6 +26,8 @@ int own_route(int, float (*p)[4], int, uint32_t* sum) {
     return *sum = uint32_t(g_route.size() + g_route[0].x), int(g_route.size());
 }
 int own_me(own_car* c) { *c = own_car(), c->at[0] = float(g_me.x), c->at[1] = float(g_me.y), c->way[0] = float(g_nose.x), c->way[1] = float(g_nose.y); return 1; }
+static std::vector<own_car> g_rivals;
+int own_rivals(own_car* c, int most) { int n = 0; for (const own_car& r : g_rivals) if (n < most) c[n++] = r; return n; }
 #define CHECK(c, ...) do { const bool ok_ = (c); printf(ok_ ? "ok   " : "FAIL "), printf(__VA_ARGS__), printf("\n"), fails += !ok_; } while (0)
 
 static std::vector<Vec> way(const std::vector<std::pair<double, double>>& parts, Vec p = {9000, 9000}) {
@@ -145,6 +147,37 @@ int main() {
         learned::Course c;
         c.open(round, z);
         CHECK(c.ready() && g_files.size() == 1, "the player drives it once: known");
+    }
+    {   // the others: one race behind them, and the course is known although our car stood still
+        g_files.clear(), g_route = round, g_me = round[0], g_nose = round[1] - round[0], lc_begin();
+        double t = 0;
+        const auto at = [&](double s, double d) {
+            s = std::fmod(s, all);
+            for (size_t i = 0; i + 1 < round.size(); i++) { const Vec w = round[i + 1] - round[i]; const double l = gps::length(w); if (s <= l) return round[i] + w * (s / l) + gps::leftOf(w * (1 / l)) * d; s -= l; }
+            return round.back();
+        };
+        const auto rival = [&](uint64_t obj, Vec p) { own_car c = own_car(); c.obj = obj, c.at[0] = float(p.x), c.at[1] = float(p.y); return c; };
+        for (double s = 0; s < all + 60; s += 3) g_rivals = {rival(1, at(s + 30, 2)), rival(2, at(1.2 * s, -3))}, lc_look(t += 0.1, 1);  // 30 and 36 m/s
+        double off = 9, v = ghost::g_ghost.speed(at(300, -2), &off);
+        CHECK(std::fabs(v - 36) < 2 && std::fabs(off - 1) < 0.6, "the quicker of the two: %.0f m/s, %.1f m beside their way", v, off);
+        CHECK(ghost::g_ghost.known() > 0.95, "their way is known on %.0f%% of it", 100 * ghost::g_ghost.known());
+        std::vector<Vec> straight = round;
+        CHECK(!ghost::g_ghost.round(&straight) && ghost::g_ghost.stuck(at(300, 0)) && !ghost::g_ghost.stuck(at(300, 0)) && ghost::g_ghost.round(&straight) == 1, "got stuck at one place");
+        double most = 0, far = 0;
+        for (size_t i = 0; i < round.size(); i++) { const double by = gps::length(straight[i] - round[i]); if (gps::length(round[i] - at(300, 0)) < 12) most = std::max(most, std::fabs(by - 3)); if (gps::length(round[i] - at(300, 0)) > 45) far = std::max(far, by); }
+        CHECK(most < 0.6 && far < 0.01, "there the line goes their way (%.2f m from it), and nowhere else", most);
+        g_rivals.clear(), lc_end();
+        CHECK(ghost::g_ghost.slot < 0 && g_files.count(32) && g_files.count(0), "both kept, each with a number of its own");
+        learned::Course c;
+        c.open(round, z);
+        CHECK(c.ready() && c.line(&line, &lz, &pace), "and a course that nobody of ours drove is known: %.0f%%", 100 * c.known());
+        double bend = 0;
+        for (size_t i = 2; i + 2 < line.size(); i++) { const Vec a = line[i] - line[i - 2], b = line[i + 2] - line[i]; bend = std::max(bend, std::fabs(std::atan2(gps::dot(gps::leftOf(a), b), gps::dot(a, b))) / 8); }
+        CHECK(bend < 1 / 28., "without a kink: %.0f m at its tightest", 1 / bend);
+        ghost::g_ghost.open(round, z);
+        CHECK(ghost::g_ghost.speed(at(300, -2), &off) > 34, "their speed is known the next time");
+        for (int i = 0; i < 30; i++) ghost::g_ghost.saw(9, at(300 + 20 * i, 0), t += 0.1);  // 200 m/s: put there
+        CHECK(ghost::g_ghost.speed(at(600, 0), &off) < 40, "one that is put somewhere is not taken for quick");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;
