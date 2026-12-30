@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+-3. **v2.0.137**: Remove all cheats (page Car). Offered 2026-12-30: spawn a car, teleport anywhere (LeonidaCleanSource is a decompiled Leonida Menu without a licence: nothing is taken from it).
 -2. **v2.0.136** waits for a log: speedometer: "in", "the game shows it (km/h)", "the arrow is child N of M" or "was not found: it stays". The user's log pasted 2026-12-30 (18:05-18:33) is from before v2.0.134 (says Rival AI): the same loss of the car 3-8 s after the start that v2.0.135 is about, also on Airport Run.
 -1. **v2.0.135** waits for a log: "race AI: the game took it out of the car … asked for again", then "has it again after N" (or our own driver after 5 s: the game takes nothing there for longer), "our own driver has stood for 8 s". Also seen in the log of 2026-12-30 18:05-18:23: the game takes the car at the end of a lap race, too; with x5 power it hits something at 200-270 km/h now and then; half of the nitrous does not light.
 0. **v2.0.134** waits for the user: FGNG_quiet.elf (no logo, banner, news), `fgng_hidden`, playlists and shuffle.
