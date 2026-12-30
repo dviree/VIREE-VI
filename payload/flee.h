@@ -5,7 +5,7 @@
  * of the nearest police car, 100 km far, 45 m/s, ability and aggressiveness 1, style AD_RECKLESS - all as LPDFR (lpdfrmod) has
  * a driver flee, its driveFlee. The roads chosen here are for when they have lost the player (2, 3), and when no police car near
  * has a driver, or that does not get the car away (all of it as the user wants it, 2026-12-29).
- * Before all that comes the Rival AI (racers.h, gr_on; the user, 2026-12-30: "vid flee the cops så vill jag att race ska användas"): the driving that the
+ * Before all that comes the Race AI (racers.h, gr_on; the user, 2026-12-30: "vid flee the cops så vill jag att race ska användas"): the driving that the
  * others in a race have, from one of the roads chosen here to the next. When the car does not keep it, or it does not get away, it goes as above.
  * The places are from the game's own program; each is checked by the id its code holds.
  */
@@ -203,7 +203,7 @@ static int fl_go(int then, const float at[4], unsigned long now) {
     if (ad.type != AD_MAX) ad.type = AD_PARTNER;
     if (ad.ap < 0) ad.ap = 0;
     ad.mode = AD_FLEE;
-    if (gr_on()) { ad.ap = 0; sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); sc_ent(SC_AGGR, ad.me, sc_f(1.f), NULL); logmsg("OK", "police: away from them with the Rival AI"); }
+    if (gr_on()) { ad.ap = 0; sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); sc_ent(SC_AGGR, ad.me, sc_f(1.f), NULL); logmsg("OK", "police: away from them with the Race AI"); }
     ad_say("OK", "the police: away from them");
     fl.lost = 0;
     fl_seen();

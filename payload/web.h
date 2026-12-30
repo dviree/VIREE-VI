@@ -5,7 +5,7 @@
  *   GET  /api/config     config.txt as text
  *   POST /api/config     body "key=value" lines: changes those keys in config.txt
  *   GET  /api/log        the end of viree_vi.log   ?all=1: 120 KB of it, and the end of the run before and of police.log   ?police=1: police.log
- *   POST /api/radio      ?c=next|prev|pause|resume|start|stop  ?vol=0..100  ?mode=car|always
+ *   POST /api/radio      ?c=next|prev|pause|resume|start|stop  ?vol=0..100  ?mode=car|always  ?c=nextlist|prevlist  ?list=0..  ?shuffle=0|1
  *   GET  /api/songs      JSON list of the songs in /data/vi-patch/radio
  *   POST /api/upload     ?folder=&name= body = the file
  *   POST /api/delete     ?folder=&name=
@@ -193,17 +193,20 @@ static size_t json_str(char *o, size_t n, const char *s) {
 }
 
 static void web_status(int fd) {
-    char rs[400], js[1400], t[500];
+    char rs[400], js[4000], t[500], ln_[120];
     size_t k;
+    struct rd_list li[RD_LISTS];
+    int nl = rd_lists(li);
+    json_str(ln_, sizeof(ln_), nl ? li[rd_list_now(li, nl)].name : "");
     int run = rd_running();
     if (run) rd_status(rs, sizeof(rs));
     else rs[0] = 0;
     json_str(t, sizeof(t), rs);
     int hn = g_st_pid ? ht.on : 0;
     k = (size_t)snprintf(js, sizeof(js),
-                         "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
+                         "{\"version\":\"%s\",\"playlists\":%d,\"playlist\":%s,\"list\":%d,\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
                          "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u,\"armour\":\"%s\",\"money\":\"%s\",\"drive\":\"%s\",\"driving\":%d,\"learning\":%d,\"police\":%d,\"learned\":%u,\"cops\":%u,\"way_asked\":%d,\"way_room\":%d,\"travel\":\"%s\",\"hotel\":\"%s\",\"back\":%d,\"to\":[\"%s\",\"%s\",\"%s\",\"%s\"]}",
-                         XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
+                         XP_VERSION, nl, ln_, nl ? rd_list_now(li, nl) : 0, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
                          g_snow, g_st_pid ? g_va_say : "", g_st_pid ? g_mo_say : "", g_st_pid ? g_ad_say : "", g_st_pid && ad.mode != AD_OFF, g_st_pid && ln.on, pl.on, g_tx_flags ? g_tx_kmh : 0, g_pl_flags ? g_pl_kmh : 0, gw.asked, gw.room, g_st_pid ? g_tv_say : "", hn ? HT[hn - 1].name : "", g_st_pid && lt.back && lt.pid == g_st_pid, hn && ht.what[0] ? ht.what[0] : "", hn && ht.what[1] ? ht.what[1] : "", hn && ht.what[2] ? ht.what[2] : "", hn && ht.what[3] ? ht.what[3] : "");
     web_reply(fd, 200, "application/json", js, k);
 }
@@ -425,8 +428,19 @@ static void web_radio(int fd, const char *q) {
         g_radio_mode = !strcmp(v, "always");
         rd_cmd(rd_always() ? "mode always" : "mode car");
         cfg_set("radio_mode", g_radio_mode ? "always" : "car");
+    } else if (web_q(q, "shuffle", v, sizeof(v)) && (v[0] == '0' || v[0] == '1')) {
+        v[1] = 0;
+        if (g_shuffle != (uint32_t)(v[0] - '0')) {
+            g_shuffle = (uint32_t)(v[0] - '0');
+            cfg_set("radio_shuffle", v);
+            if (rd_running()) rd_start("shuffle"); /* it reads that at its start only */
+        }
+    } else if (web_q(q, "list", v, sizeof(v))) {
+        if (rd_list_go(atoi(v), 0) < 0) { web_text(fd, 400, "The player is not running"); return; }
     } else if (web_q(q, "c", v, sizeof(v))) {
-        if (!strcmp(v, "start")) {
+        if (!strcmp(v, "nextlist") || !strcmp(v, "prevlist")) {
+            if (rd_list_go(0, v[0] == 'n' ? 1 : -1) < 0) { web_text(fd, 400, "The player is not running"); return; }
+        } else if (!strcmp(v, "start")) {
             if (!g_radio) { g_radio = 1; cfg_set("custom_radio", "1"); }
             if (rd_start("web UI")) { web_text(fd, 400, "radio not started: see the log"); return; }
         } else if (!strcmp(v, "next") || !strcmp(v, "prev") || !strcmp(v, "pause") || !strcmp(v, "resume") ||
@@ -435,6 +449,22 @@ static void web_radio(int fd, const char *q) {
         else { web_text(fd, 400, "bad command"); return; }
     } else { web_text(fd, 400, "bad request"); return; }
     web_text(fd, 200, "ok");
+}
+
+/* the playlists that have songs, [[name, songs], ...] */
+static void web_lists(int fd) {
+    struct rd_list l[RD_LISTS];
+    char b[RD_LISTS * 330 + 8];
+    size_t k = 1;
+    int n = rd_lists(l);
+    b[0] = '[';
+    for (int i = 0; i < n; i++) {
+        k += (size_t)snprintf(b + k, sizeof(b) - k, "%s[", i ? "," : "");
+        k += json_str(b + k, sizeof(b) - k, l[i].name);
+        k += (size_t)snprintf(b + k, sizeof(b) - k, ",%d]", l[i].songs);
+    }
+    b[k++] = ']';
+    web_reply(fd, 200, "application/json", b, k);
 }
 
 /* c = speed (km/h, -1 = none), armour, unarmour, cash, bank, way, around, stop, set, police; type and speed go with way, around and set */
@@ -602,6 +632,7 @@ static void web_handle(int fd) {
     else if (!strcmp(path, "/api/patches")) web_patches(fd);
     else if (!strcmp(path, "/api/log")) web_log(fd, q);
     else if (!strcmp(path, "/api/songs")) web_songs(fd);
+    else if (!strcmp(path, "/api/lists")) web_lists(fd);
     else if (!strcmp(path, "/api/config") && !post) web_config(fd);
     else if (!strcmp(path, "/api/config")) {
         char m[64];

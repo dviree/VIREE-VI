@@ -1,6 +1,8 @@
 # BACKLOG
 
 ## >RESUME HERE
+0. **v2.0.134** waits for the user: FGNG_quiet.elf (no logo, banner, news), `fgng_hidden`, playlists and shuffle. **Speedometer beside the minimap**: waits for the NAS output of tools/find_minimap.py (then: the text of the aircraft's altimeter, nvianin's way, MIT; km/h or mph as the game's setting; speed limit and colour are not found yet).
+0. The user's log of v2.0.130 (2026-12-30): Rival AI first at the end in Little Cuba Run (Hard), Beach Blast (Medium), a course of 1310 points (Medium), Port Cruise (Medium); third in Beach Blast on Hard; lost the last race, a course of 1686 points, after 195 -> 24 and 221 -> 0 km/h. The course read backwards at the first start is what v2.0.132 mends. Open: after a crash in Port Cruise our own driver stood for 7 s wanting 0 km/h ("kept down by solid"); task 0x224 took the car at 177 km/h right after a start.
 0. **v2.0.133** waits for a log of Flee the Cops with Rival AI ("police: away from them with the Rival AI", "on the road it …").
 0. **v2.0.132** waits for a log: Rival AI alone in a race against Hard with the cheats off (does it still win?), "race: found again on the course", and "nitrous: it does not light" (half of the tries, also with unlimited nitrous).
 0. **Drive to Waypoint from beside the road** (log, 12:41:50): 23 m beside the GPS line the own driver stood 5 s before it took the road beside it; the user gave up after 7 s. Could take that road at once.

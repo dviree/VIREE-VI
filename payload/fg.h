@@ -156,6 +156,60 @@ static int fg_mode_back(void) {
     return back;
 }
 
+/* fgng_hidden (the user, 2026-12-30: no QR code of FGNG's everywhere, nor its name in the menu): its own two settings for that. web_qr = the card "Settings
+ * on your phone", game_menu = its tabs in the game's Settings. Its web page (port 8111) stays, and so does what it does. Only this turned off again puts
+ * them back. 1 = written, 0 = nothing to do, -1 = not written */
+#ifndef XP_FG_HID
+#define XP_FG_HID XP_DATA_DIR "/fgng_hidden.done"
+#endif
+static int fg_hide(void) {
+    static const char *const key[2] = { "web_qr", "game_menu" };
+    static char text[32768], out[32900];
+    int want = !g_fg_hide, had = access(XP_FG_HID, F_OK) == 0, seen[2] = { 0, 0 }, change = 0;
+    if (want && !had) return 0;
+    FILE *f = fopen(XP_FG_SET, "r");
+    if (!f) return -1;
+    size_t n = fread(text, 1, sizeof text - 1, f), o = 0;
+    fclose(f);
+    if (n >= sizeof text - 1) return -1;
+    text[n] = 0;
+    for (char *l = text; *l;) {
+        char *e = strchr(l, '\n'), *v = l;
+        size_t len = e ? (size_t)(e - l) + 1 : strlen(l), k;
+        int i;
+        while (*v == ' ' || *v == '\t') v++;
+        k = strcspn(v, " \t=\r\n");
+        const char *q = v + k + strspn(v + k, " \t");
+        for (i = 0; i < 2 && !(*q == '=' && k == strlen(key[i]) && !strncmp(v, key[i], k)); i++) {}
+        if (i < 2) {
+            seen[i] = 1;
+            if (atoi(q + 1) != want) {
+                if (o + 20 > sizeof out) return -1;
+                change = 1;
+                o += (size_t)snprintf(out + o, sizeof out - o, "%s=%d\n", key[i], want);
+                l += len;
+                continue;
+            }
+        }
+        if (o + len + 40 > sizeof out) return -1;
+        memcpy(out + o, l, len);
+        o += len; l += len;
+    }
+    for (int i = 0; i < 2 && !want; i++) if (!seen[i]) { /* both are 1 when the file does not name them */
+        change = 1;
+        o += (size_t)snprintf(out + o, sizeof out - o, "%s%s=0\n", o && out[o - 1] != '\n' ? "\n" : "", key[i]);
+    }
+    if (change) {
+        if (!(f = fopen(XP_FG_SET ".viree", "w"))) return -1;
+        size_t w = fwrite(out, 1, o, f);
+        if (fclose(f) != 0 || w != o || rename(XP_FG_SET ".viree", XP_FG_SET) != 0) { remove(XP_FG_SET ".viree"); return -1; }
+        logmsg("INFO", want ? "FGNG: its tabs in the game's Settings and its QR code are back from the next start of the game" : "FGNG: its QR code and its tabs in the game's Settings are off (fgng_hidden=1); its settings: port 8111 of this PS5");
+    }
+    if (want) remove(XP_FG_HID);
+    else if (!had && (f = fopen(XP_FG_HID, "w"))) fclose(f);
+    return change;
+}
+
 static void fg_xml_line(FILE *f, uint32_t rva, const uint8_t *b, uint32_t len) {
     fprintf(f, "      <Line Type=\"bytes\" Address=\"0x%08x\" Value=\"", rva + 0x400000u);
     for (uint32_t k = 0; k < len; k++) fprintf(f, "%02x", b[k]);
@@ -169,6 +223,7 @@ static int fg_hand(void) {
     int n = 0, b3;
     unlink(XP_FG_XML_OLD);
     if (!g_fg_on) { unlink(XP_FG_XML); return 0; }
+    if (fg_hide() < 0) logmsg("WARN", "FGNG: " XP_FG_SET " not there or not written: its QR code and tabs stay");
     xp_game_version(0, ver); /* the game does not run yet: the build from its param.json, "01.002.002" */
     if (strncmp(ver + 3, "002", 3) && strncmp(ver + 3, "003", 3)) {
         unlink(XP_FG_XML);

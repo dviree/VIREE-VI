@@ -16,7 +16,7 @@ static struct {
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
 
-static struct { uint32_t pid; int in, way, lost, held, away; } gr; /* Rival AI, racers.h */
+static struct { uint32_t pid; int in, way, lost, held, away; } gr; /* Race AI, racers.h */
 
 /* the course. Number of points; 0 = there is none; -1 = cannot be read now */
 static int rc_read(void) {
@@ -48,7 +48,7 @@ static int rc_read(void) {
 }
 #define RC(i) (rc.back ? rc.n - 1 - (i) % rc.n : (i) % rc.n) /* on a round course i may be past the end: the next lap */
 /* Which way a course goes, told by the car on its grid and kept: started again in the middle of a race, a car that had spun read it backwards, and the
- * Rival AI, first by then, was taken off as "beside the course" (the console, v2.0.128) */
+ * Race AI, first by then, was taken off as "beside the course" (the console, v2.0.128) */
 static struct { uint32_t sum; int back; } rc_knows[8];
 static int rc_known(void) { for (int i = 0; i < 8; i++) if (rc_knows[i].sum == rc.sum) return rc_knows[i].back; return -1; }
 static void rc_learn(void) {
