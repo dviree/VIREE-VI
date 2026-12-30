@@ -2,6 +2,14 @@
 
 What each release said when it came out.
 
+## v2.0.135
+
+- **Max Performance is back, on the page Race** (the user), off by default like the car's other cheats (`max_performance`, one of `CHEATS`). It counts over the settings under Car and leaves them as they are. In the phone the six Max rows say Max with it; one of them turned off turns Max Performance off and keeps the other five.
+- **Race AI keeps the car over the start line** (the user: "varför vinner inte rival ai"): in the logs the game took the task out of the car 5 to 8 s into nearly every rolling start (task 0x224), and our own driver, who knew no road ahead yet, had it for 5 s: from 160 to 70 km/h and into the others. Now the rivals' driving is asked for again at once and every 800 ms for 5 s (`gr_back`), and only then our own driver gets it.
+- **Our own driver that stands for 8 s in a race gives the car to Race AI** (the log: 15 s between other cars).
+- **What was learned of a course is used** (the user: "kan inte autodrive lära sig av race ai"): a course that the player or Race AI drove in this car was learned to 100 %, but only AutoDrive V and Race used it; now whoever of our own drivers has the car.
+- Host tests pass. Not confirmed on a console.
+
 ## v2.0.134
 
 - **Radio: playlists and shuffle** (the user: "fixa radion du missade mycket"): every folder is a playlist, picked on the page Radio (or in VI Radio, FruitBasket port12); each keeps its place. The player could do that all along (`folder k`, `folders.txt`), nothing asked for it. `radio_shuffle` (on; an older config.txt takes it from the player's radio.txt): changing it starts the player anew. `/api/lists`, `/api/radio?list=`, `c=nextlist|prevlist`, `shuffle=`. Not confirmed on a console.

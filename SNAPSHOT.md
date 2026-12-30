@@ -69,6 +69,7 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - v2.0.133: `gr_on()` is true in AD_FLEE too (racers.h, flee.h): Rival AI to flee.h's roads, `ad.rlost` 2 = the game's own flight as before.
 - v2.0.132: races are Rival AI's only (`g_racer` always RP_RACER; the other rows of `RP` and `craft` in driver.cpp are still there, not offered, tested); `rc_knows`/`rc_learn`/`rc_again` in race.h: which way a course goes. Log of v2.0.128: first against Hard.
 - v2.0.131: the car's cheats (`CHEATS` in main.c) are off by default; a config.txt without `CHEATS_LINE` gets them turned off once.
+- v2.0.135: Max Performance back (`g_max`, `MX_*` in main.c, web page Race, no phone row); `gr_back` in racers.h (task 0x224 over the start line: asked again at once); `rc.slow` in race.h (own driver standing 8 s gives the car to Race AI); `takeCourse` uses a learned line for every own driver.
 - v2.0.130 also: Max Performance removed at the user's wish (row 21 of HP_CFG stays as `max_performance`, always 0: FruitBasket's apps ask for every key and send by number); web page Drive, Race, Car (the car's cheats), Cheats (money, character), World, Game, Radio, Log.
 - v2.0.130: driving type Rival AI (`AD_RIVAL` 14 = Jason with `ad.rival`; `gr_on`, `GR_ROAD`, `ad.rlost` in racers.h); `ha_record` looks through all blocks of the car.
 - v2.0.129: `payload/own/stick.h` (`st_press`, HP_CFG 25, `g_own_stick`, `hs.sticks`); the added engine power goes away in bends and slides (`hs_takes`, `hs.more`). own_host part 34.

@@ -111,7 +111,7 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_gone, g_dirt, g_lock, g_slide, g_stick = 1;
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max, g_dirt, g_lock, g_slide, g_stick = 1;
 #define HP_N 26
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
@@ -131,7 +131,7 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "gearbox", &g_gear, 1, 0, "0 = the car's own, 1 = sport: each gear is held longer, the more throttle the longer" },
     { "grip", &g_grip, 3, 0, "0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3: the car is pressed onto the road, the faster the more" },
     { "top_speed", &g_topup, 4, 0, "0 = the car's own, 1 = 10, 2 = 20, 3 = 30, 4 = 40 % more" },
-    { "max_performance", &g_gone, 0, 0, "gone, always 0" }, /* gone at the user's wish (2026-12-30). Its key and its place stay: the web page and the FruitBasket apps send these by number, and the apps ask for every key */
+    { "max_performance", &g_max, 1, 0, "1 = engine x5, 40 % more top speed, grip and brakes x3, sturdy, tyres that never burst, whatever is set above" },
     { "grip_offroad", &g_dirt, 3, 0, "the same beside the road: 0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3" },
     { "steering_lock", &g_lock, 3, 0, "how far the front wheels turn while you drive (handling.h): 0 = the car's own, 1 = x0.75 (calmer), 2 = x1.25, 3 = x1.5" },
     { "slide_grip", &g_slide, 3, 0, "what the tyres still hold when they slide: 0 = the car's own, 1 = x1.25, 2 = x1.5, 3 = x2" },
@@ -139,6 +139,14 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
 /* own/nitro.h: what belongs to Auto Drive in a race, set on the page Race */
 static uint32_t g_jn = 1, g_le_kmh = 180, g_le_style, g_le_nitro = 1, g_nitrous /* leon.h */, g_ai_slide = 1; /* handling.h */
 #define RA_N 6
+/* what counts: Max Performance leaves the settings themselves as they are */
+#define MX_POWER (g_max ? 5u : g_power)
+#define MX_BRAKES (g_max ? 5u : g_brakes)
+#define MX_GRIP (g_max ? 3u : g_grip)
+#define MX_DIRT (g_max ? 3u : g_dirt)
+#define MX_TOP (g_max ? 4u : g_topup)
+#define MX_STRONG (g_max || g_strong)
+#define MX_TYRES (g_max || g_tyres)
 static const struct { const char *key; uint32_t *v, least, most, own; const char *what; } RA_CFG[RA_N] = {
     { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" },
     { "leonida_speed", &g_le_kmh, 40, 432, 180, "driving type Leonida: km/h" }, { "leonida_style", &g_le_style, 0, 2, 0, "how it drives: 0 = by the rules, 1 = hurried, through red lights, 2 = as Jason" },
@@ -228,7 +236,7 @@ static void config_defaults(void) {
 
 /* the page Car, Cheats: all off until the user turns them on (the user, 2026-12-30) */
 #define CHEATS_LINE "# the car's cheats are off until you turn them on"
-static uint32_t *const CHEATS[] = { &g_power, &g_topup, &g_grip, &g_dirt, &g_brakes, &g_strong, &g_tyres, &g_nitrous };
+static uint32_t *const CHEATS[] = { &g_power, &g_topup, &g_grip, &g_dirt, &g_brakes, &g_strong, &g_tyres, &g_nitrous, &g_max };
 
 static int config_save(void) {
     pthread_mutex_lock(&g_cfg_mx);

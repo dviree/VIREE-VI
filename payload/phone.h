@@ -275,7 +275,7 @@ static const int PR_MONEY[2][3] = { { 100000, 10000, 50000 }, { 300000, 50000, 1
 /* the car's own five values, as the game shows them, and the brakes: on = as much as there is (the user, 2026-12-30). Strength is two settings */
 static uint32_t *const PR_M[6][2] = { { &g_topup }, { &g_power }, { &g_grip }, { &g_dirt }, { &g_strong, &g_tyres }, { &g_brakes } };
 static const uint8_t PR_MOST[6] = { 4, 5, 3, 3, 1, 5 };
-static int pr_full(int i) { return *PR_M[i][0] == PR_MOST[i] && (!PR_M[i][1] || *PR_M[i][1] == 1); }
+static int pr_full(int i) { return g_max || (*PR_M[i][0] == PR_MOST[i] && (!PR_M[i][1] || *PR_M[i][1] == 1)); }
 static void pr_fill(int i, int on) { for (int k = 0; k < 2; k++) if (PR_M[i][k]) *PR_M[i][k] = on ? k ? 1 : PR_MOST[i] : 0; }
 static uint8_t pr_money[2]; /* which of them */
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))
@@ -441,6 +441,7 @@ static void ph_press(uint32_t k, unsigned long now) {
     case PR_SEMI: g_semi = !g_semi; pr_keep("semi_auto_drive", g_semi); return;
     case PR_SPEED: case PR_ACCEL: case PR_ROAD: case PR_DIRT: case PR_STRONG: case PR_STOPS: {
         int i = ph.row - PR_SPEED, on = !pr_full(i);
+        if (g_max) { g_max = 0; for (int k = 0; k < 6; k++) pr_fill(k, 1); } /* Max Performance off: all but this one */
         pr_fill(i, on); config_save();
         return; }
     case PR_ARMOUR: if (d) ph.armour = !ph.armour; else g_va_ask = ph.armour ? 2 : 1; break;
