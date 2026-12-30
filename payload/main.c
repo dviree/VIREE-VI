@@ -1086,17 +1086,16 @@ int main(void) {
     ps5_set_name(XP_PROC_NAME);
     ps5_sys_init_clock();
     int moved = xp_move_old_data(XP_OLD_DIR, XP_DATA_DIR, "/xmlpatch.log", "/viree_vi.log"); /* before the log opens */
+    mkdir(XP_DATA_DIR, 0777);
+    /* first the older ELF ends, so that its last lines are in its own log, and only then that log is put aside */
+    int busy = lock_instance("VIREE_VI", (uint16_t)XP_LOCK_PORT, &replaced) != 0;
+    if (busy) { logmsg("ERR", "lock port %u busy; exiting", XP_LOCK_PORT); return 1; }
     ps5_log_open(XP_DATA_DIR, XP_LOG_PATH);
     if (moved) logmsg(moved > 0 ? "OK" : "WARN", moved > 0 ? "settings moved from %s to %s" : "cannot move %s to %s: default settings", XP_OLD_DIR, XP_DATA_DIR);
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
     signal(SIGPIPE, SIG_IGN);
 
-    if (lock_instance("VIREE_VI", (uint16_t)XP_LOCK_PORT, &replaced) != 0) {
-        logmsg("ERR", "lock port %u busy; exiting", XP_LOCK_PORT);
-        ps5_sys_cleanup();
-        return 1;
-    }
     if (config_load() != 0) {
         config_defaults();
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);

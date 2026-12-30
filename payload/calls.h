@@ -338,6 +338,8 @@ static void ad_bend(struct ent me, const float at[4], float v, unsigned long now
         if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL);
     }
 }
+/* Who drives now, for the log: our own driver also takes Jason's car off the grid. */
+static const char *ad_who(void) { return ad.mode == AD_RACE && ad.rp ? ad.own == 2 && ad.rp - 1 == RP_JASON ? "our own driver, for Speed it up Race" : RP[ad.rp - 1].name : ad.own == 2 ? AD[AD_OWN].name : AD[ad.type].name; }
 /* A crash is a loss of speed no brakes give (the game's give up to 19 m/s2: the console, v2.0.44).
  */
 static void ad_pace(struct ent me, float v, unsigned long now) {
@@ -348,7 +350,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
     if (ad.type && ((was - v) / dt > AD_CRASH || (v < .5f && (was - v) / dt > 12.f))) ad.hit = now; /* or dead still between two looks */
     if (ad.type && ad.type != 5 && ad.type != 2 && (was - v) / dt > 6.f) ad.brk = now; /* braked hard: something is in the way */
     if ((was - v) / dt > AD_CRASH)
-        logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, AD[ad.type].name, (double)ad_speed() * 3.6);
+        logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, ad_who(), (double)ad_speed() * 3.6);
     if (ad.own == 2) return; /* the game's driver has nothing to be told */
     if (ad.type && ad.type != 2 && !AD_AP(ad.type) && !(ad.type == AD_FOLLOW && ad.mode == AD_RACE) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
 }

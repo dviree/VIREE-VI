@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.125
+
+- **An update no longer looks like a crash** (log of v2.0.124: "the last run did NOT end cleanly" after every update, though the older ELF had ended as it should): the new ELF put the log aside before the older one had written its last lines. Now the older one ends first (`lock_instance` before `ps5_log_open`).
+- The log says who really drove when the car hit something (`ad_who`): it said "Speed it up (Jason)" while AutoDrive Race or Aggressive drove.
+
 ## v2.0.124
 
 - **The car's five values** (the user's wish, after the stats that the game shows): rows Max Speed, Max Acceleration, Max Asphalt Handling, Max Off-Road Handling, Max Strength and Max Brakes in the phone menu, Max Performance is called Max Everything there. New setting `grip_offroad`: the same push as `grip`, where the game says that the car is not on a road (`HS_ONROAD`). Strength is `sturdy_vehicle` and `tyres_never_burst`. The bars that the game shows are not written.
