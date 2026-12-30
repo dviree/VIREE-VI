@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.120
+
+- **AutoDrive V learns the courses that it has no racing line for** (`payload/own/learned.h`): in a race the place across the road is kept every 4 m along the game's line, whoever drives (`payload/own/learn.cpp`, from the thread of the driving helps), and how far the road goes to both sides where our own driver sees it. Kept in `/data/viree_vi/course_N.bin`, up to 32 of them. Once 92 % of a course was driven, the next race on it with AutoDrive V goes along the line through the road that bends least, 3.4 m off its edges. Where only the player or Jason drove, the edges are not known, and the line is theirs, evened out.
+- After it hit something the own driver waits 1.5 s in place of up to 9 behind what stands there (the user's log of v2.0.119: about 10 s behind the car that it had run into).
+
 ## v2.0.119
 
 - **AutoDrive V feels its wheels** (`payload/own/wheels.h`, only in races): the game's list of the car's wheels is read (`own_wheels`, `payload/eyes.h`) and each tyre's radius. Where a wheel keeps how fast it turns is not known, so it is looked for while driving: the number that, times the radius, is the car's speed on every wheel when it rolls, and goes off with much gas or brakes. The place is kept (`wheel_turns` in the own driver's file) and checked all the time. Then, on every frame: a wheel more than 10 % too fast takes gas off, one more than 14 % too slow takes brakes off.

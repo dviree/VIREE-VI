@@ -15,6 +15,7 @@
 #define SC_WAIT 3000000 /* usleep is a no-op here */
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #define XP_OWN_PATH "/tmp/xp_host_own.txt"
+#define XP_COURSE_PATH "/tmp/xp_host_course_%d.bin"
 #define EY_WAIT 100000
 #endif
 #define XP_ST_ANY_BASE 1
@@ -84,6 +85,7 @@ int ptwalk_write(uint32_t pid,uint64_t a,const void*d,uint64_t n){(void)pid; uin
 volatile int g_own_stop, g_own_state, g_own_turn; volatile uint32_t g_own_line; volatile float g_own_chase; static volatile int ow_want, ow_runs, ow_starts, ow_asks; static struct own_trip ow_trip; static volatile int ow_feet;
 /* and the nitrous in nitro_host.cpp; here: one that says what the test wants */
 static volatile struct { int begins, slot, nitros, lit, nitro, away, told, tells; } wa; static struct as_in wa_in;
+static int lc_n, lc_on, lc_ends; void lc_begin(void){ lc_on=1; } void lc_look(double now, int slot){ (void)now; lc_n+=slot==1; } void lc_end(void){ lc_on=0; lc_ends++; }
 void as_begin(const struct own_trip *t, double now){ (void)now; if(t->id!=0x40002) printf("FAIL nitrous: which car\n"); wa.begins++; }
 void as_look(double now, const float a[2], const float n[2], int slot){ (void)now; (void)a; (void)n; wa.slot=slot; }
 int as_nitro(const struct as_in *i, int lit){ wa_in=*i; wa.lit=lit; wa.nitros++; return wa.nitro; }
@@ -1366,6 +1368,8 @@ int main(void){
           U32(WL+0x94)=4; U64(WL+0x98)=WL+0x400; for(int i=0;i<4;i++){ U64(WL+0x400+8*i)=WH+0x1400*i; U32(WH+0x1400*i+0x1194)=i==2?0x40:0; }
           int n=own_wheels(me_,at,8); CHECK(n==3&&at[0]==WH&&at[1]==WH+0x1400&&at[2]==WH+0x3c00, "own: its wheels, but not the one that is off"); U32(WL+0x94)=99; CHECK(!own_wheels(me_,at,8), "own: no wheels where the block makes no sense");
           U32(VO+0x9c)=id; U32(0xdbf7fc4)=k1; U64(0xdbf7fd0)=k2; U64(0xdbf7fe0)=k3; }
+        { struct own_car c; char b[8]="abcdefg", r[16]={0}; CHECK(own_me(&c)&&c.obj==VO, "own: only itself"); remove("/tmp/xp_host_course_5.bin");
+          CHECK(own_course(5,r,16,0)==-1&&own_course(5,b,8,1)==8&&own_course(5,r,16,0)==8&&!strcmp(r,"abcdefg"), "own: a course's file"); remove("/tmp/xp_host_course_5.bin"); }
         { uint64_t e[2]; struct own_car c[4]; int k=own_cars(c,4); CHECK(k>=1 && c[0].obj==VO && c[0].at[0]>990 && c[0].at[0]<1010, "own: sees itself among the cars"); CHECK(own_kind(ow_trip.car)==2 && !own_kind((uint64_t[2]){0x123,0}), "own: what a thing is"); CHECK(own_entity(OB,e)==0 && e[0]==0xCC, "own: and its name"); }
         cg.stars=2; n=ow_released; DRV(3000); CHECK(ad.mode==AD_FLEE && !ad.own && !ow_runs && ow_released>n, "own: the police: lets go, the game's driver flees"); cg.stars=0; DRV(6000); SEE(1); DRV(800); CHECK(ad.mode==AD_WAY && ad.own==2 && ow_starts==2, "own: gone: ours again");
         ow_want=OWN_IDLE; SEE(2); cg.autos=0; DRV(800); CHECK(ad.own==1 && cg.autos, "own: lets go: the game's driver takes over"); ow_want=OWN_DRIVES; SEE(2); DRV(800);
@@ -1424,6 +1428,11 @@ int main(void){
             #define TRIG(bits,ms) do{ for(int t_=0;t_<(ms);t_+=5){ __sync_fetch_and_or((uint16_t*)(MEM+SC_CTL+2),(uint16_t)(bits)); (usleep)(5000); } }while(0)
             hw.tells=0; TRIG(0x200,200); CHECK(!hw.tells, "launch: the throttle alone: nothing"); hw.rpm=1000; TRIG(0x300,300); CHECK(hw.tells&&hw.told[0]==1&&hw.told[1]==1&&hw.told[2]==1, "launch: both: the brakes hold, the revs go up"); hw.rpm=4000; TRIG(0x300,200); CHECK(hw.told[0]==1&&hw.told[2]==0, "launch: enough revs"); TRIG(0x200,250); CHECK(hw.told[0]==0&&hw.told[1]==0&&hw.told[2]==1, "launch: the brake let go: off"); hw.ahead=20; TRIG(0x200,150); { int n=hw.tells; TRIG(0x200,200); CHECK(n==hw.tells, "launch: over at 58 km/h: the car is yours"); }
             hw.ahead=0; TRIG(0x300,200); (usleep)(200000); { int n=hw.tells; (usleep)(150000); CHECK(n==hw.tells, "launch: both let go: nothing holds the car"); } g_lc=g_brakes=0; g_launch=g_corner=1; hw.ahead=30; hw.side=1; HLP(1400); hs_stop(0); CHECK(!ov_pad, "launch: the triggers are left alone again"); HLP(1400); (usleep)(200000); }
+          { /* a race: its course is learned, whoever drives and whatever helps are on */
+            const uint32_t GM=0xc630000, SL=0xc631000; uint64_t was=U64(RC_ROUTES); uint32_t w1=U32(SL+RC_SLOT+0x10); int n;
+            MEM[SL+RC_SLOT+RC_KIND]=0; HLP(1400); (usleep)(300000); lc_n=0; (usleep)(200000); CHECK(!lc_n, "course: no race, nothing to learn"); U64(RC_ROUTES)=GM; U64(GM+0x30)=SL; U32(SL+RC_SLOT+0x10)=100; MEM[SL+RC_SLOT+RC_KIND]=3; HLP(1400); (usleep)(500000);
+            printf("     %d looks\n",lc_n); CHECK(lc_on&&lc_n>=3, "course: in a race: looked at some times a second"); n=lc_ends; MEM[SL+RC_SLOT+RC_KIND]=0; HLP(1400); (usleep)(300000); CHECK(!lc_on&&lc_ends==n+1, "course: the race is over: kept");
+            U64(RC_ROUTES)=was; U32(SL+RC_SLOT+0x10)=w1; }
           { /* the gearbox in Sport */
             float a_[6]={0}, b_[6]={0}, c_[6]={0}; int na=sport_sim(0,1,.3f,a_,5), nb=sport_sim(1,1,.3f,b_,5), nc=sport_sim(1,.4f,.3f,c_,5);
             printf("sport: changes up at %.0f %.0f %.0f %.0f %.0f; as built %.0f; at 40 %% throttle %.0f %.0f %.0f %.0f %.0f\n", b_[0],b_[1],b_[2],b_[3],b_[4],a_[0],c_[0],c_[1],c_[2],c_[3],c_[4]);

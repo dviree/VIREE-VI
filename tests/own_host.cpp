@@ -232,6 +232,13 @@ int own_entity(uint64_t obj, uint64_t e[2]) { if (obj < 0x2000) return -1; e[0] 
 int own_model(uint64_t model, uint64_t* key) { return *key = model << 32, 0; }
 double own_now(void) { return w.t; }
 // four wheels that turn as the car goes, a little faster with gas and slower on the brakes
+static std::map<int, std::string> g_courses;
+int own_course(int i, void* b, int size, int write) {
+    if (write) return g_courses[i].assign(static_cast<char*>(b), size_t(size)), size;
+    if (!g_courses.count(i) || int(g_courses[i].size()) > size) return -1;
+    return memcpy(b, g_courses[i].data(), g_courses[i].size()), int(g_courses[i].size());
+}
+int own_me(own_car*) { return 0; }
 int own_wheels(const uint64_t*, uint64_t* at, int most) { for (int i = 0; i < 4 && i < most; i++) at[i] = 0x100000 + uint64_t(i) * 0x2000; return 4; }
 int own_peek(uint64_t at, void* to, int n) {
     const int o = int((at - 0x100000) % 0x2000);
@@ -332,6 +339,35 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         CHECK(known ? w.lap < 87 : w.lap > 87, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
         bool kept = false; for (const auto& [k, v] : g_file) kept |= !k.compare(0, 6, "bends_") && v.size() > 40;
         CHECK(kept, "what it learned of the bends is kept");
+    }
+    PART {  // that same unknown course, learned in one race, in the next
+        double laps[2] = {};
+        g_courses.clear();
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        for (int again = 0; again < 2; again++) {
+            w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5;
+            for (const auto& p : BEACH) { const Vec at{p[0] + 3000, p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+            w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+            w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+            go(again ? "the course that it learned" : "a course that nobody knows, to learn it", 200);
+            laps[again] = w.lap;
+            printf("     the last lap: %.1f s\n", w.lap);
+            CHECK(w.laps >= 2 && !w.bad && w.walls <= 1, again ? "its own racing line: round and round, off the walls" : "it goes round, and learns");
+            CHECK(g_courses.size() == 1, "one course kept");
+        }
+        CHECK(laps[1] < laps[0] - 1.5, "the next race on it is faster");
+    }
+    PART {  // and one of wide and narrow bends, 12 m of road
+        double far[2] = {};
+        g_courses.clear();
+        g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+        for (int again = 0; again < 2; again++) {
+            road({{504, 0}, {120, 1.5708}, {200, 0}, {64, 1.5708}, {504, 0}, {120, 1.5708}, {200, 0}, {64, 1.5708}}), w.race = true, w.grid = 5, w.lo = -6, w.hi = 6;
+            go(again ? "the oval that it learned" : "an oval that nobody knows", 95);
+            far[again] = w.far;
+            if (again) CHECK(!w.walls && !w.bad, "off the walls");
+        }
+        CHECK(far[1] > far[0] + 100, "and gets further");
     }
     for (int wide = 0; wide < 3; wide++) PART {  // v2.0.104 on the console: behind somebody who stands on the course, 10 s
         // Four abreast is a matter of luck: a metre more or less decides it. So five places evenly apart, of which most have to go well.

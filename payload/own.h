@@ -50,6 +50,8 @@ void own_wait(int ms);
 void own_log(const char *lvl, const char *fmt, ...);
 int  own_get(const char *key, char *text, size_t size);       /* what was learned, from the file */
 void own_set(const char *key, const char *text);
+int  own_course(int i, void *b, int size, int write);         /* a learned course's file: bytes read or written, -1 = none */
+int  own_me(struct own_car *c);                               /* only the player's own car: 1 = read */
 
 /* what it gives */
 /* idle: the game's driver has it; needs: that one has to take it to a good place for the test, 60 km/h; tests, drives: nobody else touches the car */
