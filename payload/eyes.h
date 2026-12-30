@@ -278,6 +278,13 @@ void own_set(const char *key, const char *text) {
 }
 
 int own_me(struct own_car *c) { uint64_t o = ln_obj((struct ent){ ey.t.car[0], ey.t.car[1] }); return o && !ey_vehicle(o, c, 0); }
+/* rubber.h keeps them */
+int own_rivals(struct own_car *c, int most) {
+    int n = 0;
+    if (nr.pid != sc.pid || !nr.on) return 0;
+    for (int i = 0; i < nr.n && i < NR_N && n < most; i++) if (nr.c[i].state > 0 && ln_obj(nr.c[i].e) == nr.c[i].obj && !ey_vehicle(nr.c[i].obj, c + n, 0)) n++;
+    return n;
+}
 int own_course(int i, void *b, int size, int write) {
     char at[80], to[88];
     size_t n;
@@ -313,7 +320,7 @@ static int ey_start(int race) {
     ey.t.me[0] = ad.me.a; ey.t.me[1] = ad.me.b; ey.t.car[0] = ad.car.a; ey.t.car[1] = ad.car.b;
     ey.t.race = ey.t.slot = race;
     ey.t.over = AD_FAST(ad.wants);
-    ey.t.craft = ad.wants == AD_RACER ? 2 : ad.wants == AD_FIVE;
+    ey.t.craft = ad.mode == AD_RACE && ad.rp && AD_FAST(ad.wants) ? RP[ad.rp - 1].craft : ad.wants == AD_RACER ? 2 : ad.wants == AD_FIVE;
     memcpy(ey.t.to, ad.to, 12);
     g_own_stop = 0; g_own_state = OWN_IDLE;
     pthread_attr_init(&at);

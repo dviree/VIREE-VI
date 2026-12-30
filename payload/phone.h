@@ -34,7 +34,7 @@ static struct {
     struct ph_slot want[PH_NSLOTS], have[PH_NSLOTS]; uint8_t made[PH_NSLOTS], left[PH_NSLOTS];
     int nwant, shape, label; unsigned long shape_at; float shape_box[4]; int shape_sel;
     /* the home screen */
-    int apps, sel; float box[4]; unsigned long home, focus, told_at, other_at, search_at; int other;
+    int apps, sel; float box[4]; unsigned long home, focus, told_at, other_at, search_at, away; int other, over; /* away: until when our icon is taken off, as another app was opened; over: an app is over the home screen */
     /* the menu */
     int open, row, top, armour; uint32_t held, wait; unsigned long seen[16], since, again, type_at;
 } ph;
@@ -145,7 +145,7 @@ static int ph_look(uint64_t arr, int n, unsigned long now) {
     for (int i = 0; i < n; i++) {
         float w = (b[i][2] - b[i][0]) * .05f, h = (b[i][3] - b[i][1]) * .05f;
         if (!ok[i]) continue;
-        if (i == n - 1 && (w >= 200.f || h >= 200.f)) return 0; /* an app over the whole screen */
+        if (i == n - 1 && (w >= 200.f || h >= 200.f)) { ph.over = 1; return 0; } /* an app over the whole screen */
         if (!(w > 100.f && w < 200.f && h > 100.f && h < 200.f)) { ok[i] = 0; continue; }
         icons++;
         if (w > 144.3f && w < 170.f && h > 144.3f && h < 170.f) { /* the focused one grows */
@@ -154,7 +154,7 @@ static int ph_look(uint64_t arr, int n, unsigned long now) {
     }
     if (!ok[0] || !ok[PH_NEWS] || !ok[n - 1] || icons < PH_NEWS) return 0;
     if (ph.apps != n) logmsg("OK", "phone: %d icons on its home screen, ours is number %d", n, PH_NEWS + 1);
-    ph.apps = n; ph.sel = best > second + .25f ? sel : -1; ph.home = now;
+    ph.over = 0; ph.apps = n; ph.sel = best > second + .25f ? sel : -1; ph.home = now;
     for (int k = 0; k < 4; k++) ph.box[k] = b[PH_NEWS][k] * ((k & 1 ? PH_SY : PH_SX) / 20.f);
     return 1;
 }
@@ -199,7 +199,7 @@ static int ph_search(uint64_t arr, int n, unsigned long now) {
         }
         i += k ? k : 1;
     }
-    if (at >= 0) for (int i = at + many; i < n; i++) if (b[i][2] - b[i][0] >= 800.f && b[i][3] - b[i][1] >= 1200.f) return 0; /* an app over the whole screen */
+    if (at >= 0) for (int i = at + many; i < n; i++) if (b[i][2] - b[i][0] >= 800.f && b[i][3] - b[i][1] >= 1200.f) { ph.over = 1; return 0; } /* an app over the whole screen */
     if ((at < 0 && told < 3 && now - ph.told_at > 3000ul) || (at >= 0 && runs_told < 3 && ph.apps != many)) { /* for the log: what is there */
         char l[900]; int o = 0;
         if (at < 0) told++; else runs_told++;
@@ -214,7 +214,7 @@ static int ph_search(uint64_t arr, int n, unsigned long now) {
         if (w > 144.3f && w < 170.f) { if (w > best) { second = best; best = w; sel = i; } else if (w > second) second = w; }
     }
     if (ph.apps != many) logmsg("OK", "phone: %d icons on its home screen beside another mod's, ours is number %d", many, PH_NEWS + 1);
-    ph.apps = many; ph.sel = best > second + .25f ? sel : -1; ph.home = now;
+    ph.over = 0; ph.apps = many; ph.sel = best > second + .25f ? sel : -1; ph.home = now;
     for (int k = 0; k < 4; k++) ph.box[k] = b[at + PH_NEWS][k] * (k & 1 ? PH_SY : PH_SX);
     ph.search_at = 0;
     ph_label = 0;
@@ -268,8 +268,8 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
     s->bg = 0; s->embed = 1;
     snprintf(s->html, sizeof s->html, "<p align=\"%s\"><font face=\"$font30\" size=\"%d\" color=\"#%s\">%s</font></p>", align, size, color, c);
 }
-enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_STOP, PR_N };
-static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Stop" };
+enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_RACER, PR_SEMI, PR_STOP, PR_N };
+static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Race Driver", "Semi Auto", "Stop" };
 static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" }, { AD_FIVE, "V" }, { AD_RACER, "Race" }, { AD_FOLLOW, "Follow" } };
 static const int PR_MONEY[2][3] = { { 100000, 10000, 50000 }, { 300000, 50000, 100000 } };
 static uint8_t pr_money[2]; /* which of them */
@@ -289,6 +289,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
     case PR_GIVE: snprintf(s, n, "%s", way[g_way > 2 ? 1 : g_way]); return g_way != 0;
     case PR_FAIR: snprintf(s, n, "%s", g_fair ? "On" : "Off"); return g_fair != 0;
     case PR_RIVAL: snprintf(s, n, "%s", NR_L[g_rival < NR_LEVELS ? g_rival : 1].name); return g_rival != NR_NORMAL;
+    case PR_RACER: snprintf(s, n, "%s", RP[g_racer % RP_N].tag); return 0;
     case PR_SEMI: snprintf(s, n, "%s", g_semi ? "On" : "Off"); return g_semi != 0;
     }
     snprintf(s, n, "%s", on ? "On" : "Now");
@@ -297,7 +298,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
 static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
 static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
     static const char *const hint[PR_N] = { "X Start   O Back", "L/R Change   O Back", "X Start   O Back", "X Start   O Back", "X Start   O Back",
-        "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
+        "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
     char v[64];
     int run = ad.mode != AD_OFF;
     if (ph.row < ph.top) ph.top = ph.row;
@@ -413,7 +414,7 @@ static void pr_keep(const char *key, uint32_t v) { char s[4]; snprintf(s, sizeof
 static void pr_typed(void) { /* the type that was chosen counts */
     if (!ph.type_at) return;
     ph.type_at = 0;
-    cfg_set("autodrive_type", ad_key(g_ad_type));
+    cfg_set("autodrive_type", ad_key(g_ad_type)); pr_keep("race_driver", g_racer);
     if (ad.mode != AD_OFF && !g_ad_ask) g_ad_ask = 4;
 }
 static void ph_press(uint32_t k, unsigned long now) {
@@ -427,6 +428,7 @@ static void ph_press(uint32_t k, unsigned long now) {
     case PR_GIVE: g_way = (g_way + (d < 0 ? 2u : 1u)) % 3u; pr_keep("give_way", g_way); return;
     case PR_FAIR: g_fair = !g_fair; pr_keep("fair_races", g_fair); return;
     case PR_RIVAL: g_rival = (g_rival + (d < 0 ? NR_LEVELS - 1u : 1u)) % NR_LEVELS; pr_keep("race_difficulty", g_rival); return;
+    case PR_RACER: g_racer = (g_racer + (d < 0 ? RP_N - 1u : 1u)) % RP_N; ph.type_at = now; return;
     case PR_SEMI: g_semi = !g_semi; pr_keep("semi_auto_drive", g_semi); return;
     case PR_ARMOUR: if (d) ph.armour = !ph.armour; else g_va_ask = ph.armour ? 2 : 1; break;
     case PR_CASH: case PR_BANK: {
@@ -449,7 +451,7 @@ static void ph_closed(void) {
     ph_u32(0x10, 0);
     ph_block(0);
     pr_typed();
-    ph.obj = ph.movie = 0; ph.bound = ph.open = ph.busy = ph.apps = 0; ph.focus = ph.home = 0; ph.sel = -1; ph_label = 0; ph.held = 0; ph.wait = PB_ALL;
+    ph.obj = ph.movie = 0; ph.bound = ph.open = ph.busy = ph.apps = 0; ph.over = 0; ph.away = 0; ph.focus = ph.home = 0; ph.sel = -1; ph_label = 0; ph.held = 0; ph.wait = PB_ALL;
 }
 static int ph_step(unsigned long now) {
     uint64_t obj, movie;
@@ -506,10 +508,13 @@ static int ph_step(unsigned long now) {
         ph.open = 1; ph.row = ph.top = 0; ph.wait |= PB_CROSS;
         if (ph.opens < 20) logmsg("OK", "phone: the menu is open");
     }
+    /* another app is opened: ours goes at once, before the app moves in under it */
+    else if (home && ph.sel >= 0 && ph.sel != PH_NEWS && (k & PB_CROSS)) ph.away = now + 700ul;
+    if (ph.over || ph.open) ph.away = 0;
     m |= ph.wait & (PB_CIRCLE | PB_CROSS);
     ph_block(ph.open ? PB_ALL | 0x8000 : m | (ph.focus ? PB_CROSS : 0)); /* square too, as there */
     if (home) { int hide = !ph.open && ph.focus; if (hide || ph.label) ph_word(hide); }
-    if (!c) ph_draw(home || (ph.home && now - ph.home < PH_GRACE), now);
+    if (!c) ph_draw(now >= ph.away && (home || (!ph.over && ph.home && now - ph.home < PH_GRACE)), now);
     return 25;
 }
 static void *ph_thread(void *x) {

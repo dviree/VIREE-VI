@@ -2,6 +2,17 @@
 
 What each release said when it came out.
 
+## v2.0.122
+
+- **Race Driver** (`race_driver`, table `RP` in `payload/calls.h`): who drives a race is a setting of its own, on page Race and in the phone menu. The road's driving type (`autodrive_type`) no longer counts in a race, and changing another setting no longer changes the driver.
+- **Aggressive** (`own_trip.craft` 4, `Planner::rough`): AutoDrive Race that goes up to 6 m/s faster than the one ahead when they touch, and minds a touch with somebody who drives the same way 25 times less. One that stands or comes towards it is as solid as ever.
+- **Formula GTA** (craft 3; after pancakeofwallst's Formula GTA, GPL-3.0-or-later): AutoDrive Race on its practised lines, where what was only seen from afar (over 100 m) no longer slows it, and its Verstappen mode's extra: 5 % on the ovals, 4 % on the full loop, 3 % elsewhere, by MODIFY_VEHICLE_TOP_SPEED. There that fades in bends; here it is the same all the way round. The car is as built again when the drive ends.
+- **Game Racer (Hard)**, a test (`payload/racers.h`): the game's own driving with ability, aggressiveness and racing 1 and the 10 % of Race Difficulty Hard. Which task the game's own racers have isn't known: it is read from the rivals and written to the log ("racers: car N"), and their style is taken over where the task is a known one.
+- **Learns from the rivals** (`payload/own/ghost.h`): where they drive and how fast, kept for each course. An unknown bend is taken at up to 15 % more than thought where they were faster, and where our driver got stuck it goes their way the next time.
+- **Motorcycles** (narrower than 1.2 m) are driven over by the types that also don't stop for people on foot, unless you ride one yourself.
+- **The VI icon in the phone** stayed for up to 0.12 s over another app that was opened (reported by the user), and longer while that app moved in. It goes as soon as Cross is pressed on another app, or an app covers the home screen; it comes back after 0.7 s when nothing opened.
+- Releases are built sooner: the same files are no longer tested three times on GitHub.
+
 ## v2.0.121
 
 - **AutoDrive Race** (`racer`, AD_RACER, `own_trip.craft` 2): a fifth driving type. AutoDrive V with 15 % more of the grip and the brakes in its plans, half of the "last, so harder" drive at all times, and nitrous sooner (shorter straights, less speed to gain). In the simulator 77.4 s a lap in place of 80.8 on a practised course, 83.5 in place of 92.1 on one that it doesn't know.
