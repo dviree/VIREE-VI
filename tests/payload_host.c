@@ -1500,7 +1500,7 @@ int main(void){
           { /* the speed beside the minimap */
             static const uint8_t S1[16]={0x55,0x48,0x89,0xe5,0x53,0x50,0x48,0x89,0xfb,0xe8,0x42,0,0,0,0x84,0xc0}, S2[16]={0x55,0x48,0x89,0xe5,0x41,0x56,0x53,0x48,0x81,0xec,0xf0,0,0,0,0x48,0x8b};
             const uint32_t HK=SM_HOOKS[0].rva, MP=0xc640000, TX=0xc641000, PA=0xc642000, LI=0xc643000, AR=0xc644000; uint64_t kc=cg.car; uint32_t no; struct sm_box *bx;
-            memcpy(MEM+HK,SM_HOOKS[0].orig,7); hw.ahead=30; hw.side=0; g_speedo=0; HLP(1400); CHECK(!sm.in&&!memcmp(MEM+HK,SM_HOOKS[0].orig,7), "speedometer: turned off: not in");
+            memcpy(MEM+HK,SM_HOOKS[0].orig,7); hw.ahead=30; hw.side=0; g_speedo=0; sm_gone(); HLP(1400); CHECK(!sm.in&&!memcmp(MEM+HK,SM_HOOKS[0].orig,7), "speedometer: turned off: not in");
             g_speedo=1; HLP(2400); CHECK(sm.in==-1&&!memcmp(MEM+HK,SM_HOOKS[0].orig,7), "speedometer: another game's code: nothing written"); sm_gone();
             memcpy(MEM+SM_SETTEXT,S1,16); memcpy(MEM+SM_SETVIS,S2,16); U32(SM_METRIC)=1; HLP(3400); (usleep)(300000);
             CHECK(sm.in==1&&sm.runs&&!memcmp(MEM+HK,SM_HOOKS[0].ours,7)&&U64(SM_CAVE+SM_BLOCK)==sm.at&&sm.at==ey.b+SM_AT, "speedometer: in, with the place of its memory");
