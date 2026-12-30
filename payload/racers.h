@@ -10,39 +10,53 @@ static struct { uint32_t pid; float plus, was[2]; struct ent car, me; int able, 
 #define GR_CAR 0x06cf0290u
 #define GR_DRIVER 0x06c4f540u
 #define GR_TRIES 4
+/* On the road, to the waypoint (driving type Rival AI): only the one with a goal, as nothing else tells it where to. First with Jason's style, which has the GPS
+ * route in it, then with the rivals' own; after both, Jason for the rest of that drive. Whether it follows roads without a race isn't known. */
+#define GR_ROAD 2
+static int gr_goal(void) { return ad.mode != AD_RACE || gr.way == 1; }
 static int gr_on(void) {
-    if (ad.mode != AD_RACE || ad.rp != RP_RACER + 1) return 0;
+    if (ad.mode == AD_RACE ? ad.rp != RP_RACER + 1 : !(ad.mode == AD_WAY && ad.rival && !ad.slow && !ad.straight && !ad.hands && ad.rlost < GR_ROAD)) return 0;
     if (gr.pid != sc.pid) { memset(&gr, 0, sizeof gr); gr.pid = sc.pid; }
     if (!gr.in) {
         gr.in = sc_is(GR_CAR, 0x23a, 0x1f53806e0a62c08eull) && sc_is(GR_DRIVER, 0x349, 0xcab5b4fc7cb24446ull) ? 1 : -1;
         if (gr.in < 0) logmsg("WARN", "rival AI: its functions are not where they were: Speed it up's driving instead");
     }
-    return gr.in > 0 && gr.lost < GR_TRIES;
+    return gr.in > 0 && (ad.mode != AD_RACE || gr.lost < GR_TRIES);
 }
 static void gr_new(void) { gr.lost = gr.held = gr.away = 0; } /* a race begins; the way that held the last time stays */
 static int gr_ask(void) {
     uint64_t q[2], ai;
     uint32_t p[2];
-    if (gr.way == 0 && ad.ap == 2 && ad_kind(ln_task(ad.car, &ai), p) == GR_TASK) return 0; /* it goes on by itself */
+    uint32_t style = ad.mode != AD_RACE && !ad.rlost ? AD_PT_FLAGS : 0;
+    if (!gr_goal() && ad.ap == 2 && ad_kind(ln_task(ad.car, &ai), p) == GR_TASK) return 0; /* it goes on by itself */
     memcpy(q, ad.to, 16);
-    int no = gr.way ? sc_call(GR_DRIVER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, q[0], q[1], 0, 0 }, NULL) : sc_ent(GR_CAR, ad.car, 0, NULL);
-    logmsg(no ? "WARN" : "OK", "rival AI: asked for the rivals' own driving, %s%s", gr.way ? "for the driver" : "for the car", no ? ": no answer" : "");
+    int no = gr_goal() ? sc_call(GR_DRIVER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, q[0], q[1], style, 0 }, NULL) : sc_ent(GR_CAR, ad.car, 0, NULL);
+    logmsg(no ? "WARN" : "OK", "rival AI: asked for the rivals' own driving, %s, style 0x%x%s", gr_goal() ? "for the driver" : "for the car", style, no ? ": no answer" : "");
     return no;
 }
 static void gr_held(float v) {
-    if (ad.ap == 1) logmsg("OK", "rival AI: the rivals' own driving is in the car (way %d), %.0f km/h", gr.way, (double)v * 3.6);
-    if (++gr.held == 25) logmsg("OK", "rival AI: it has held for %d looks (way %d), %.0f km/h", gr.held, gr.way, (double)v * 3.6);
+    if (ad.ap == 1) logmsg("OK", "rival AI: the rivals' own driving is in the car (way %d), %.0f km/h", gr_goal(), (double)v * 3.6);
+    if (++gr.held == 25) logmsg("OK", "rival AI: it has held for %d looks (way %d), %.0f km/h", gr.held, gr_goal(), (double)v * 3.6);
 }
 /* the other way from now on: whoever calls this asks again, or gives the car to our own driver first */
 static void gr_lost(uint32_t kind, const char *why) {
-    gr.lost++; gr.held = gr.away = 0;
+    int long_ = gr.held >= 25;
+    gr.held = gr.away = 0;
+    if (ad.mode != AD_RACE) {
+        ad.rlost++;
+        logmsg("WARN", "rival AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ": Speed it up (Jason) for this drive");
+        if (ad.rlost == GR_ROAD) notify_raw("VIREE VI | Rival AI does not hold here: Speed it up drives");
+        sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+        ad.ap = 0; ad.aplost = 0;
+        return;
+    }
+    gr.lost++;
     logmsg("WARN", "rival AI: way %d %s (task 0x%x), %d of %d", gr.way, why, kind, gr.lost, GR_TRIES);
-    gr.way = !gr.way;
+    if (!long_) gr.way = !gr.way; /* it held for half a race, and was lost at its end (the console, v2.0.128): the same one the next time */
     if (gr.lost == GR_TRIES) { logmsg("WARN", "rival AI: the rivals' driving does not work in this car: Speed it up's for this race"); notify_raw("VIREE VI | Rival AI does not hold: Speed it up drives"); }
     sc_ent(SC_VCLEAR, ad.car, 0, NULL);
     ad.ap = 0; ad.aplost = 0;
 }
-static int gr_goal(void) { return gr.way == 1; }
 static void rp_pid(void) { if (rp.pid != sc.pid) { memset(&rp, 0, sizeof rp); rp.pid = sc.pid; } }
 /* so many per cent more top speed and pull for the own car; 0 = as built. It stays in the car once told */
 static int rp_plus(float want) {

@@ -64,6 +64,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.130: driving type Rival AI (`AD_RIVAL` 14 = Jason with `ad.rival`; `gr_on`, `GR_ROAD`, `ad.rlost` in racers.h); `ha_record` looks through all blocks of the car.
 - v2.0.129: `payload/own/stick.h` (`st_press`, HP_CFG 25, `g_own_stick`, `hs.sticks`); the added engine power goes away in bends and slides (`hs_takes`, `hs.more`). own_host part 34.
 - v2.0.128: `payload/handling.h`: steering lock, slide grip (`ha_*`, HP_CFG 23 and 24, `auto_slide_grip` in RA_CFG).
 - v2.0.127: `payload/leon.h`: driving type Leonida (`AD_LEON` 13, `le_*`, settings `leonida_*` in RA_CFG) and Unlimited Nitrous (`ni_*`). tests: LEF in payload_host.c.
