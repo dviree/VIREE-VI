@@ -1,6 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
+- **Auto Drive goes on to the waypoint when the police are after you**. It no longer turns into a flight by itself; **Flee the Cops** is its own button.
 - **Race AI in races has its helps back**: Stick to ground, Slides less, and it gets the car back at the start line when the game takes it.
 
 Not confirmed on a console yet.

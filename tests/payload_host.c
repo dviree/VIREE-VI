@@ -1413,7 +1413,7 @@ int main(void){
           g_ad_ask=3; DRV(1000); g_ad_type=kt_; cg.seen=0; U64(OB+0x10)=ol; U64(GR_CAR+0x23a)=k1; U64(GR_DRIVER+0x349)=k2; memset(&gr,0,sizeof gr); }
         cg.stars=1; g_flee=1; g_ad_ask=2; DRV(4000); CHECK(ad.mode==AD_FLEE && fl.then==AD_AROUND, "police: cruising: away too"); g_ad_ask=3; DRV(1000); CHECK(ad.mode==AD_OFF, "police: stop is stop");
         { uint64_t k=U64(0x6ae4da0+0xc5); U64(0x6ae4da0+0xc5)=1; memset(&fl,0,sizeof fl); g_ad_ask=2; DRV(4000); CHECK(ad.mode==AD_AROUND && fl.in==-1, "police: another game: not used"); U64(0x6ae4da0+0xc5)=k; memset(&fl,0,sizeof fl); g_ad_ask=3; DRV(1000); }
-        g_flee=0; config_save(); g_flee=1; config_load(); CHECK(!g_flee, "police: kept in config.txt"); config_defaults(); CHECK(g_flee==1, "police: on unless turned off"); config_save(); config_load();
+        g_flee=1; config_save(); config_load(); CHECK(!g_flee, "police: a 1 in an old config.txt does nothing"); g_flee=1; config_defaults(); CHECK(!g_flee, "police: Auto Drive never flees by itself"); cg.stars=4; cg.way=1; g_ad_ask=1; DRV(8000); CHECK(ad.mode==AD_WAY, "police: stars: on to the waypoint"); g_ad_ask=3; DRV(1000); cg.stars=0; config_save(); config_load();
         cg.stars=0; memcpy(cg.pos,kp,16); g_way=kw; g_ad_type=kt; U64(0xd211078)=0; }
       { /* eyes.h: the own driver */ int kw=g_way, kt=g_ad_type; float kp[4]; memcpy(kp,cg.pos,16); g_way=0; g_flee=1; cg.stars=0; g_ad_ask=3; DRV(1000); T+=20000;
         #define SEE(n) do{ int a_=ow_asks; for(int i_=0;i_<2000&&ow_asks<a_+(n);i_++) (usleep)(1000); }while(0)

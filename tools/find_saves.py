@@ -2,7 +2,7 @@
 """The game's saving, in a decrypted eboot.bin of the newer game update: the parts that are still to be read before a manual save can be started: who
 starts one (operation 5), and the rest of the functions around it. As text for a phone's terminal. Only reads; writes no file. Stands alone. The output is game code: never put it in the repository.
 
-  python3 find_saves.py <eboot.bin> [page=N]"""
+  python3 find_saves.py <eboot.bin> [page=N]     page=0: all of it at once"""
 import base64, lzma, mmap, re, struct, sys
 PAGE = 10000
 # RVA, read on 2026-12-30 (the hand-off's numbers counted from the file, 0x480d0 more, the data's too)
@@ -69,6 +69,9 @@ def main():
     n = -(-len(t) // PAGE)
     if page > n:
         sys.exit(1)
+    if not page:  # all of it, for a file
+        print(*say, f'{len(got)} pieces, {len(raw)} bytes:', *(t[i:i + 150] for i in range(0, len(t), 150)), 'end', sep='\n')
+        return
     if page == 1:
         print(*say, sep='\n')
     print(f'{len(got)} pieces, {len(raw)} bytes. Page {page} of {n}:')
