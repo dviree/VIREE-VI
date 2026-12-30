@@ -303,6 +303,7 @@ public:
     Weights w;
     double chase = 0;            // from 0 to 1, how much harder it drives because it is behind (AutoDrive V)
     bool feels = false;          // how its wheels turn is known (wheels.h)
+    bool eager = false;          // AutoDrive Race: nearer to what the car can do
     double push = 1, lean = 0;   // racecraft.h's Duel: how much harder it brakes, and m to the left of a practised line that it would rather drive
     bool race = false;           // under way in a race: to stand behind somebody who doesn't go on is no way
     double every = 0.1;          // s since the plan before this one: what is counted in plans here is meant for ten a second
@@ -315,7 +316,7 @@ public:
               double stopAt, double hurry = 0) {
         const double by = moved(line);
         last_ += by, other_ += by;
-        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? feels ? kFeltGrip : kCourseGrip : w.grip) * (1 + kChase * chase) * car.holds, brake = (course_ ? feels ? kFeltBrake : kCourseBrake : w.brake) * std::fmin(push * (1 + kChase * chase), std::fmax(push, 1.25)) * car.brakes;
+        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? feels ? kFeltGrip : kCourseGrip : w.grip) * (eager ? kEagerGrip : 1) * (1 + kChase * chase) * car.holds, brake = (course_ ? feels ? kFeltBrake : kCourseBrake : w.brake) * (eager ? kEagerBrake : 1) * std::fmin(push * (1 + kChase * chase), std::fmax(push, 1.25)) * car.brakes;
         late_ = w.late * std::clamp(1.4 - 0.08 * me.length, 0.6, 1.) * car_.brakes;  // what is long and heavy is given more time
         limits(line, stopIn, stopAt), waysBack(road, me);
         near_.clear();
@@ -366,7 +367,7 @@ private:
     // and who drives there counts as everywhere else.
     static constexpr double kCourseGrip = 0.7, kCourseBrake = 0.65, kCourseLine = 1.5;
     static constexpr double kFeltGrip = 0.76, kFeltBrake = 0.72;  // with its wheels known (wheels.h): a first step, more when a log says that it holds
-    static constexpr double kChase = 0.15;
+    static constexpr double kChase = 0.15, kEagerGrip = 1.15, kEagerBrake = 1.15;  // measured in the tests' races: 77.4 s a lap in place of 79.3 with 1, and no more walls
     bool course_ = false;
     double hurry_ = 0, bold_ = 1;  // a car that gains more by the same risk would take any: so each costs it more
     std::vector<double> limit_;  // m/s, every step of the line

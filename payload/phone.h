@@ -270,7 +270,7 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
 }
 enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_STOP, PR_N };
 static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Stop" };
-static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" }, { AD_FIVE, "V" }, { AD_FOLLOW, "Follow" } };
+static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" }, { AD_FIVE, "V" }, { AD_RACER, "Race" }, { AD_FOLLOW, "Follow" } };
 static const int PR_MONEY[2][3] = { { 100000, 10000, 50000 }, { 300000, 50000, 100000 } };
 static uint8_t pr_money[2]; /* which of them */
 #define PR_TN ((int)(sizeof PR_T / sizeof PR_T[0]))

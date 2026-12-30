@@ -245,3 +245,4 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - Not confirmed on a console.
 - v2.0.114: the user named it **AutoDrive V** (was AutoDrive 2.0 in every text; the key is still `racing`). The FruitBasket apps say it from port6 on.
 - v2.0.115: the user wants THREE types (this replaces "only two"): AutoDrive 2.0 (`racing`), Speed it up (Jason) (`partner`), AutoDrive V (`five`, AD_FIVE, `own_trip.craft`: the racing AI in races). Known course: solid cells on the line are cleared (driver.cpp, before `touch`).
+- v2.0.121: the user wants a fifth type, **AutoDrive Race** (`racer`, AD_RACER 12, craft 2; `kEagerGrip`/`kEagerBrake` 1.15 in pilot.h). HAS_NITROUS means capacity > 0 (Kerosene, VISE); an electric race car (model e37cf089bdafe9f0) answers no. What we tell the controls works during the countdown of a race, so the driver has to wait by itself (`waits()` in driver.cpp).

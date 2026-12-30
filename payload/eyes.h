@@ -313,7 +313,7 @@ static int ey_start(int race) {
     ey.t.me[0] = ad.me.a; ey.t.me[1] = ad.me.b; ey.t.car[0] = ad.car.a; ey.t.car[1] = ad.car.b;
     ey.t.race = ey.t.slot = race;
     ey.t.over = AD_FAST(ad.wants);
-    ey.t.craft = ad.wants == AD_FIVE;
+    ey.t.craft = ad.wants == AD_RACER ? 2 : ad.wants == AD_FIVE;
     memcpy(ey.t.to, ad.to, 12);
     g_own_stop = 0; g_own_state = OWN_IDLE;
     pthread_attr_init(&at);
