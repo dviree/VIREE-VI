@@ -25,7 +25,7 @@ def code():
 
 def text():
     c = code()
-    if CAVE + len(c) > 0x08ECB900:
+    if CAVE + len(c) > 0x08ECB810:
         sys.exit('focus code runs into the radio station')
     rows = [', '.join(f'0x{x:02x}' for x in c[i:i + 16]) for i in range(0, len(c), 16)]
     d = ''.join(f'#define FM_{k} 0x{v:08x}u\n' for k, v in SYMS.items())

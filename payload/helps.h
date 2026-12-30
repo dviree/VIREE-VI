@@ -20,6 +20,8 @@ static const uint64_t HF[HF_N] = { 0xE4B883B7859ACA96ull, 0x5BA55E03DADDAC37ull,
 #define HS_SETINT 0x07bda250u
 #define HS_GEARS 0x06cc9b80u /* the highest and the lowest gear a car may use, -1 = its own highest */
 #define HS_GEARS_ID 0xAD1695F626AD9EE8ull
+/* for speedo.h: the vehicle that the player drives, and its speed in m/s where somebody here knows it anyway */
+static volatile int g_sp_sits; static struct ent g_sp_car; static volatile float g_sp_v; static volatile double g_sp_at;
 #include "own/nitro.h"
 #include "own/learn.h"
 #include "own/stick.h"
@@ -291,6 +293,7 @@ static void *hs_thread(void *x) {
         if (o[4].ret[0] & 0xff) rest = now + .5; /* it hit something */
         memcpy(v, o[0].ret, 16); memcpy(f, o[1].ret, 16); hand = o[3].out[0][0];
         float flat = gw_len(f[0], f[1]), speed = gw_len(gw_len(v[0], v[1]), v[2]);
+        if (speed < 200.f) { g_sp_v = speed; g_sp_at = now; }
         if (!(speed < 150.f) || !(flat > .1f) || !(flat < 1.1f)) continue;
         float ahead = v[0] * f[0] + v[1] * f[1] + v[2] * f[2], side = (v[0] * f[1] - v[1] * f[0]) / flat, stick = 0.f, pedal = 0.f, gas = 0.f, back = 0.f;
         if (hs.kind == 1) { /* not after a hit, going sideways or backwards, or with the handbrake */
@@ -597,12 +600,14 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     } else if (hp.ind) { if (sc.pid == pid && ad.car.a && ln_obj(ad.car)) hp_blink(0); else hp.ind = 0; }
     if ((long)(now - hp.next) < 0 || hp.in < 0) return;
     hs_course = sc.pid == pid && hs_race();
-    if (!g_belt && !MX_STRONG && !MX_TYRES && !MX_GRIP && !MX_DIRT && !MX_TOP && hp.top <= 0.f && !g_launch && !g_corner && !g_bend && !g_tc && !g_sc && !MX_BRAKES && !g_lc && !g_times && !g_back && !g_tail && !g_gear && !g_stick && !MX_POWER && !hs.jason && !hs_course && !hp.belt && !hp.strong && !hp.tyres && !hs.runs && !ey.power.fn) return;
+    if (!g_speedo && !g_belt && !MX_STRONG && !MX_TYRES && !MX_GRIP && !MX_DIRT && !MX_TOP && hp.top <= 0.f && !g_launch && !g_corner && !g_bend && !g_tc && !g_sc && !MX_BRAKES && !g_lc && !g_times && !g_back && !g_tail && !g_gear && !g_stick && !MX_POWER && !hs.jason && !hs_course && !hp.belt && !hp.strong && !hp.tyres && !hs.runs && !ey.power.fn) return;
     hp.next = now + 1000ul;
     if (sc_open(pid, base) || hp_open() < 0) return;
     if ((c = sc_car(&me, &car)) < 0) { hp.next = now + 3000ul; return; } /* paused, or loading */
+    if (c) g_sp_sits = 0;
     if (c) { hs_stop(0); hp_top(0.f); hp.car.a = hp.car.b = 0; hp.strong = hp.tyres = 0; return; } /* on foot: a car that was left keeps what it has */
-    if ((c = sc_drives(me, car)) != 1) { if (!c) hs_stop(0); return; }
+    if ((c = sc_drives(me, car)) != 1) { if (!c) { hs_stop(0); g_sp_sits = 0; } return; }
+    if (!g_sp_sits || g_sp_car.a != car.a || g_sp_car.b != car.b) { g_sp_sits = 0; g_sp_car = car; g_sp_at = 0; g_sp_sits = 1; }
     fresh = me.a != hp.me.a || me.b != hp.me.b || car.a != hp.car.a || car.b != hp.car.b;
     if (fresh) { hp.me = me; hp.car = car; hp.strong = hp.tyres = 0; hp.kind = -1; }
     if (hp.kind < 0) hp.kind = hp_kind();
