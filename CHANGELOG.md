@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.131
+
+- **The car's cheats are off until they are turned on** (the user's wish): Strength was on from the start and is off now. A config.txt from before gets all of them turned off once (acceleration, speed, both kinds of handling, brakes, strength, tyres, unlimited nitrous); what is turned on after that stays on.
+
 ## v2.0.130
 
 - **Max Performance is gone** (the user: "ta bort Max performance jag krockar hela tiden"), from the web page and, as Max Everything, from the phone menu. A `max_performance` in an old config.txt does nothing. Each setting of its own is still there.
