@@ -111,8 +111,8 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max, g_dirt;
-#define HP_N 23
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max, g_dirt, g_lock, g_slide;
+#define HP_N 25
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
@@ -132,7 +132,9 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "grip", &g_grip, 3, 0, "0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3: the car is pressed onto the road, the faster the more" },
     { "top_speed", &g_topup, 4, 0, "0 = the car's own, 1 = 10, 2 = 20, 3 = 30, 4 = 40 % more" },
     { "max_performance", &g_max, 1, 0, "1 = engine x5, 40 % more top speed, grip and brakes x3, sturdy, tyres that never burst, whatever is set above" },
-    { "grip_offroad", &g_dirt, 3, 0, "the same beside the road: 0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3" } };
+    { "grip_offroad", &g_dirt, 3, 0, "the same beside the road: 0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3" },
+    { "steering_lock", &g_lock, 3, 0, "how far the front wheels turn while you drive (handling.h): 0 = the car's own, 1 = x0.75 (calmer), 2 = x1.25, 3 = x1.5" },
+    { "slide_grip", &g_slide, 3, 0, "what the tyres still hold when they slide: 0 = the car's own, 1 = x1.25, 2 = x1.5, 3 = x2" } };
 /* what counts: Max Performance leaves the settings themselves as they are */
 #define MX_POWER (g_max ? 5u : g_power)
 #define MX_BRAKES (g_max ? 5u : g_brakes)
@@ -142,12 +144,13 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
 #define MX_STRONG (g_max || g_strong)
 #define MX_TYRES (g_max || g_tyres)
 /* own/nitro.h: what belongs to Auto Drive in a race, set on the page Race */
-static uint32_t g_jn = 1, g_le_kmh = 180, g_le_style, g_le_nitro = 1, g_nitrous; /* leon.h */
-#define RA_N 5
+static uint32_t g_jn = 1, g_le_kmh = 180, g_le_style, g_le_nitro = 1, g_nitrous /* leon.h */, g_ai_slide = 1; /* handling.h */
+#define RA_N 6
 static const struct { const char *key; uint32_t *v, least, most, own; const char *what; } RA_CFG[RA_N] = {
     { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" },
     { "leonida_speed", &g_le_kmh, 40, 432, 180, "driving type Leonida: km/h" }, { "leonida_style", &g_le_style, 0, 2, 0, "how it drives: 0 = by the rules, 1 = hurried, through red lights, 2 = as Jason" },
-    { "leonida_nitro", &g_le_nitro, 0, 1, 1, "1 = it uses nitrous on straights" }, { "unlimited_nitrous", &g_nitrous, 0, 1, 0, "1 = the vehicle you drive has nitrous, and it never runs out" } };
+    { "leonida_nitro", &g_le_nitro, 0, 1, 1, "1 = it uses nitrous on straights" }, { "unlimited_nitrous", &g_nitrous, 0, 1, 0, "1 = the vehicle you drive has nitrous, and it never runs out" },
+    { "auto_slide_grip", &g_ai_slide, 0, 1, 1, "1 = the car slides less while Auto Drive drives, on the road and in races (slide grip x1.5)" } };
 static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_racer; /* calls.h, RP: who drives the race */

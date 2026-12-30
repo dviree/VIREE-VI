@@ -1057,6 +1057,7 @@ static void pl_look(unsigned long now) {
 #include "helps.h"
 #include "money.h"
 #include "leon.h"
+#include "handling.h"
 #include "cine.h"
 #include "phone.h"
 static int rc_moved(void) { return rc.moved; }
@@ -1110,6 +1111,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     nr_tick(pid, base, now);
     helps_tick(pid, base, now);
     ni_tick(pid, base, now);
+    ha_tick(pid, base, now);
     cn_tick(pid, base, now);
     ph_tick(pid, base, now);
     if (ln.on) ln_look(now);
@@ -1130,6 +1132,7 @@ static void calls_off(uint32_t pid, uint64_t base) {
     cn_off(pid);
     nr_off(pid);
     ni_off(pid);
+    ha_off(pid);
     if (gw.pid == pid) { gw.next = 0; qs.next = 0; gw_quiet(1); qs_stop(); memset(&gw, 0, sizeof gw); }
     ey_stop();
     helps_off(pid);
