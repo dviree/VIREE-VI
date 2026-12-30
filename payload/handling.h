@@ -3,7 +3,7 @@
  * A vehicle's block (the one of its gears: +0x24 how many, +0x28 a list) has its parts, each beginning with its kind; HA_KIND is the handling: +8 the lock in
  * radians and +0xc one divided by it, +0x1f8 a list of up to 4 tyres (+0x200 how many), 0x34 bytes each, +0x28 the slide grip. Only numbers in the game's
  * data are written, and only when all of that looks right. The lock is for the player's own driving only: Auto Drive's drivers know how much this car turns. Slide
- * grip is for them too (auto_slide_grip, x1.5): it changes nothing as long as the tyres hold, so what they plan with stays true. The game may share a record
+ * grip is for them too (auto_slide_grip: x1.5 at least, for everybody): it changes nothing as long as the tyres hold, so what they plan with stays true. The game may share a record
  * between cars of one model.
  */
 #define HA_KIND 0x0a20e5b0u
@@ -58,9 +58,9 @@ static void ha_tick(uint32_t pid, uint64_t base, unsigned long now) {
     struct ent me, car;
     int c;
     if (ha.pid != pid) { memset(&ha, 0, sizeof ha); ha.pid = pid; ha.next = now + 30000ul; }
-    int drives = ad.mode != AD_OFF && !ad.hands, on = g_slide || (drives ? g_ai_slide : g_lock);
+    int drives = ad.mode != AD_OFF && !ad.hands, on = g_slide || g_ai_slide || (!drives && g_lock);
     float slide = HA_SLIDE[g_slide & 3];
-    if (drives && g_ai_slide && slide < 1.5f) slide = 1.5f;
+    if (g_ai_slide && slide < 1.5f) slide = 1.5f;
     if ((!on && !ha.car.a) || (long)(now - ha.next) < 0) return;
     ha.next = now + 1000ul;
     if (sc_open(pid, base)) return;

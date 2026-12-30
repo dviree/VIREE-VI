@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.129
+
+- **Stick to ground** (`payload/own/stick.h`; `stick_to_ground`, Light by default): the car is pressed down where the road falls away under it, and for a moment after its wheels came off (0.35 or 0.6 s, not once it falls). Nothing on an even road. For the player, for Jason and the game's other drivers (`hs.sticks` in helps.h) and for our own driver (driver.cpp). In the test over a crest at 180 km/h: half as high with Light, a quarter with Strong, and a softer landing. Our own; not how Leonida Menu does it.
+- **The car slides less at speed** (the user: it slides a lot when driving fast, and is hard to steer). Their logs have the engine power at x5: traction and stability control took a share of the x5, so more than the car's own was left in the middle of a bend. Now the added part goes away the harder the car turns (3 to 9 m/s2 across) and the more it slides (2 to 7 degrees), and comes back straight on (`hs_takes`, `hs.more`). The car's own power is never touched by it.
+- **Slides less** (`auto_slide_grip`, on) is for the player too, and stands on the page Car.
+
 ## v2.0.128
 
 - **Steering Lock and Slide Grip** (`payload/handling.h`; after what Leonida Menu changes, none of its code): the wheels' lock x0.75, x1.25 or x1.5, and what a sliding tyre still holds x1.25, x1.5 or x2. Written into the vehicle's own handling record (kind 0x0a20e5b0, found by the user's run of `tools/match_builds.py`), only when its numbers fit together (the lock and one divided by it), and put back when it is turned off, at another vehicle and when the ELF ends. The lock only while the player drives.

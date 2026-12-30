@@ -29,7 +29,7 @@ static struct World {
     bool over = false; int craft = 1; int nitro = 0; double burnt = 0;  // nitro: 0 none, 1 it has some, 2 it has, but the game says no
     double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
     bool burns = false;
-    double gives = 0, down = 0, back_ = 0; int presses = 0;  // of the weight that is added: how much is grip; what pushes it now
+    double hills = 0, hardest = 0; double gives = 0, down = 0, back_ = 0; int presses = 0;  // of the weight that is added: how much is grip; what pushes it now
     double lap = 0, lapAt = 0; int laps = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
@@ -99,7 +99,7 @@ static void runHold(const std::vector<own_op>& l) {
         if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007 || o.flags != 5) w.bad++; found = true; }
         else if (o.fn == 0x00780790) { if (!found || o.flags != 1 || o.a[2] != 100 || o.a[3] != 1) w.bad++; found = false; if (w.accept == 1) told(uint32_t(o.a[1]) ? 0 : uint32_t(o.a[1] >> 32), asF(o.a[4])); }
         else if (o.fn == 0x07bda160) { if (o.a[0] != 0x3E || o.a[1] != 0x3F) w.bad++; if (w.accept == 2 && !o.a[4]) told(name(o.a[2]), asF(o.a[3])); }
-        else if (o.fn == 0x700) { if (o.a[0] != 0x3E || o.a[1] != 0x3F || o.a[6] != 1 || o.a[7] != 1 || o.a[8] != 1) w.bad++; float f[4]; memcpy(f, o.a + 3, 16); if (f[0] || f[1] > 0 || f[2] > 0) w.bad++; w.down = -f[2], w.back_ = -f[1], w.presses++; }
+        else if (o.fn == 0x700) { if (o.a[0] != 0x3E || o.a[1] != 0x3F || o.a[6] != 1 || o.a[7] != 1 || o.a[8] != 1) w.bad++; float f[4]; memcpy(f, o.a + 3, 16); if (f[0] || f[1] > 0 || f[2] > 0) w.bad++; w.down = -f[2], w.hardest = std::max(w.hardest, w.down), w.back_ = -f[1], w.presses++; }
         else if (o.fn == 0x07bda250) w.burns = o.a[3] == 2;
         else if (o.fn && o.fn != 0x06cd4e20 && o.fn != 0x06cb0dc0 && o.fn != 0x07bda250) w.bad++;
     }
@@ -182,7 +182,7 @@ int own_ask(own_op* o, int n) {
         switch (q.fn) {
         case 0: break;
         case 0x06a7eb20: if (!car) w.bad++; vec(w.x, w.y, w.height(w.s) + 0.5); break;
-        case 0x06a81e80: vec(std::cos(w.course) * w.v, std::sin(w.course) * w.v, 0); break;
+        case 0x06a81e80: vec(std::cos(w.course) * w.v, std::sin(w.course) * w.v, 0); { float z = float(w.hills / 25 * std::cos(w.s / 25) * w.v); memcpy(reinterpret_cast<char*>(q.ret) + 8, &z, 4); } break;
         case 0x06a8d820: vec(0, 0, w.turns); break;
         case 0x06a88f70: vec(std::cos(w.nose), std::sin(w.nose), 0); break;
         case 0x06cbba30: q.ret[0] = 1; break;
@@ -624,6 +624,17 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         for (double d : {-4.6, -1.9, 0.8, 3.5, 6.2}) w.cars.push_back({300, d, 0, false});
         go("behind cars that stand all over the road", 60);
         CHECK(!w.bad && !w.walls && w.far > 700, "it pushes one of them aside");
+    }
+    PART {  // Stick to ground: over hills it is pressed down on the crests, and not at all when it is off
+        for (int stick : {0, 1, 2}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            road({{2600, 0}}), w.race = true, w.grid = 5, w.craft = 2, w.hills = 3;
+            g_own_push = 0x700, g_own_stick = stick;
+            go(stick ? "over hills, pressed down" : "over hills", 60);
+            g_own_push = 0, g_own_stick = 0;
+            printf("     %.0f m, pushed in %d frames, %.1f m/s2 at most\n", w.far, w.presses, w.hardest);
+            CHECK(!w.bad && !w.walls && w.far > 1500 && (stick ? w.presses > 100 && w.hardest > 3 && w.hardest <= 8.01 * stick : !w.presses), "stick to ground");
+        }
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

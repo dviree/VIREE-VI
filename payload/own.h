@@ -61,6 +61,7 @@ enum { OWN_IDLE, OWN_NEEDS, OWN_TESTS, OWN_DRIVES, OWN_GAVE_UP, OWN_AT_END };
 extern volatile int g_own_stop, g_own_state, g_own_turn;     /* turn: what the indicators should say: 1 left, -1 right */
 extern volatile float g_own_chase;                           /* AutoDrive V in a race: 0 = leads or not known, .5 = somebody ahead, 1 = last. race.h tells it */
 extern volatile float g_own_grip, g_own_dirt, g_own_stops;   /* what was added to the car: how many times its grip on a road and beside it, and its brakes. 1 = as built */
+extern volatile uint32_t g_own_stick;                        /* Stick to ground (own/stick.h): 0 off, 1 light, 2 strong */
 extern volatile uint32_t g_own_push;                         /* the game's function that pushes a vehicle, 0 = none */
 extern volatile uint32_t g_own_line;                          /* counts up while it lives */
 const char *own_why(void);

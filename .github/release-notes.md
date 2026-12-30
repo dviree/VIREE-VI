@@ -1,9 +1,9 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Auto Drive slides less**: the tyres hold half as much again when they slide, for every driver, on the road and in races. On by default, page **Race**.
-- **Steering lock** (page **Car**): how far the front wheels turn while you drive. Less is calmer at speed, more is tighter in town.
-- **Slide grip** (page **Car**): what the tyres still hold when they slide.
+- **Easier to steer at speed**: with **Acceleration** above the car's own, the added power goes away in hard bends and slides and comes back on the straight.
+- **Slides less** now helps you as well, not only Auto Drive (page **Car**, on by default).
+- **Stick to ground** (page **Car**: Off, Light, Strong): the car is pressed down over crests and right after its wheels came off, for you and for Auto Drive. Jumps get shorter. Light by default.
 
 Not confirmed on a console yet.
 
