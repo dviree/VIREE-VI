@@ -29,6 +29,7 @@ static struct World {
     bool over = false; int craft = 1; int nitro = 0; double burnt = 0;  // nitro: 0 none, 1 it has some, 2 it has, but the game says no
     double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
     bool burns = false;
+    double gives = 0, down = 0, back_ = 0; int presses = 0;  // of the weight that is added: how much is grip; what pushes it now
     double lap = 0, lapAt = 0; int laps = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
@@ -98,6 +99,7 @@ static void runHold(const std::vector<own_op>& l) {
         if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007 || o.flags != 5) w.bad++; found = true; }
         else if (o.fn == 0x00780790) { if (!found || o.flags != 1 || o.a[2] != 100 || o.a[3] != 1) w.bad++; found = false; if (w.accept == 1) told(uint32_t(o.a[1]) ? 0 : uint32_t(o.a[1] >> 32), asF(o.a[4])); }
         else if (o.fn == 0x07bda160) { if (o.a[0] != 0x3E || o.a[1] != 0x3F) w.bad++; if (w.accept == 2 && !o.a[4]) told(name(o.a[2]), asF(o.a[3])); }
+        else if (o.fn == 0x700) { if (o.a[0] != 0x3E || o.a[1] != 0x3F || o.a[6] != 1 || o.a[7] != 1 || o.a[8] != 1) w.bad++; float f[4]; memcpy(f, o.a + 3, 16); if (f[0] || f[1] > 0 || f[2] > 0) w.bad++; w.down = -f[2], w.back_ = -f[1], w.presses++; }
         else if (o.fn == 0x07bda250) w.burns = o.a[3] == 2;
         else if (o.fn && o.fn != 0x06cd4e20 && o.fn != 0x06cb0dc0 && o.fn != 0x07bda250) w.bad++;
     }
@@ -111,6 +113,7 @@ static void step(double dt) {
     if (g_own_state == OWN_DRIVES && w.s > 805 && w.s < 830) w.lefts += g_own_turn == 1, w.wrong += g_own_turn == -1;
     const bool mine = g_own_state == OWN_TESTS || g_own_state == OWN_DRIVES || w.left > 0;
     w.steer = w.gas = w.brake = w.hand = 0;
+    w.down = w.back_ = 0;
     if (w.left) runHold(w.hold);
     pilot::Car car;
     static const double measured[] = {1.1, 2.1, 2.4, 1.6};
@@ -126,10 +129,10 @@ static void step(double dt) {
         const double off = std::remainder(std::atan2(to.y, to.x) - w.nose, 2 * M_PI);
         w.v += std::clamp(16.6 - w.v, -4 * dt, 3 * dt), w.turns = std::clamp(off * 2, -0.6, 0.6);
     } else {
-        const double v = std::fabs(w.v), grip = w.holds / std::max(v, 1.), wants = std::clamp(w.steer * pilot::Hands::turnsBy(v) * car.turning(v) * w.v, -grip, grip);
+        const double v = std::fabs(w.v), grip = w.holds * (1 + w.gives * w.down / 9.81) / std::max(v, 1.), wants = std::clamp(w.steer * pilot::Hands::turnsBy(v) * car.turning(v) * w.v, -grip, grip);
         w.turns += (wants - w.turns) * std::min(1., dt / 0.12);
         // Less than no gas backs up, and the brakes stop it either way, as in the source's own test drive.
-        const double pushes = w.gas >= 0 ? w.gas * 6.5 * (1 - v / 62) : w.v > -7 ? 4 * w.gas : 0, stops = (w.stops * std::max(w.brake, w.hand) + 0.02 * v) * dt;
+        const double pushes = w.gas >= 0 ? w.gas * 6.5 * (1 - v / 62) : w.v > -7 ? 4 * w.gas : 0, stops = (w.stops * std::max(w.brake, w.hand) + 0.02 * v + w.back_) * dt;
         if (w.burns && w.nitro) w.v += 5 * dt, w.burnt += dt;
         w.v += pushes * dt, w.v = w.gas == 0 && std::fabs(w.v) < stops ? 0 : w.v - std::copysign(std::min(stops, std::fabs(w.v)), w.v);
         if (w.hand > 0.5 && std::fabs(w.v) < 0.5) w.v = 0;
@@ -221,6 +224,7 @@ int own_ask(own_op* o, int n) {
 }
 void own_hold(const own_op* o, int n, const own_op* off, int m) { w.hold.assign(o, o + n), w.off.assign(off, off + m), w.left = 1; if (n > OWN_HOLD) w.bad++; }
 void own_values(int i, uint64_t v, int at) { if (size_t(i) < w.hold.size()) w.hold[size_t(i)].a[at] = v; }
+void own_push(int i, uint32_t fn) { if (size_t(i) < w.hold.size()) w.hold[size_t(i)].fn = fn; }
 void own_release(void) { w.left = 0; w.released++; }
 uint64_t own_out(int i, int k) { return OUT + uint64_t(i) * 0x100 + uint64_t(k) * 16; }
 double own_load(void) { return 0.6; }
@@ -586,6 +590,22 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
         go("posts beside the road", 60);
         printf("     beside the road for %d frames, %.0f m\n", w.onIsle, w.far);
         CHECK(!w.hits && !w.bad && w.far > 700, "it stays on the road");
+    }
+    PART {  // Max Everything: as built, with it, and when what presses the car down gives it nothing
+        double lap[3] = {};
+        for (int max : {0, 1, 2}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = 2, w.gives = max == 1 ? 0.5 : 0;
+            for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+            w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+            w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+            g_own_push = 0x700, g_own_grip = g_own_dirt = g_own_stops = max ? 3 : 1;
+            go(max == 0 ? "as built" : max == 1 ? "Max Everything" : "and it gives no grip", 190);
+            g_own_push = 0, g_own_grip = g_own_dirt = g_own_stops = 1, lap[max] = w.lap;
+            printf("     the last lap: %.1f s, pushed in %d frames\n", w.lap, w.presses);
+            CHECK(!w.bad && w.walls <= (max == 2 ? 4 : 0) && (max ? w.presses > 1000 : !w.presses), "a lap with it");
+        }
+        CHECK(lap[1] < lap[0] - 2 && lap[2] < lap[0] + 6, "faster with it");
     }
     PART {  // v2.0.122 on the console, Little Cuba Run: past slower cars over the road's edge, where the ground looks like road too
         g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";

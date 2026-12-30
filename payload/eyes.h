@@ -163,6 +163,7 @@ void own_hold(const struct own_op *o, int n, const struct own_op *off, int m) {
     ey.n = n; ey.m = m;
 }
 void own_values(int i, uint64_t v, int at) { if (i < ey.n) ey.hold[i].a[at] = v; }
+void own_push(int i, uint32_t fn) { if (i < ey.n) ey.hold[i].fn = fn; }
 void own_release(void) { ey_quiet(); }
 int own_route(int slot, float (*p)[4], int most, uint32_t *sum) {
     uint64_t m = 0, s = 0;

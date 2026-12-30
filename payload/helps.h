@@ -121,7 +121,8 @@ static float hs_yours(float *way, float wheel, float turn, float slip, float spe
 #define HS_R2 0x200u
 #define HS_STEER 0x74D5E091u /* only read, never told */
 #define HS_NITRO 0x0ED3880Eu
-enum { HS_OPS = 18, HS_ALL = 26 }; /* the last eight: the controls that launch control holds */
+#define HS_ONROAD 0x06bf3dd0u /* own/driver.cpp's kOnRoad: whether a place is on a road */
+enum { HS_OPS = 19, HS_ALL = 27 }; /* the last eight: the controls that launch control holds */
 /* the car's gears: a block of its own that the game's functions for them read: +0xd4 the one that is in, +0xe4 how many, +0xec the lowest allowed, +0xf8 the first.
  * PC's places (Driving Overhaul's notes) and 16 bytes; 0 = not there */
 static int hs_box(uint64_t at, struct ov_box *b, int *low) {
@@ -151,6 +152,8 @@ static void *hs_thread(void *x) {
     double seen = -9, last = 0;
     float v[4], f[4], push = 0.f, peak = 0.f, rain = 0.f, hand;
     float across = 0.f, shove = 0.f, turn = 0.f, way = 0.f, wheel = 0.f, nose[2] = { 0.f, 0.f }, worst = 0.f, hard = 0.f;
+    float spot[4] = { 0.f, 0.f, 0.f, 0.f }; /* where the car was a frame ago; the last: known */
+    int road = 1;
     double nosed = 0, slid = 0, slides_s = 0;
     int slides = 0, sliding = 0;
     struct ov_sport box = { 0 };
@@ -171,7 +174,8 @@ static void *hs_thread(void *x) {
         /* not while the game's own auto drive has the car: launch control took the R2 and L2 that choose its speed (cine.h), and nobody brakes or gives gas */
         int extra = can && hs.kind == 1 && !cn_drives() && (g_tc || g_sc || MX_BRAKES || g_lc || g_times || g_back || (g_gear && hs.gears));
         int tail = can && hs.kind == 1 && g_tail && hs.shove;
-        int steady = can && (tail || g_launch || g_corner || brake || extra || (MX_GRIP && hs.kind == 1)), n = HS_OPS;
+        int steady = can && (tail || g_launch || g_corner || brake || extra || ((MX_GRIP || MX_DIRT) && hs.kind == 1)), n = HS_OPS;
+        int where = (steady || jason) && hs.kind == 1 && MX_GRIP != MX_DIRT;
         int wet = steady && g_wet && hs.rain && now - rained > 1;
         if (!brake) { bn.n = 0; slows = 0.f; on = 0; looked = -9; }
         if (!extra) { hs.left = 1.f; launch = OV_IDLE; most_gear = -1; }
@@ -193,7 +197,7 @@ static void *hs_thread(void *x) {
             o[0].fn = HS_VELOCITY; o[1].fn = HS_FORWARD; o[2].fn = HS_GROUNDED; o[4].fn = hs.hit;
             o[3].fn = HS_INPUT; o[3].a[2] = HS_HANDBRAKE; o[3].a[3] = own_out(3, 0);
             if (wet) o[5].fn = hs.rain;
-            if (brake) o[7].fn = SC_POS;
+            if (brake || where) o[7].fn = SC_POS;
             if (tail) { o[12].fn = HS_INPUT; o[12].a[2] = HS_STEER; o[12].a[3] = own_out(12, 0); }
             if (extra) {
                 o[8].fn = o[9].fn = HS_INPUT; o[8].a[2] = OV_BRAKES; o[8].a[3] = own_out(8, 0); o[9].a[2] = OV_THROTTLE; o[9].a[3] = own_out(9, 0);
@@ -242,6 +246,7 @@ static void *hs_thread(void *x) {
             memcpy(&o[6].a[3], p, 16);
             o[6].a[6] = o[6].a[7] = o[6].a[8] = 1;
         }
+        if (where && spot[3] > 0.f) { o[18].fn = HS_ONROAD; memcpy(&o[18].a[0], spot, 12); o[18].a[2] = hs.car.a; o[18].a[3] = hs.car.b; }
         if (nitro || held) { o[15].fn = HS_SETINT; o[15].a[2] = HS_NITRO; o[15].a[3] = nitro ? 2 : 0; held = nitro; }
         if (hs.power && !ey.power.fn && (cut || hs.left < .999f)) { /* only while there is less of it, and once as built */
             float x = hs.left < .999f ? hs.left : 1.f;
@@ -253,6 +258,8 @@ static void *hs_thread(void *x) {
         }
         push = 0.f; slows = 0.f; across = 0.f; shove = 0.f; down = 0.f;
         if (own_ask(o, n)) { usleep(50000); continue; } /* paused */
+        if (o[18].fn) road = (o[18].ret[0] & 0xff) != 0;
+        if (o[7].fn) { memcpy(spot, o[7].ret, 12); spot[3] = __builtin_isfinite(spot[0]) && __builtin_isfinite(spot[1]) && __builtin_isfinite(spot[2]); }
         cut = o[11].fn && hs.left < .999f;
         asked++;
         now = own_now();
@@ -323,7 +330,7 @@ static void *hs_thread(void *x) {
             if (now - seen > .2) { seen = now; as_look(now, ai.at, ai.nose, jason == 2 ? 1 : 0); }
             nitro = as_nitro(&ai, has > 0 && (o[14].ret[0] & 0xff) != 0) && has > 0 && g_jn;
             slows = as_slows();
-            if (ai.ground && !ai.hit) down = hs_down(HS_GRIP[hs.races && MX_GRIP < 2 ? 2 : MX_GRIP & 3], ahead > 0.f ? speed : 0.f);
+            if (ai.ground && !ai.hit) down = hs_down(HS_GRIP[hs.races && (road ? MX_GRIP : MX_DIRT) < 2 ? 2 : (road ? MX_GRIP : MX_DIRT) & 3], ahead > 0.f ? speed : 0.f);
             if (slows > 2.f && ahead > .8f * speed) { if (now - eased > 1 && saves++ < 30) logmsg("INFO", "Speed it up: helps him brake at %.0f km/h, %.0f, %.0f", (double)speed * 3.6, (double)at[0], (double)at[1]); eased = now; }
             if (ahead < .8f * speed) slows = 0.f;
             when = now;
@@ -387,7 +394,7 @@ static void *hs_thread(void *x) {
             float more = hs_back(g_back, back, -ahead);
             if (more > 0.f) slows = more;
         }
-        if (hs.kind == 1) down = hs_down(HS_GRIP[MX_GRIP & 3], speed);
+        if (hs.kind == 1) down = hs_down(HS_GRIP[(road ? MX_GRIP : MX_DIRT) & 3], speed);
         push = hs_assist(g_launch, g_corner, side, ahead);
         if (tail) {
             float is = ahead > .5f ? hs_deg(side < 0.f ? -side : side, ahead) : 0.f;
@@ -449,7 +456,7 @@ static void hs_start(unsigned long now) { /* helps_tick: the player drives hp.ca
     if (same && x == 1.f && !ey.runs) hs_stop(0);
     if (ey.runs && ((x == 1.f) || same)) return;
     if (hs.runs && (hs.car.a != hp.car.a || hs.car.b != hp.car.b)) hs_stop(1);
-    if (x == 1.f && !(hs_course && hp.kind == 1) && !(hs.jason && hp.kind == 1) && !((g_launch || g_corner || g_bend || g_tc || g_sc || MX_BRAKES || MX_GRIP || g_lc || g_times || g_back || g_tail || g_gear) && hp.fn[HF_PUSH] && (hp.kind == 1 || (hp.kind == 2 && g_bikes)))) { if (hs.runs) hs_stop(0); return; }
+    if (x == 1.f && !(hs_course && hp.kind == 1) && !(hs.jason && hp.kind == 1) && !((g_launch || g_corner || g_bend || g_tc || g_sc || MX_BRAKES || MX_GRIP || MX_DIRT || g_lc || g_times || g_back || g_tail || g_gear) && hp.fn[HF_PUSH] && (hp.kind == 1 || (hp.kind == 2 && g_bikes)))) { if (hs.runs) hs_stop(0); return; }
     if (ey.pid == sc.pid && ey.in < 0) return;
     if (!ey.runs && !hs.runs) {
         if ((long)(now - hp.wait) < 0) return;
@@ -506,10 +513,10 @@ static void hp_top(float want) {
 /* a notification when a setting of the car is another one, wherever it was changed (the user, 2026-12-30). A slider that goes past a few says one: half a second
  * after the last */
 static const char *const HP_SAY[HP_N][2] = { { "Steady start", "Off|Light|Strong" }, { "Steady in corners", "Off|Light|Strong" }, { "Motorcycles too", "Off|On" }, { "More help in rain", "Off|On" },
-    { "Engine power", "Stock|x1.25|x1.5|x2|x3|x5" }, { "Sturdy car", "Off|On" }, { "Tyres never burst", "Off|On" }, { "Seat belt", "Off|On" }, { "Indicators", "Off|On" },
-    { "Brake for bends", "Off|Light|Strong" }, { "Traction control", "Off|Normal|Sport" }, { "Stability control", "Off|Normal|Sport" }, { "Brakes", "Stock|x1.25|x1.5|x2|x2.5|x3" },
+    { "Acceleration", "Stock|x1.25|x1.5|x2|x3|Max" }, { "Strength", "Stock|Max" }, { "Tyres never burst", "Off|On" }, { "Seat belt", "Off|On" }, { "Indicators", "Off|On" },
+    { "Brake for bends", "Off|Light|Strong" }, { "Traction control", "Off|Normal|Sport" }, { "Stability control", "Off|Normal|Sport" }, { "Brakes", "Stock|x1.25|x1.5|x2|x2.5|Max" },
     { "Launch control", "Off|On" }, { "Launch revs", "45%|60%|75%|90%" }, { "Driving times", "Off|On" }, { "Faster reversing", "Off|60 km/h|90 km/h" }, { "Catch slides", "Off|Light|Strong" },
-    { "Gearbox", "Stock|Sport" }, { "Grip", "Stock|x1.5|x2|x3" }, { "Top speed", "Stock|+10%|+20%|+30%|+40%" }, { "Max Performance", "Off|On" } };
+    { "Gearbox", "Stock|Sport" }, { "Asphalt handling", "Stock|x1.5|x2|Max" }, { "Speed", "Stock|+10%|+20%|+30%|Max" }, { "Max Performance", "Off|On" }, { "Off-road handling", "Stock|x1.5|x2|Max" } };
 static char hp_said[200]; /* the last one, for the tests */
 static void hp_news(void) {
     static uint32_t told[HP_N], last[HP_N];
@@ -553,12 +560,13 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     hs.jason = sc.pid != pid || ad.type != AD_PARTNER || ad.own == 2 || ad.hands || ad.backing || ad.slow ? 0 : ad.mode == AD_WAY ? 1 : ad.mode == AD_RACE ? 2 : 0;
     hs.races = ad.mode == AD_RACE && ad.rp == RP_JASON + 1;
     hp_news();
+    g_own_grip = HS_GRIP[hs.races && MX_GRIP < 2 ? 2 : MX_GRIP & 3]; g_own_dirt = HS_GRIP[hs.races && MX_DIRT < 2 ? 2 : MX_DIRT & 3]; g_own_stops = MX_BRAKES < 6 ? OV_STRENGTH[MX_BRAKES] : 1.f; g_own_push = hp.pid == pid ? hp.fn[HF_PUSH] : 0;
     if (sc.pid == pid && ad.mode != AD_OFF && ad.own == 2) {
         if (g_ind || hp.ind) { if (tf_open()) hp_blink(g_ind ? g_own_turn : 0); }
     } else if (hp.ind) { if (sc.pid == pid && ad.car.a && ln_obj(ad.car)) hp_blink(0); else hp.ind = 0; }
     if ((long)(now - hp.next) < 0 || hp.in < 0) return;
     hs_course = sc.pid == pid && hs_race();
-    if (!g_belt && !MX_STRONG && !MX_TYRES && !MX_GRIP && !MX_TOP && hp.top <= 0.f && !g_launch && !g_corner && !g_bend && !g_tc && !g_sc && !MX_BRAKES && !g_lc && !g_times && !g_back && !g_tail && !g_gear && !MX_POWER && !hs.jason && !hs_course && !hp.belt && !hp.strong && !hp.tyres && !hs.runs && !ey.power.fn) return;
+    if (!g_belt && !MX_STRONG && !MX_TYRES && !MX_GRIP && !MX_DIRT && !MX_TOP && hp.top <= 0.f && !g_launch && !g_corner && !g_bend && !g_tc && !g_sc && !MX_BRAKES && !g_lc && !g_times && !g_back && !g_tail && !g_gear && !MX_POWER && !hs.jason && !hs_course && !hp.belt && !hp.strong && !hp.tyres && !hs.runs && !ey.power.fn) return;
     hp.next = now + 1000ul;
     if (sc_open(pid, base) || hp_open() < 0) return;
     if ((c = sc_car(&me, &car)) < 0) { hp.next = now + 3000ul; return; } /* paused, or loading */

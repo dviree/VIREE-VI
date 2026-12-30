@@ -50,6 +50,11 @@ inline Cells cells(double from, double to) {  // the cells whose middle lies bet
 }
 
 // The road's middle line ahead of the car, without the corners that the GPS line has where the road only bends. Its point 0 is beside the car.
+// m/s in a bend of so many 1/m, for a car that is pressed onto the road: g (1 + press (v / 20)^2) up to 20 m/s, and from there on all of it.
+inline double bendAt(double g, double bend, double press) {
+    const double k = std::max(bend, 1e-4), all = g * (1 + press) / k;
+    return std::sqrt(press <= 0 ? g / k : all >= 400 ? all : g / (k - g * press / 400));
+}
 struct Line {
     static constexpr double kStep = 3;
     std::vector<Vec> p;
@@ -95,9 +100,10 @@ struct Line {
 
     double gained(double s) const { return gain.empty() ? 1 : gain[size_t(std::clamp(int(s / kStep + 0.5), 0, int(gain.size()) - 1))]; }
     // m/s that a step of it can be taken at with so much grip, m/s2. Over a crest the wheels carry less, and hold less for it.
-    double takes(size_t i, double grip) const {
+    // `press`: what the car's own weight is added to at speed (Car::press).
+    double takes(size_t i, double grip, double press = 0) const {
         const double g = grip * (i < gain.size() ? gain[i] * gain[i] : 1);
-        return std::sqrt(g / std::max(std::fabs(bends[i]) + (i < crest.size() ? g * crest[i] / 9.8 : 0), 1e-4));
+        return bendAt(g, std::fabs(bends[i]) + (i < crest.size() ? g * crest[i] / 9.8 : 0), press);
     }
     double length() const { return p.empty() ? 0 : (p.size() - 1) * kStep; }
     double bend(double s) const { return bends.empty() ? 0 : bends[std::clamp(int(s / kStep + 0.5), 0, int(bends.size()) - 1)]; }
@@ -185,6 +191,9 @@ struct Car {
     double holds = 13;                 // m/s2 across
     double brakes = 9;                 // m/s2 with the brakes all the way down
     double pulls = 0.9;                // with full gas, against gasGives()
+    double press = 0, stops = 0;       // what was added to it (more()): of its grip, from 20 m/s on, and m/s2 of its brakes
+    static constexpr double kPress = 0.3;  // how much of the weight that is added is taken to be grip: a first step, more when a log says that it holds
+    double more(double v) const { const double x = std::min(std::fabs(v) / 20, 1.); return 1 + press * x * x; }
     double most = 26;                  // m/s2 across that it is never taken for more than: what is high for its width falls over
     double length = 4.8, width = 2;
 
@@ -255,10 +264,10 @@ public:
         for (since_ += dt; since_ >= kSlot; since_ -= kSlot) std::rotate(past_.begin(), past_.begin() + 1, past_.end()), past_.back() = l.steer;
         const double then = past_[size_t(std::max(int(past_.size()) - 1 - int(lag(l.v) / kSlot + 0.5), 0))];
         const double like = then * turnsBy, wants = like * car.turning(l.v), does = l.turns / std::max(l.v, 3.);  // 1/m
-        const double v2 = l.v * l.v, asked = std::fabs(wants) * v2, pull = std::fabs(does) * v2;                      // m/s2 across
+        const double v2 = l.v * l.v, asked = std::fabs(wants) * v2 / car.more(l.v), pull = std::fabs(does) * v2 / car.more(l.v);                      // m/s2 across
         // Over a third of a second, as the answer comes a little sooner or later each time.
         const double some = std::min(1., dt / 0.3);
-        asked_ += (wants * v2 - asked_) * some, pull_ += (does * v2 - pull_) * some, told_ += (then - told_) * some, did_ += (does / turnsBy - did_) * some;
+        asked_ += (wants * v2 / car.more(l.v) - asked_) * some, pull_ += (does * v2 / car.more(l.v) - pull_) * some, told_ += (then - told_) * some, did_ += (does / turnsBy - did_) * some;
         const double a = std::fabs(asked_), p = asked_ * pull_ > 0 ? std::fabs(pull_) : 0;
         // No brakes slow a car down like that, and no engine pushes it so: it was hit, or it hit something. That says nothing for a moment.
         const double gains = was_ >= 0 ? (l.v - was_) / std::max(dt, 1e-3) : 0;
@@ -284,7 +293,7 @@ public:
         if (held_ < 0.4 || l.v < 5 || pull > 0.4 * car.holds) return;
         if (pushes < 0 && gained_ < -1) {
             const double all = -(gained_ + 0.6) / brakesGive(l.brake);  // with a light foot that is a guess: then it hardly counts
-            car.brakes = std::clamp(car.brakes + (all - car.brakes) * std::min(1., (l.brake > 0.8 ? 2.5 : l.brake > 0.45 ? 0.4 : 0.06) * dt), 4., 18.);
+            car.brakes = std::clamp(car.brakes + (all - car.stops - car.brakes) * std::min(1., (l.brake > 0.8 ? 2.5 : l.brake > 0.45 ? 0.4 : 0.06) * dt), 4., 18.);
         }
         if (pushes > 0 && l.v < 40 && gained_ > -0.5) car.pulls = std::clamp(car.pulls + ((gained_ + 0.6) / l.gas / gasGives(l.v) - car.pulls) * std::min(1., 0.8 * dt), 0.15, 3.2);
     }
@@ -333,8 +342,8 @@ public:
               double stopAt, double hurry = 0) {
         const double by = moved(line);
         last_ += by, other_ += by;
-        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? feels ? kFeltGrip : kCourseGrip : w.grip) * (eager ? kEagerGrip : 1) * (1 + kChase * chase) * car.holds, brake = (course_ ? feels ? kFeltBrake : kCourseBrake : w.brake) * (eager ? kEagerBrake : 1) * std::fmin(push * (1 + kChase * chase), std::fmax(push, 1.25)) * car.brakes;
-        late_ = w.late * std::clamp(1.4 - 0.08 * me.length, 0.6, 1.) * car_.brakes;  // what is long and heavy is given more time
+        hurry_ = std::clamp(hurry, 0., 1.), car_ = car, bold_ = car.bold(), course_ = !line.pace.empty(), grip = (course_ ? feels ? kFeltGrip : kCourseGrip : w.grip) * (eager ? kEagerGrip : 1) * (1 + kChase * chase) * car.holds, brake = (course_ ? feels ? kFeltBrake : kCourseBrake : w.brake) * (eager ? kEagerBrake : 1) * std::fmin(push * (1 + kChase * chase), std::fmax(push, 1.25)) * (car.brakes + car.stops);
+        late_ = w.late * std::clamp(1.4 - 0.08 * me.length, 0.6, 1.) * (car_.brakes + car_.stops);  // what is long and heavy is given more time
         limits(line, stopIn, stopAt), waysBack(road, me);
         near_.clear(), passes_ = !race, minds_ = false;
         for (const Other& o : others)
@@ -486,7 +495,7 @@ private:
     void limits(const Line& line, double stopIn, double stopAt) {
         limit_.assign(line.p.size(), 1e9);
         for (size_t i = 0; i < limit_.size(); i++) {
-            limit_[i] = line.takes(i, grip) * (course_ && i < line.pace.size() ? line.pace[i] : 1);
+            limit_[i] = line.takes(i, grip, car_.press) * (course_ && i < line.pace.size() ? line.pace[i] : 1);
             if (i * Line::kStep >= stopIn) limit_[i] = std::min(limit_[i], stopAt);
         }
         for (size_t i = limit_.size(); i-- > 1;) limit_[i - 1] = std::min(limit_[i - 1], std::sqrt(limit_[i] * limit_[i] + 2 * brake * Line::kStep));
@@ -552,7 +561,7 @@ private:
                     else atMost((pushed ? o.vs > 4 ? kPush : kShove : 0) + leads + std::min(std::sqrt(2 * late_ * free), free / 0.8) - (gap < 1 && !pushed ? 2 : 0), "car");  // he goes on meanwhile. Gently for the last metres
                 }
                 const double in = std::fabs(may - v) < 1 ? 0.6 : Plan::kTick;  // no hurry for the last bit
-                const double a = v < may ? std::min((car_.pulls * gasGives(v)), (may - v) / in) : std::max(-car_.brakes, (may - v) / in);
+                const double a = v < may ? std::min((car_.pulls * gasGives(v)), (may - v) / in) : std::max(-car_.brakes - car_.stops, (may - v) / in);
                 const double next = std::max(v + a * Plan::kTick, 0.), on = s + (v + next) / 2 * Plan::kTick / inside;
                 ds[k + 1] = across(Plan::kTick * pace((v + next) / 2), &as[k + 1]);
                 p.brakes = std::max(p.brakes, -a);
@@ -587,7 +596,7 @@ private:
                 if (inside < 0.8) cost += 40 * (0.8 - inside) * Plan::kTick;
                 if (d > oncoming) cost += w.oncoming * (1 - 0.6 * hurry_) * Plan::kTick * std::min(d - oncoming, 2.);
                 const double pull = as[k] + line.bend(s) / inside * v * v;
-                const double fine = 1.15 * grip * line.gained(s) * line.gained(s);
+                const double fine = 1.15 * grip * car_.more(v) * line.gained(s) * line.gained(s);
                 if (std::fabs(pull) > fine) cost += 6 * (std::fabs(pull) - fine) * Plan::kTick;
                 cost += w.swerve * as[k] * as[k] * Plan::kTick + w.away * std::min(std::fabs(ds[k] - to), 4.) * Plan::kTick;
                 if (round && hit < 1e9 && on + me.length / 2 > hit) return better(best, p, cost + 300 * (1 + 0.1 * v) / (0.5 + t), false, s, v, k, ds);
@@ -714,7 +723,7 @@ public:
         // What it takes to hold the speed is little for a strong engine: with as much gas as an ordinary car needs for that, it crept into whoever it followed.
         const double strong = std::max(car.pulls * gasGives(p.v), 0.5);
         if (pushes) out.gas = std::clamp(needs / strong + std::min(0.15, 0.6 / strong), 0., 1.) * std::max(spare, 0.35);
-        else if (brakes) out.brake = pressFor(-needs / car.brakes * std::max(spare, 0.45));
+        else if (brakes) out.brake = pressFor(-needs / (car.brakes + car.stops) * std::max(spare, 0.45));
         if (std::fabs(slides) > 0.25) out.gas = std::min(out.gas, 0.3), out.brake = std::min(out.brake, 0.3);
         gas_ = out.gas, brake_ = out.brake;
         return out;
