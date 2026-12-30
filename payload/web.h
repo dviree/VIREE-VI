@@ -515,11 +515,6 @@ static void web_car(int fd, const char *q) {
         v[1] = 0;
         cfg_set("give_way", v);
     }
-    if (web_q(q, "flee", v, sizeof(v)) && (v[0] == '0' || v[0] == '1') && g_flee != (uint32_t)(v[0] - '0')) {
-        g_flee = (uint32_t)(v[0] - '0');
-        v[1] = 0;
-        cfg_set("police_evasion", v);
-    }
     if (web_q(q, "semi", v, sizeof(v)) && (v[0] == '0' || v[0] == '1') && g_semi != (uint32_t)(v[0] - '0')) {
         g_semi = (uint32_t)(v[0] - '0');
         v[1] = 0;

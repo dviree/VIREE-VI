@@ -87,10 +87,9 @@ static void ha_tick(uint32_t pid, uint64_t base, unsigned long now) {
     struct ent me, car;
     int c;
     if (ha.pid != pid) { memset(&ha, 0, sizeof ha); ha.pid = pid; ha.next = now + 30000ul; }
-    int drives = ad.mode != AD_OFF && !ad.hands, less = g_ai_slide && !(drives && ad.mode == AD_RACE && RP_GAMES(ad.rp)); /* not on Race AI in a race: as in v2.0.128 */
-    int on = g_slide || less || (!drives && g_lock);
+    int drives = ad.mode != AD_OFF && !ad.hands, on = g_slide || g_ai_slide || (!drives && g_lock);
     float slide = HA_SLIDE[g_slide & 3];
-    if (less && slide < 1.5f) slide = 1.5f;
+    if (g_ai_slide && slide < 1.5f) slide = 1.5f;
     if ((!on && !ha.car.a) || (long)(now - ha.next) < 0) return;
     ha.next = now + 1000ul;
     if (sc_open(pid, base)) return;

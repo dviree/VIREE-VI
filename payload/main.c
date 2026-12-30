@@ -157,7 +157,7 @@ static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_racer = 3; /* calls.h, RP: who drives the race: RP_RACER, Race AI, and nobody else to choose (the user, 2026-12-30) */
 static uint32_t g_rival = 1; /* rubber.h: how fast they may be: 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard (easy: the user, 2026-12-29) */
-static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
+static uint32_t g_flee; /* Auto Drive drives away from the police by itself when there are stars. Always 0: out of Drive at the user's wish (2026-12-30), Flee the Cops is a button. Its key stays: the apps ask for it */
 static uint32_t g_phone = 1; /* phone.h: phone_menu: VIREE VI in the game's phone, in the place of News */
 static uint32_t g_cine = 1; /* cine.h: cinematic_drive: 0 no, 1 a fourth speed, 2 in place of the game's */
 static uint32_t g_quiet = 0; /* siren.h: quiet_siren */
@@ -226,7 +226,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_rival = 1; g_racer = 3; g_speedo = 0; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 0; g_fair = 1; g_rival = 1; g_racer = 3; g_speedo = 0; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < HP_N; i++) *HP_CFG[i].v = HP_CFG[i].own;
     for (int i = 0; i < RA_N; i++) *RA_CFG[i].v = RA_CFG[i].own;
     g_auto_update = 1;
@@ -271,7 +271,7 @@ static int config_save(void) {
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n"
-               "# police_evasion: 1 = with stars Auto Drive drives away from the police first, then on\npolice_evasion=%u\n"
+               "# police_evasion: always 0: only the button Flee the Cops drives away from the police\npolice_evasion=%u\n"
                "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
                "# race_difficulty: how fast the others in a race are. 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard; all but 3 turn the rubber banding off too\nrace_difficulty=%u\n"
                "# race_driver: always 3: the rivals' own driving\nrace_driver=%u\n"
@@ -362,7 +362,7 @@ static int config_load(void) {
         else if (!strcmp(p, "race_difficulty")) { g_rival = v > 4 ? 1 : v; missing--; }
         else if (!strcmp(p, "race_driver")) { g_racer = 3; missing--; }
         else if (!strcmp(p, "semi_auto_drive")) { g_semi = v != 0; missing--; }
-        else if (!strcmp(p, "police_evasion")) { g_flee = v != 0; missing--; }
+        else if (!strcmp(p, "police_evasion")) { g_flee = 0; missing--; }
         else if (!strcmp(p, "give_way")) { g_way = v > 2 ? 2 : v; missing--; }
         else if (!strcmp(p, "police_style")) { g_pl_flags = v & ~0x40000000u; missing--; }
         else if (!strcmp(p, "police_speed")) { g_pl_kmh = v < 54 ? 54 : v > 250 ? 250 : v; missing--; }

@@ -1,7 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Race AI drives races as it did in v2.0.128 again**: Stick to ground and Slides less no longer touch the car while it races, and neither does the new handling of the start line. Acceleration and Speed (page **Car**, Cheats) still count for it, and are off until you turn them on.
+- **Auto Drive goes on to the waypoint when the police are after you**. It no longer turns into a flight by itself; **Flee the Cops** is its own button.
+- **Race AI in races has its helps back**: Stick to ground, Slides less, and it gets the car back at the start line when the game takes it.
 
 Not confirmed on a console yet.
 
