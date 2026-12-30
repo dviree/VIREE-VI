@@ -1,13 +1,12 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Radio: playlists.** Every folder with songs is one, and each keeps its place.
-- **Radio: shuffle** on or off.
-- **FGNG without its logo and name**: load **FGNG (no logo)** from Payload Manager instead of FGNG Community. Same frame generation; no logo at the start, no banner, no news. [Source](https://github.com/johnnybarroso/ps5-fgng-gta6-ppsa01547) (GPL-3.0; Swordpdf, bsk193, jamesst20, johnnybarroso), changes in `tools/fgng_quiet.py`.
-- **FGNG's QR code and tabs are gone from the game's menus.** Its settings are on port 8111 of your PS5. Turn it off on the page Game to have them back.
-- **Rival AI is called Race AI now.**
+- **Max Performance** is back, on the page **Race**, off until you turn it on: engine x5, 40 % more top speed, grip and brakes x3, strength, tyres that never burst, and armour.
+- **Race AI keeps the car over the start line.** The game took it out of the car there, and our own driver braked for 5 seconds.
+- **Race AI takes over** when our own driver stands still for 8 seconds after a crash.
+- **Our own driver uses the courses that were learned** while you or Race AI drove them.
 
-The radio's are on the page Radio and in the app VI Radio (FruitBasket port12). Not confirmed on a console yet.
+Not confirmed on a console yet.
 
 ## Download
 Use **one** of them, not both:

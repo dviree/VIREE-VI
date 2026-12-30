@@ -420,7 +420,7 @@ static int ad_let_go(void) { /* the car's own task too: it would drive on with n
 }
 static int ad_task(void);
 static int rc_ended(void); /* race.h */
-static int gr_on(void), gr_ask(void), gr_goal(void); static void gr_new(void), gr_lost(uint32_t kind, const char *why), gr_held(float v); /* racers.h */
+static int gr_on(void), gr_ask(void), gr_goal(void); static void gr_new(void), gr_lost(uint32_t kind, const char *why), gr_held(float v); static int gr_back(uint32_t kind, float v, unsigned long now); /* racers.h */
 static void ad_ap_look(float v, unsigned long now) {
     uint64_t ai;
     uint32_t p[2], k;
@@ -435,7 +435,8 @@ static void ad_ap_look(float v, unsigned long now) {
         if (v > 2.f) { ad.apmoved = 1; return; }
         if (ad.apmoved || now - ad.apat < (ad.mode == AD_RACE ? 3000ul : 6000ul)) return;
         if (game) { gr_lost(k, "stands still"); ad_task(); return; }
-    } else if (++ad.aplost < 3) return;
+    } else if (game && gr_back(k, v, now)) return;
+    else if (++ad.aplost < 3) return;
     else if (game && ad.mode != AD_RACE) { gr_lost(k, "does not hold"); ad_task(); return; }
     else if (game && !rc_ended()) { gr_lost(k, "does not hold"); if (v <= 5.f || ad.leads >= 8) { ad_task(); return; } }
     /* a race's first seconds: the game takes nothing for this car yet, and its cruise task brakes (the console, v2.0.115: 142 to 77 km/h). So our own

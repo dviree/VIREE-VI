@@ -2155,7 +2155,7 @@ void takeCourse() {
     if (best < 0) {
         g_learned.open(g_route, g_routeZ);
         g_knew = g_learned.ready();
-        if (g_now.craft && g_learned.line(&g_route, &g_routeZ, &g_pace)) {
+        if (g_learned.line(&g_route, &g_routeZ, &g_pace)) {  // whoever learned it: the player, or Race AI in this car
             g_courseMany = g_route.size(), g_course = 100 + g_learned.slot;
             return void(log("own driver: a racing line of its own for this course (number %d, %.0f m, %.0f%% of its edges seen)", g_learned.slot, g_learned.metres(), 100 * g_learned.seen()));
         }

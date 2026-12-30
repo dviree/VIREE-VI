@@ -16,7 +16,7 @@ static struct {
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
 
-static struct { uint32_t pid; int in, way, lost, held, away; } gr; /* Race AI, racers.h */
+static struct { uint32_t pid; int in, way, lost, held, away, again; } gr; /* Race AI, racers.h */
 
 /* the course. Number of points; 0 = there is none; -1 = cannot be read now */
 static int rc_read(void) {
@@ -205,7 +205,12 @@ static int rc_lead(const float at[4], float v, unsigned long now) {
             logmsg("INFO", "race: our own driver cannot drive it off: the game's has to");
             return 0;
         }
-        if (ad.own != 2 || v < 14.f || (long)(ad.leadto - now) > 0) return 0;
+        if (v >= 3.f || !rc.moved || ad.own != 2) rc.slow = 0; else if (!rc.slow) rc.slow = now;
+        /* ours stands between cars it finds no way round (the console, v2.0.133: 15 s, 6 s after the start): the rivals' driving got a car going that stood */
+        int stuck = gr_on() && rc.slow && now - rc.slow > 8000ul;
+        if (!stuck && (ad.own != 2 || v < 14.f || (long)(ad.leadto - now) > 0)) return 0;
+        if (stuck) logmsg("INFO", "race: our own driver has stood for 8 s");
+        rc.slow = 0;
         ad.lead = ad.wants = 0; ad.nolead = now + 5000ul;
         ow_off();
         ad.ap = 0; ad.still = 0; rc.moved = 1;
