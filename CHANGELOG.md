@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.136
+
+- **Speedometer beside the minimap** (the user: "minimalist speedometer"; `speedometer`, page Game, off by default), after gta-vi-minimap-speedometer by nvianin (MIT): the game's own altimeter shows the speed in anything that is no aircraft, km/h or mph as the game is set. A small piece of code (`asm/speed.s`) in the game's update of the minimap writes the text on the game's own thread; the ELF asks for the speed (the driving helps know it already) and looks for the arrow beside the number, which is hidden when it is found. When the ELF says nothing more, the altimeter goes back to the game by itself.
+- Emulator and host tests pass. Not confirmed on a console.
+
 ## v2.0.135
 
 - **Max Performance is back, on the page Race** (the user), off by default like the car's other cheats (`max_performance`, one of `CHEATS`). It counts over the settings under Car and leaves them as they are. In the phone the six Max rows say Max with it; one of them turned off turns Max Performance off and keeps the other five.

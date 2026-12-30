@@ -221,7 +221,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, spr = (int)g_sprint, hot = (int)g_hotel, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, rain = (int)g_rain, water = (int)g_water, bag = (int)g_baggie, stk = (int)g_sticks, thu = (int)g_thunder, stuck = (int)g_stuck, foc = (int)g_focus, spr = (int)g_sprint, spd = (int)g_speedo, hot = (int)g_hotel, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -234,6 +234,7 @@ static void web_patches(int fd) {
             if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
             else if (!strcmp(line, "leonida_weather_fix")) stuck = atoi(eq) != 0;
             else if (!strcmp(line, "sprint_indoors")) spr = atoi(eq) != 0;
+            else if (!strcmp(line, "speedometer")) spd = atoi(eq) != 0;
             else if (!strcmp(line, "hotel_travel")) hot = atoi(eq) != 0;
             else if (!strcmp(line, "max_focus_save")) foc = atoi(eq) != 0;
             else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
@@ -280,6 +281,9 @@ static void web_patches(int fd) {
     int sir = run && si.pid == (uint32_t)g_st_pid;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"sprint_indoors\":[\"%s\",\"%s\",\"\"],", !spr ? "off" : old || (sir && si.in < 0) ? "skip" : sir && si.said ? "on" : "wait",
                           !spr ? "" : old ? "build" : sir && si.in < 0 ? "code" : "");
+    int smr = run && sm.pid == (uint32_t)g_st_pid;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"speedometer\":[\"%s\",\"%s\",\"\"],", !spd ? "off" : old || (smr && sm.in < 0) ? "skip" : smr && sm.said ? "on" : "wait",
+                          !spd ? "" : old ? "build" : smr && sm.in < 0 ? "code" : "");
     int tfr = run && tf.pid == (uint32_t)g_st_pid && tf.in < 0;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"hotel_travel\":[\"%s\",\"%s\",\"\"],", !hot ? "off" : old || tfr ? "skip" : run ? "on" : "wait", !hot ? "" : old ? "build" : tfr ? "code" : "");
     int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && fs.stop;

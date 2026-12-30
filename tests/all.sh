@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.." || exit 1
 D=$(mktemp -d); n=0; pids=()
 run() { local i=$((n++)); echo "$1" > "$D/$i.cmd"; bash -c "$1" > "$D/$i.log" 2>&1 & pids+=($!); }
 CXX="g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload -pthread"
-c="true"; for t in gen_payload b3 station focus leonida calls eyes phone; do c="$c && python3 tools/$t.py --check"; done; run "$c"
-run "python3 tests/emulate_payload.py && python3 tests/emulate_station.py && python3 tests/emulate_focus.py && python3 tests/emulate_leonida.py && python3 tests/emulate_calls.py"
+c="true"; for t in gen_payload b3 station focus speed leonida calls eyes phone; do c="$c && python3 tools/$t.py --check"; done; run "$c"
+run "python3 tests/emulate_payload.py && python3 tests/emulate_station.py && python3 tests/emulate_focus.py && python3 tests/emulate_speed.py && python3 tests/emulate_leonida.py && python3 tests/emulate_calls.py"
 run "python3 tests/emulate_eyes.py && python3 tests/emulate_phone.py && python3 tests/check_npc_rvas.py && python3 tests/emulate_b3.py"
 run "gcc -w -Itests/ptwalk_sdk -Ipayload/core tests/ptwalk_host.c -o $D/ptw -lpthread && $D/ptw"
 # This one goes by the clock: what only counts gives way to it (nice).

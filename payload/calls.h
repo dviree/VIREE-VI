@@ -1068,6 +1068,7 @@ static void pl_look(unsigned long now) {
 #include "handling.h"
 #include "cine.h"
 #include "phone.h"
+#include "speedo.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
@@ -1118,6 +1119,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     sp_look(pid, base, now);
     nr_tick(pid, base, now);
     helps_tick(pid, base, now);
+    sm_tick(pid, base, now);
     ni_tick(pid, base, now);
     ha_tick(pid, base, now);
     cn_tick(pid, base, now);
@@ -1143,6 +1145,7 @@ static void calls_off(uint32_t pid, uint64_t base) {
     ha_off(pid);
     if (gw.pid == pid) { gw.next = 0; qs.next = 0; gw_quiet(1); qs_stop(); memset(&gw, 0, sizeof gw); }
     ey_stop();
+    sm_off(pid, base);
     helps_off(pid);
     ey_out(pid, base);
     lx_switch(pid, base, SC_HOOKS, 1, 0);
