@@ -55,7 +55,7 @@ static int hp_tyres(int on) { if (hp_put(HF_TYRES, hp.car, !on)) return -1; hp.t
 /* ---- every frame: steadying and engine power ---- */
 static struct {
     pthread_t th; int runs, kind; volatile int stop, mine; /* kind: 1 a car, 2 a motorcycle; mine: no Auto Drive now */
-    struct ent car; uint32_t hit, rain, push, rpm, power, id, shove; int gears; struct ent me; volatile int jason, races; volatile float left; /* power: NR_POWER, 0 = not known; left: of the engine's power;
+    struct ent car; uint32_t hit, rain, push, rpm, power, id, shove; int gears; struct ent me; volatile int jason, races, leon; /* leon: the driving type Leonida, which gets the nitrous only */ volatile float left; /* power: NR_POWER, 0 = not known; left: of the engine's power;
      * jason: the game's own driver has the car, 1 = to the waypoint, 2 = in a race */
 } hs;
 static const float HS_POWER[6] = { 1.f, 1.25f, 1.5f, 2.f, 3.f, 5.f }, HS_GRIP[4] = { 1.f, 1.5f, 2.f, 3.f };
@@ -328,8 +328,8 @@ static void *hs_thread(void *x) {
             if (!__builtin_isfinite(at[0]) || !__builtin_isfinite(at[1]) || !__builtin_isfinite(ai.wheel)) continue;
             if (o[13].ret[0] != hs.me.a || o[13].ret[1] != hs.me.b) { nitro = 0; continue; }
             if (now - seen > .2) { seen = now; as_look(now, ai.at, ai.nose, jason == 2 ? 1 : 0); }
-            nitro = as_nitro(&ai, has > 0 && (o[14].ret[0] & 0xff) != 0) && has > 0 && g_jn;
-            slows = as_slows();
+            nitro = as_nitro(&ai, has > 0 && (o[14].ret[0] & 0xff) != 0) && has > 0 && (hs.leon || g_jn);
+            slows = hs.leon ? 0.f : as_slows();
             if (ai.ground && !ai.hit) down = hs_down(HS_GRIP[hs.races && (road ? MX_GRIP : MX_DIRT) < 2 ? 2 : (road ? MX_GRIP : MX_DIRT) & 3], ahead > 0.f ? speed : 0.f);
             if (slows > 2.f && ahead > .8f * speed) { if (now - eased > 1 && saves++ < 30) logmsg("INFO", "Speed it up: helps him brake at %.0f km/h, %.0f, %.0f", (double)speed * 3.6, (double)at[0], (double)at[1]); eased = now; }
             if (ahead < .8f * speed) slows = 0.f;
@@ -468,9 +468,9 @@ static void hs_start(unsigned long now) { /* helps_tick: the player drives hp.ca
     } else if (!ey.power.fn) ey.power.x = 1.f;
     if (hs.runs && g_lc && !ov_pad) { int had = ad.pad; ov_pad = 1; ad_pad(1); ad.pad = had; } /* the triggers */
     if (hs.runs || ey.runs) return;
-    int jason = hs.jason, races = hs.races;
+    int jason = hs.jason, races = hs.races, leon = hs.leon;
     memset(&hs, 0, sizeof hs);
-    hs.races = races;
+    hs.races = races; hs.leon = leon;
     ey.t.car[0] = hp.car.a; ey.t.car[1] = hp.car.b; /* whose place own_me reads */
     hs.kind = hp.kind; hs.car = hp.car; hs.me = hp.me; hs.jason = jason; hs.hit = hp.fn[HF_HIT]; hs.rain = hp.fn[HF_RAIN]; hs.push = hp.fn[HF_PUSH]; hs.shove = hp.fn[HF_SHOVE]; hs.rpm = hp.fn[HF_RPM]; hs.left = 1.f;
     if (sc_is(NR_POWER, 0x123, 0xad41e5e73182066bull)) hs.power = NR_POWER;
@@ -557,7 +557,8 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     int c, fresh;
     if (hp.pid != pid) { if (hs.runs) { hs.stop = 2; pthread_join(hs.th, NULL); hs.runs = 0; } ov_pad = 0; ey.power.fn = 0; memset(&hp, 0, sizeof hp); hp.pid = pid; hp.next = now + 30000ul; hp.wait = now; }
     hs.mine = ad.mode == AD_OFF || ad.hands;
-    hs.jason = sc.pid != pid || ad.type != AD_PARTNER || ad.own == 2 || ad.hands || ad.backing || ad.slow ? 0 : ad.mode == AD_WAY ? 1 : ad.mode == AD_RACE ? 2 : 0;
+    hs.leon = ad.type == AD_LEON && g_le_nitro;
+    hs.jason = sc.pid != pid || (ad.type != AD_PARTNER && !hs.leon) || ad.own == 2 || ad.hands || ad.backing || ad.slow ? 0 : ad.mode == AD_WAY ? 1 : ad.mode == AD_RACE ? 2 : 0;
     hs.races = ad.mode == AD_RACE && RP_GAMES(ad.rp);
     hp_news();
     g_own_grip = HS_GRIP[hs.races && MX_GRIP < 2 ? 2 : MX_GRIP & 3]; g_own_dirt = HS_GRIP[hs.races && MX_DIRT < 2 ? 2 : MX_DIRT & 3]; g_own_stops = MX_BRAKES < 6 ? OV_STRENGTH[MX_BRAKES] : 1.f; g_own_push = hp.pid == pid ? hp.fn[HF_PUSH] : 0;

@@ -127,6 +127,8 @@ static void travel_fn(int i, const uint64_t *a, uint64_t *r){ float f[4]; tw.n++
 /* helps.h's functions, at HFN+i*0x100, and what its thread asks in every frame */
 #define CNF 0x6f07800u /* cine.h: at CNF+i*0x100 */
 static struct { volatile int on, cam, off; } cw;
+#define LEF 0x6ffa000u /* leon.h: at LEF+i*0x100 */
+static struct { int drives, levels, has, takes, fit, gone; float speed, room, to[4]; uint32_t style; } lm;
 #define QF 0x6f07000u /* siren.h: at QF+i*0x100 */
 static struct { volatile int on, act, puts; } qw;
 static volatile int g_half; /* another driver with the player's first half, as on the console */
@@ -214,6 +216,9 @@ static void *game_thread(void *x){ (void)x;
     if(f>=QF&&f<QF+0x600){ int i=(f-QF)/0x100; if(a[0]!=0xCA) printf("FAIL quiet siren: whose\n"); if(i==QS_ISON) r[0]=qw.on; else { qw.act=(int)a[2]; qw.puts++; } f=1; }
     if(f>=SIN&&f<SIN+0x400){ int i=(f-SIN)/0x100; if(i!=SI_INSIDE&&a[1]!=0x3F) printf("FAIL sprint: whose pace\n"); if(i==SI_WHERE) r[0]=sq_in?77:0; else if(i==SI_INSIDE) r[0]=(uint32_t)a[0]==77; else if(i==SI_PACE){ sq_pace=bf(a[2]); sq_set++; } else sq_free++; f=1; }
     if(f>=HFN&&f<HFN+HF_N*0x100){ helps_fn((f-HFN)/0x100,a,r); f=1; }
+    if(f>=LEF&&f<LEF+LE_N*0x100){ switch((f-LEF)/0x100){ case LE_DRIVE: lm.drives++; memcpy(lm.to,a+4,16); lm.speed=bf(a[6]); lm.style=(uint32_t)a[7]; if(a[0]!=0x3E||a[2]!=0xCA||a[8]!=1||bf(a[9])!=10.f) printf("FAIL leonida: arguments\n"); break;
+      case LE_HAS: r[0]=lm.has||lm.room>0; break; case LE_LEVEL: lm.levels++; if(bf(a[2])!=1.f) printf("FAIL nitrous: level\n"); break; case LE_ROOM: lm.room=bf(a[2]); break; } f=1; }
+    if(((f==SC_FIT||f==SC_REMOVE)&&(uint32_t)a[2]==NI_ITEM)||(f==SC_PART&&(uint32_t)a[2]==NI_SLOT)){ if(f==SC_FIT){ lm.fit++; if(lm.takes) lm.has=1; } else if(f==SC_REMOVE){ lm.gone++; lm.has=0; } else r[0]=lm.has?NI_ITEM:0; f=1; }
     switch(f){ case 1: break; case SC_ME: r[0]=cg.who?cg.who:0x3E; r[1]=0x3F; break; case SI_GET: case SI_SET: { int k=(uint32_t)a[2]==535?0:(uint32_t)a[2]==507?1:-1; if(k<0||a[1]!=0x3F) printf("FAIL sprint: arguments\n"); else if(f==SI_GET) r[0]=cg.pf[k]; else { cg.pf[k]=(int)a[3]; cg.sets++; } } break; case SC_VEH: r[0]=cg.car; r[1]=cg.car?1:0; break; case SC_SEAT: if(a[0]==0xCC){ r[0]=g_half?0x3E:0xDD; r[1]=2; } else if((int32_t)a[2]==-1){ r[0]=cg.seat; r[1]=cg.seat?0x3F:0; } break;
       case SC_PARTS: r[0]=cg.parts&&a[0]==cg.car?0x7777:0; break; case SC_PART: r[0]=s>=0?cg.slot[s]:0; break;
       case SC_FIT: for(int i=0;i<5;i++) if(U32(cg.part_at+i*0x80+0x1c)==(uint32_t)a[2]&&MEM[cg.part_at+i*0x80+0x19]==1) cg.slot[s]=(uint32_t)a[2]; break;
@@ -1096,7 +1101,7 @@ int main(void){
   { /* ---- calls.h: Vehicle Armour and Auto Drive. A thread plays the game: it takes a call as asm/calls.s does ---- */
     unsigned long T=5000000; int kb=g_build; g_build=3; memset(MEM+SC_CAVE,0,sizeof SC_CODE); memset(MEM+SC_CTL,0,16); memset(MEM+SC_TAIL,0,16); memset(MEM+SC_ARGS,0,48);
     memcpy(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5); U64(SC_PAD_SLOT)=0x123456789aull;
-    const uint32_t L=0xd000000, D=0xd100000; uint32_t ids[5]={0x06F8B9A9,0x11111111,0x814A5969,0xB8F23806,0xF0000000};
+    const uint32_t L=0xd000000, D=0xd100000; uint32_t ids[5]={0x06F8B9A9,0x587B20F4,0x814A5969,0xB8F23806,0xF0000000};
     U64(SC_CATALOGUE)=L; U64(SC_DATA)=D; U32(L+0x14)=5; U64(L+0x18)=L+0x100; MEM[L+0x20]=MEM[L+0x21]=1;
     for(int i=0;i<5;i++){ U32(L+0x100+i*4)=0x40+i*0x80; U32(D+0x40+i*0x80+0x1c)=ids[i]; MEM[D+0x40+i*0x80+0x19]=i!=3; }
     U64(0x6a88f70+0x9d)=GW_ID_AHEAD; { static const uint32_t f_[6]={0x6adb5f0+0x102,0x6adc020+0x1b8,0x6adfbd0+0x1cb,0x6ae4da0+0xc5,0x6ae4f80+0xf9,0x6bf7c70+0x257}; static const uint64_t i_[6]={0xf6740262543acd06ull,0x336ff3b161b9577aull,0xc6083b9eaaa46238ull,0x0ad17d3feacc4526ull,0xcb05e36a4c6a877full,0x34dbccabdc3002b3ull}; for(int i=0;i<6;i++) U64(f_[i])=i_[i]; } cg.hy=1;
@@ -1177,6 +1182,18 @@ int main(void){
       cg.apno=1; g_ad_ask=1; DRV(4000); CHECK(ad.ap==-1 && cg.wflags==0x04180014u, "partner: the game does not take it: the cruise task"); cg.apno=0; g_ad_ask=3; DRV(200); { int b=g_ad_type; config_save(); g_ad_type=0; config_load(); CHECK(g_ad_type==(uint32_t)b, "partner: kept in config.txt"); }
       g_ad_type=8; config_save(); g_ad_type=0; config_load(); CHECK(g_ad_type==AD_RACING, "max: an old config.txt: AutoDrive 2.0"); g_ad_type=8; cg.autos=0; cg.pos[0]=1000; cg.speed=20; g_ad_ask=1; DRV(3000); CHECK(cg.autos==2 && cg.pt2==1 && cg.pt2v==35.f && cg.amode==3 && cg.astyle==0x44180014u && cg.aspeed==120.f && ad.ap==2, "max: the partner's driving, asked for 432 km/h");
       cg.speed=110; cg.pos[0]=420; DRV(400); CHECK(!ad.slow, "max: 420 m: not yet"); cg.pos[0]=380; DRV(400); CHECK(ad.slow && cg.cruise<11.2f, "max: brakes from 400 m at that speed"); g_ad_ask=3; DRV(200); cg.speed=20; cg.pos[0]=1000; g_ad_type=7;
+      { /* leon.h: Leonida Menu's drive, and Unlimited Nitrous */
+        g_ad_type=AD_LEON; cg.to[0]=0; cg.pos[0]=1000; cg.speed=20; cg.wflags=0; g_ad_ask=1; DRV(400); CHECK(ad.mode==AD_WAY && !le.fn[0] && cg.wflags==(LE_STYLE|0x4000000u) && cg.wgps==1, "leonida: not in this game: the usual way, the same style"); g_ad_ask=3; DRV(200);
+        for(int i=0;i<LE_N;i++){ uint32_t q=LEF+i*0x100; memset(MEM+q-16,0xcc,0x110); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=(uint64_t[]){0xEBCABA7C80DBE5F2ull,0xCAC43A3DF62352DDull,0xF8608BD96BB7A1E7ull,0x20040CD6E8318D64ull}[i]; }
+        memset(&le,0,sizeof le); memset(&lm,0,sizeof lm); cg.wflags=0; cg.autos=0; g_ad_ask=1; DRV(400); CHECK(lm.drives==1 && lm.style==0x104083u && lm.speed==50.f && lm.to[1]==7.f && !cg.wflags && !cg.autos && !ad.wants, "leonida: its own call, 180 km/h");
+        DRV(4000); CHECK(lm.drives==1 && ad.mode==AD_WAY, "leonida: asked once"); g_le_kmh=120; DRV(600); CHECK(lm.drives==2 && lm.speed>33.2f && lm.speed<33.4f, "leonida: another speed: at once"); g_le_style=2; DRV(600); CHECK(lm.drives==3 && !(lm.style&(1u|128u|0x44000000u)), "leonida: another style: at once"); g_le_style=0; DRV(600); g_le_kmh=180; DRV(600);
+        { int n_=lm.drives; cg.speed=0; for(int k=0;k<400&&cg.wflags==0&&ad.mode==AD_WAY;k++) DRV(400); CHECK(ad.mode==AD_WAY && lm.drives>n_ && cg.wflags==(LE_STYLE|0x4000000u), "leonida: stuck: helped loose, then the usual way"); cg.speed=20; DRV(2000); }
+        cg.pos[0]=10; DRV(400); CHECK(ad.mode==AD_STOPPING && cg.temp==1, "leonida: there: brakes"); cg.n=0; *(uint16_t*)(MEM+SC_CTL+2)|=1; DRV(200); CHECK(ad.mode==AD_OFF && ASKED(SC_CLEAR), "leonida: the player takes over while it brakes: off at once");
+        cg.pos[0]=1000; g_ad_ask=2; cg.wflags=0; DRV(400); CHECK(ad.mode==AD_AROUND && cg.wflags==LE_STYLE && cg.wspeed==50.f, "leonida: around, with its style"); g_ad_ask=3; DRV(200);
+        { int s_=g_le_style; g_le_style=2; config_save(); g_ad_type=0; g_le_style=0; config_load(); CHECK(g_ad_type==AD_LEON && g_le_style==2 && g_le_kmh==180, "leonida: kept in config.txt"); g_le_style=s_; config_save(); }
+        CHECK(!lm.levels && !lm.fit, "nitrous: off: nothing"); memset(&ni,0,sizeof ni); g_nitrous=1; lm.takes=1; DRV(34000); CHECK(lm.fit==1 && lm.has && lm.levels && lm.room==0.f && ni.fitted, "nitrous: fitted and kept full"); { int n_=lm.levels; DRV(6000); CHECK(lm.levels>n_+2 && lm.fit==1, "nitrous: again and again"); }
+        g_nitrous=0; DRV(2000); CHECK(lm.gone==1 && !lm.has && !ni.car.a, "nitrous: off: taken out again"); g_nitrous=1; lm.takes=0; DRV(6000); CHECK(lm.fit==2 && lm.room==100.f, "nitrous: no part took: room in the car"); g_nitrous=0; DRV(2000); CHECK(lm.room==0.f && !ni.car.a, "nitrous: and that back");
+        lm.has=1; g_nitrous=1; DRV(4000); g_nitrous=0; DRV(2000); CHECK(lm.has && lm.fit==2 && lm.gone==1, "nitrous: a car with its own keeps it"); config_save(); }
       cg.to[1]=0; U64(AI+0x78)=0;
       g_ad_ask=5; DRV(200); g_ad_ask=5; DRV(200); CHECK(!ln.on && !strcmp(g_ad_say,"nothing learned") && g_tx_kmh==126, "driver: pressed twice: off, what it knew stays"); g_ad_type=kt; }
     { /* how the police drive: another car, its task, and a pursuer */
@@ -1358,7 +1375,7 @@ int main(void){
       { /* eyes.h: the own driver */ int kw=g_way, kt=g_ad_type; float kp[4]; memcpy(kp,cg.pos,16); g_way=0; g_flee=1; cg.stars=0; g_ad_ask=3; DRV(1000); T+=20000;
         #define SEE(n) do{ int a_=ow_asks; for(int i_=0;i_<2000&&ow_asks<a_+(n);i_++) (usleep)(1000); }while(0)
         U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000; cg.apno=0; cg.way=1; cg.pos[0]=1000; cg.pos[1]=500; cg.to[0]=cg.to[1]=0; cg.speed=20; SQ(VO,1000,500);
-        CHECK(ad_type("own")==AD_OWN && !strcmp(ad_key(AD_OWN),"own") && !strcmp(ad_key(13),"calm") && ad_type("racer")==AD_RACER && ad_pick(AD_RACER)==AD_RACING && AD_FAST(AD_RACER) && !strcmp(ad_key(AD_RACER),"racer") && ad_type("five")==AD_FIVE && ad_pick(AD_FIVE)==AD_RACING && ad_pick(AD_FOLLOW)==AD_RACING && !strcmp(ad_key(AD_FIVE),"five") && ad_type("racing")==AD_RACING && !strcmp(ad_key(AD_RACING),"racing"), "own: the type");
+        CHECK(ad_type("own")==AD_OWN && !strcmp(ad_key(AD_OWN),"own") && !strcmp(ad_key(14),"calm") && ad_type("leonida")==AD_LEON && ad_pick(AD_LEON)==AD_LEON && ad_type("racer")==AD_RACER && ad_pick(AD_RACER)==AD_RACING && AD_FAST(AD_RACER) && !strcmp(ad_key(AD_RACER),"racer") && ad_type("five")==AD_FIVE && ad_pick(AD_FIVE)==AD_RACING && ad_pick(AD_FOLLOW)==AD_RACING && !strcmp(ad_key(AD_FIVE),"five") && ad_type("racing")==AD_RACING && !strcmp(ad_key(AD_RACING),"racing"), "own: the type");
         ow_starts=0; g_ad_type=AD_OWN; ow_want=OWN_IDLE; cg.autos=0; g_ad_ask=1; DRV(1000); SEE(3);
         CHECK(ad.mode==AD_WAY && ad.type==AD_PARTNER && ad.wants && ad.own==1 && ow_runs && cg.autos>=1, "own: the game's driver begins, ours looks");
         CHECK(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5) && !memcmp(MEM+EY_PLAIN,EY_PLAIN_CODE,sizeof EY_PLAIN_CODE) && U64(EY_CAVE+EY_BLOCK)==0xc100000 && U32(0xc100000)==EY_MAGIC && ow_asks>=3, "own: its questions are answered");
@@ -1635,8 +1652,8 @@ int main(void){
       { int r=pw.runs; PH(1000); CHECK(pw.runs==r, "phone: nothing changes: nothing is drawn"); }
       down=PB_CROSS; PH(600); down=0; PH(150); CHECK(g_ad_ask==1, "phone: Cross, held: drives to the marker, once"); g_ad_ask=0;
       KEY(PB_DOWN); CHECK(ph.row==PR_TYPE && strstr(pg_seen("Driving Type"),"111216") && strstr(pg_seen("Drive to"),"E5E7EB"), "phone: down: the next row"); CHECK(g_ad_type==AD_RACING && pg_seen(">2.0<"), "phone: the type that is chosen");
-      KEY(PB_LEFT); CHECK(g_ad_type==AD_PARTNER && pg_seen("Jason"), "phone: left: and Jason"); KEY(PB_LEFT); CHECK(g_ad_type==AD_RACING, "phone: and round"); KEY(PB_LEFT); PH(800); CHECK(!g_ad_ask, "phone: nobody drives: only kept"); g_ad_type=0; config_load(); CHECK(g_ad_type==AD_PARTNER, "phone: the type is in config.txt");
-      ad.mode=AD_WAY; KEY(PB_RIGHT); KEY(PB_RIGHT); KEY(PB_RIGHT); CHECK(!g_ad_ask, "phone: while it drives: not at every press"); PH(900); CHECK(g_ad_ask==4 && g_ad_type==AD_RACING, "phone: then the new type"); g_ad_ask=0; PH(100); ad.mode=AD_OFF;
+      KEY(PB_LEFT); CHECK(g_ad_type==AD_LEON && pg_seen("Leonida"), "phone: left: Leonida"); KEY(PB_LEFT); CHECK(g_ad_type==AD_PARTNER && pg_seen("Jason"), "phone: and Jason"); KEY(PB_LEFT); CHECK(g_ad_type==AD_RACING, "phone: and round"); KEY(PB_LEFT); PH(800); CHECK(!g_ad_ask, "phone: nobody drives: only kept"); g_ad_type=0; config_load(); CHECK(g_ad_type==AD_LEON, "phone: the type is in config.txt");
+      ad.mode=AD_WAY; KEY(PB_RIGHT); KEY(PB_RIGHT); KEY(PB_RIGHT); KEY(PB_RIGHT); CHECK(!g_ad_ask, "phone: while it drives: not at every press"); PH(900); CHECK(g_ad_ask==4 && g_ad_type==AD_RACING, "phone: then the new type"); g_ad_ask=0; PH(100); ad.mode=AD_OFF;
       down=PB_DOWN; PH(1000); down=0; PH(150); CHECK(ph.row>=PR_ARMOUR && ph.row<PR_N, "phone: held: goes on"); while(ph.row!=PR_FLEE) KEY(ph.row<PR_FLEE?PB_DOWN:PB_UP); g_ad_ask=0; KEY(PB_CROSS); CHECK(g_ad_ask==7 && pg_seen("Flee the Cops"), "phone: flee the cops"); g_ad_ask=0; ad.mode=AD_FLEE; PH(100); CHECK(pg_seen(">On<"), "phone: it says so"); ad.mode=AD_OFF; KEY(PB_DOWN);
       KEY(PB_CROSS); CHECK(g_va_ask==1 && pg_seen(">Fit<"), "phone: armour on"); g_va_ask=0; KEY(PB_RIGHT); CHECK(!g_va_ask && pg_seen("Remove"), "phone: armour: the other way"); KEY(PB_CROSS); CHECK(g_va_ask==2, "phone: armour off"); g_va_ask=0;
       KEY(PB_DOWN); CHECK(ph.row==PR_CASH && pg_seen("Add Cash") && pg_seen(">$100K<"), "phone: cash"); KEY(PB_CROSS); CHECK(g_mo_ask==100000, "phone: cash: asked for"); g_mo_ask=0; KEY(PB_RIGHT); CHECK(!g_mo_ask && pg_seen(">$10K<"), "phone: cash: another amount"); KEY(PB_LEFT);

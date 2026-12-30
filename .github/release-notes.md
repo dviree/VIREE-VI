@@ -1,7 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Rival AI**, a fourth race driver (a test): your car asks the game for the same driving that your rivals have in a race. Choose it under **Race Driver** in the phone menu or on the web page. If the game does not let your car keep it, Speed it up drives that race instead, and the log says why.
+- **Leonida**, a third driving type: the auto drive of Leonida Menu. Choose it under **Driving Type** in the phone menu or on the page **Car**, where you also set its speed, its driving style and whether it uses nitrous. If it does not get the car going, the usual drive to the waypoint takes over.
+- **Unlimited nitrous** (page **Car**, off by default): every vehicle you drive has nitrous that never runs out.
 
 Not confirmed on a console yet.
 
@@ -36,7 +37,7 @@ Use **one** of them, not both:
 | Traction, stability and launch control, brake strength, driving times (ELF only) | | atef1995 ([Driving Overhaul](https://github.com/atef1995/gta6-driving-overhaul), GPL-3.0-or-later) |
 | Add Money (ELF only) | | James St-Pierre ([OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu), MIT) |
 | Racing lines in Auto Drive (ELF only) | | pancakeofwallst ([Formula GTA](https://github.com/pancakeofwallst/formulagta), GPL-3.0-or-later) |
-| Vehicle armour, Auto Drive (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
+| Vehicle armour, Auto Drive, Unlimited Nitrous (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
 | Real Snow (ELF only) | | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | Water Sun Fix (ELF only, off by default) | | Diner0l ([GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix), GPL-3.0-or-later) |
 | Radio station in the car (ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)), built on ZiZc3's [VI-Patch](https://github.com/ZiZc3/VI-Patch) |

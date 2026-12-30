@@ -142,10 +142,12 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
 #define MX_STRONG (g_max || g_strong)
 #define MX_TYRES (g_max || g_tyres)
 /* own/nitro.h: what belongs to Auto Drive in a race, set on the page Race */
-static uint32_t g_jn = 1;
-#define RA_N 1
+static uint32_t g_jn = 1, g_le_kmh = 180, g_le_style, g_le_nitro = 1, g_nitrous; /* leon.h */
+#define RA_N 5
 static const struct { const char *key; uint32_t *v, least, most, own; const char *what; } RA_CFG[RA_N] = {
-    { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" } };
+    { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" },
+    { "leonida_speed", &g_le_kmh, 40, 432, 180, "driving type Leonida: km/h" }, { "leonida_style", &g_le_style, 0, 2, 0, "how it drives: 0 = by the rules, 1 = hurried, through red lights, 2 = as Jason" },
+    { "leonida_nitro", &g_le_nitro, 0, 1, 1, "1 = it uses nitrous on straights" }, { "unlimited_nitrous", &g_nitrous, 0, 1, 0, "1 = the vehicle you drive has nitrous, and it never runs out" } };
 static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
 static uint32_t g_racer; /* calls.h, RP: who drives the race */
@@ -253,7 +255,7 @@ static int config_save(void) {
                "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
                "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
                "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_baggie, g_sticks, g_thunder);
-    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0) or partner (Speed it up, Jason)\nautodrive_type=%s\n"
+    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0), partner (Speed it up, Jason) or leonida\nautodrive_type=%s\n"
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n"
