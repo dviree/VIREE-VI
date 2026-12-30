@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.126
+
+- **Rival AI, a fourth race driver** (the user's wish): the driving that the others in a race have (task 0x1df), on the player's car, with style 0 as theirs. `tools/find_race_task.py`, run by the user on their own eboot, found the two script functions that make it: 0x1F53806E0A62C08E puts it in the car, 0xCAB5B4FC7CB24446 gives it to the driver with a goal. The first is tried first; when it does not hold, stands still or leaves the course, the other; after four, Speed it up's for the rest of that race (`gr_*` in `payload/racers.h`). More car under him as in Speed it up Race. Both functions are called only where they are known to be. Whether the game lets the player's car keep it isn't known.
+
 ## v2.0.125
 
 - **An update no longer looks like a crash** (log of v2.0.124: "the last run did NOT end cleanly" after every update, though the older ELF had ended as it should): the new ELF put the log aside before the older one had written its last lines. Now the older one ends first (`lock_instance` before `ps5_log_open`).

@@ -230,13 +230,16 @@ static int ad_type(const char *s) { for (int i = 0; i < 13; i++) if (!strncmp(s,
 /* only these two can be chosen for the road (the user, 2026-12-30); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
 static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : AD_RACING; }
 #define AD_FAST(t) ((t) == AD_RACING || (t) == AD_FIVE || (t) == AD_RACER)
-/* who drives a race, chosen apart from the road's type: these three (the user, 2026-12-30). craft: own.h; plus: per cent more top speed and pull for the own car
+/* who drives a race, chosen apart from the road's type: three (the user, 2026-12-30), and the rivals' own (the user, the same day). craft: own.h; plus: per cent more top speed and pull for the own car
  * (rubber.h's NR_TOP), RP_LINES = as Formula GTA (GPL-3), racers.h; "Hard" for the others is 10 */
-#define RP_N 3
+#define RP_N 4
 #define RP_LINES 255
 #define RP_JASON 2 /* Speed it up Race: Jason's driving with more car under him, see racers.h and helps.h */
+#define RP_RACER 3 /* Rival AI: the driving that the others in a race have, racers.h gr_* */
+#define RP_GAMES(rp) ((rp) > RP_JASON) /* ad.rp: one of the game's own two */
 static const struct { const char *name, *tag; uint8_t type, craft, plus; } RP[RP_N] = {
-    { "AutoDrive Race", "Race", AD_RACER, 2, RP_LINES }, { "Aggressive", "Rough", AD_RACER, 4, RP_LINES }, { "Speed it up Race", "Speed", AD_PARTNER, 0, 10 } };
+    { "AutoDrive Race", "Race", AD_RACER, 2, RP_LINES }, { "Aggressive", "Rough", AD_RACER, 4, RP_LINES }, { "Speed it up Race", "Speed", AD_PARTNER, 0, 10 },
+    { "Rival AI", "Rival", AD_PARTNER, 0, 10 } };
 static uint32_t ad_chosen(void) { return ad.mode == AD_RACE && ad.rp ? RP[g_racer % RP_N].type : g_ad_type; }
 static int rp_plus(float want); static void rp_look(unsigned long now); /* racers.h */
 static const char *ad_key(uint32_t t) { return AD[t < 13 ? t : 0].key; }
@@ -339,7 +342,7 @@ static void ad_bend(struct ent me, const float at[4], float v, unsigned long now
     }
 }
 /* Who drives now, for the log: our own driver also takes Jason's car off the grid. */
-static const char *ad_who(void) { return ad.mode == AD_RACE && ad.rp ? ad.own == 2 && ad.rp - 1 == RP_JASON ? "our own driver, for Speed it up Race" : RP[ad.rp - 1].name : ad.own == 2 ? AD[AD_OWN].name : AD[ad.type].name; }
+static const char *ad_who(void) { return ad.mode == AD_RACE && ad.rp ? ad.own == 2 && RP_GAMES(ad.rp) ? "our own driver, for the game's" : RP[ad.rp - 1].name : ad.own == 2 ? AD[AD_OWN].name : AD[ad.type].name; }
 /* A crash is a loss of speed no brakes give (the game's give up to 19 m/s2: the console, v2.0.44).
  */
 static void ad_pace(struct ent me, float v, unsigned long now) {
@@ -359,6 +362,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
  * autopilot task in the car itself, type 0x1e2; pace 2 as usual, 3 after "hurry up"; +0x244 the pace it has, +0x248 the one
  * asked for. ad.ap: 0 not asked, 1 asked, 2 seen in the car, -1 it does not take the player's car: the cruise task instead */
 #define AD_APTASK 0x1e2u
+#define GR_TASK 0x1dfu /* the others' in a race */
 #define AD_HURRY 3
 static uint64_t ln_task(struct ent car, uint64_t *ai);
 static void ln_dump(const char *who, uint64_t task, uint64_t ai);
@@ -411,22 +415,27 @@ static int ad_let_go(void) { /* the car's own task too: it would drive on with n
 }
 static int ad_task(void);
 static int rc_ended(void); /* race.h */
+static int gr_on(void), gr_ask(void), gr_goal(void); static void gr_new(void), gr_lost(uint32_t kind, const char *why), gr_held(float v); /* racers.h */
 static void ad_ap_look(float v, unsigned long now) {
     uint64_t ai;
     uint32_t p[2], k;
     if (ad.ap <= 0 || now - ad.apat < 1200ul) return;
     k = ad_kind(ln_task(ad.car, &ai), p);
-    if (k == AD_APTASK) {
+    int game = gr_on(); /* the rivals' own driving is asked for */
+    if (k == (game ? GR_TASK : AD_APTASK)) {
         ad.aplost = 0;
-        if (ad.ap == 1 || p[0] != ad.pace) logmsg("OK", "autodrive: the game's own driving is in the car, pace %u of %u", p[0], p[1]);
+        if (game) gr_held(v);
+        else if (ad.ap == 1 || p[0] != ad.pace) logmsg("OK", "autodrive: the game's own driving is in the car, pace %u of %u", p[0], p[1]);
         ad.ap = 2; ad.pace = p[0];
         if (v > 2.f) { ad.apmoved = 1; return; }
         if (ad.apmoved || now - ad.apat < (ad.mode == AD_RACE ? 3000ul : 6000ul)) return;
+        if (game) { gr_lost(k, "stands still"); ad_task(); return; }
     } else if (++ad.aplost < 3) return;
+    else if (game && !rc_ended()) { gr_lost(k, "does not hold"); if (v <= 5.f || ad.leads >= 8) { ad_task(); return; } }
     /* a race's first seconds: the game takes nothing for this car yet, and its cruise task brakes (the console, v2.0.115: 142 to 77 km/h). So our own
      * driver has it along the course for 5 s, and then he is asked once more */
     if (ad.mode == AD_RACE && k != AD_APTASK && v > 5.f && (ad.type == AD_PARTNER || ad.type == AD_FOLLOW) && !ad.wants && !ad.backing && ad.leads < 8 && !rc_ended()) {
-        logmsg("INFO", "race: %s does not have the car yet (task 0x%x, %.0f km/h): our own driver has it for 5 s", AD[ad.type].name, k, (double)v * 3.6);
+        logmsg("INFO", "race: %s does not have the car yet (task 0x%x, %.0f km/h): our own driver has it for 5 s", ad_who(), k, (double)v * 3.6);
         ad.leads++; ad.lead = 1; ad.leadto = now + 5000ul; ad.gave = 0; ad.wants = AD_OWN; ad.still = 0; ad.push = 0; ad.ap = 0;
         return;
     }
@@ -473,10 +482,11 @@ static int ad_task(void) {
         memcpy(q, ad.to, 16);
         if (!ad.ap) { ad.apat = ad.next; ad.apmoved = ad.aplost = 0; ad.pace = 99; ad.ap = 1; }
         ad.push = 0; ad.flags = f;
+        if (gr_on()) return gr_ask();
         int no = 0;
         if (t != 4) {
             uint32_t folk = AD_FAST(ad.wants) ? 2u | 16u : 0; /* type racing: neither stops for people nor goes round them */
-            if (ad.mode == AD_RACE && ad.rp == RP_JASON + 1) folk |= 4u; /* with it a car waits 9 s behind another before it goes round (ViceHook's docs/DRIVING.md, tried there in the game); without it goes past at once */
+            if (ad.mode == AD_RACE && RP_GAMES(ad.rp)) folk |= 4u; /* with it a car waits 9 s behind another before it goes round (ViceHook's docs/DRIVING.md, tried there in the game); without it goes past at once */
             f = AD_PT_FLAGS & ~gone & ~folk;
             if (ad.mode != AD_RACE || ad.ap != 2) no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, 2, q[0], q[1], sc_f(ad.slow ? 40.f / 3.6f : 35.f), AD_PT_USUAL & ~gone & ~folk }, NULL);
         }

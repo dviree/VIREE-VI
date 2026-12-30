@@ -1,8 +1,48 @@
 /* racers.h - who drives a race (calls.h, RP): a car that is a little faster, and what Speed it up Race gives the game's own driver (newer game update).
- * The others in a race drive with a task of another kind than Jason's, 0x1df (the console, v2.0.122); how it is made isn't known.
+ * The others in a race drive with a task of another kind than Jason's, 0x1df (the console, v2.0.122). tools/find_race_task.py found on the user's eboot
+ * who makes it (2026-12-30): two script functions do nothing else. 0x1F53806E0A62C08E(vehicle, style) puts it in a car, with 100 m/s and no goal, which is
+ * what the rivals' tasks look like, with style 0; 0xCAB5B4FC7CB24446(driver, vehicle, place, style, 0..30) gives it to a driver, with a goal. Whether the
+ * player's car keeps either isn't known: the log says it.
  */
 #define RP_ABLE 0xb20u /* in the driver's block: ability, aggressiveness, ?, racing */
 static struct { uint32_t pid; float plus, was[2]; struct ent car, me; int able, in; unsigned long next; } rp;
+/* ---- Rival AI: way 0 = in the car, way 1 = to the driver. One that does not hold makes room for the other; after four, Speed it up's for the rest of this race ---- */
+#define GR_CAR 0x06cf0290u
+#define GR_DRIVER 0x06c4f540u
+#define GR_TRIES 4
+static int gr_on(void) {
+    if (ad.mode != AD_RACE || ad.rp != RP_RACER + 1) return 0;
+    if (gr.pid != sc.pid) { memset(&gr, 0, sizeof gr); gr.pid = sc.pid; }
+    if (!gr.in) {
+        gr.in = sc_is(GR_CAR, 0x23a, 0x1f53806e0a62c08eull) && sc_is(GR_DRIVER, 0x349, 0xcab5b4fc7cb24446ull) ? 1 : -1;
+        if (gr.in < 0) logmsg("WARN", "rival AI: its functions are not where they were: Speed it up's driving instead");
+    }
+    return gr.in > 0 && gr.lost < GR_TRIES;
+}
+static void gr_new(void) { gr.lost = gr.held = gr.away = 0; } /* a race begins; the way that held the last time stays */
+static int gr_ask(void) {
+    uint64_t q[2], ai;
+    uint32_t p[2];
+    if (gr.way == 0 && ad.ap == 2 && ad_kind(ln_task(ad.car, &ai), p) == GR_TASK) return 0; /* it goes on by itself */
+    memcpy(q, ad.to, 16);
+    int no = gr.way ? sc_call(GR_DRIVER, (uint64_t[10]){ ad.me.a, ad.me.b, ad.car.a, ad.car.b, q[0], q[1], 0, 0 }, NULL) : sc_ent(GR_CAR, ad.car, 0, NULL);
+    logmsg(no ? "WARN" : "OK", "rival AI: asked for the rivals' own driving, %s%s", gr.way ? "for the driver" : "for the car", no ? ": no answer" : "");
+    return no;
+}
+static void gr_held(float v) {
+    if (ad.ap == 1) logmsg("OK", "rival AI: the rivals' own driving is in the car (way %d), %.0f km/h", gr.way, (double)v * 3.6);
+    if (++gr.held == 25) logmsg("OK", "rival AI: it has held for %d looks (way %d), %.0f km/h", gr.held, gr.way, (double)v * 3.6);
+}
+/* the other way from now on: whoever calls this asks again, or gives the car to our own driver first */
+static void gr_lost(uint32_t kind, const char *why) {
+    gr.lost++; gr.held = gr.away = 0;
+    logmsg("WARN", "rival AI: way %d %s (task 0x%x), %d of %d", gr.way, why, kind, gr.lost, GR_TRIES);
+    gr.way = !gr.way;
+    if (gr.lost == GR_TRIES) { logmsg("WARN", "rival AI: the rivals' driving does not work in this car: Speed it up's for this race"); notify_raw("VIREE VI | Rival AI does not hold: Speed it up drives"); }
+    sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+    ad.ap = 0; ad.aplost = 0;
+}
+static int gr_goal(void) { return gr.way == 1; }
 static void rp_pid(void) { if (rp.pid != sc.pid) { memset(&rp, 0, sizeof rp); rp.pid = sc.pid; } }
 /* so many per cent more top speed and pull for the own car; 0 = as built. It stays in the car once told */
 static int rp_plus(float want) {
@@ -35,7 +75,7 @@ static float rp_formula(void) {
 static void rp_look(unsigned long now) {
     float plus = !ad.rp ? 0.f : RP[ad.rp - 1].plus == RP_LINES ? rp_formula() : (float)RP[ad.rp - 1].plus;
     rp_pid();
-    if (rp_plus(plus) || ad.rp != RP_JASON + 1 || (long)(now - rp.next) < 0) return;
+    if (rp_plus(plus) || !RP_GAMES(ad.rp) || (long)(now - rp.next) < 0) return;
     rp.next = now + 2500ul;
     if (!rp.able) {
         uint64_t p = ln_block(ln_obj(ad.me), 0x60000, 0x0dc0927c, 0x47, 0x478);
