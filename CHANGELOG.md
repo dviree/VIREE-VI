@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.139
+
+- **Races: Stick to ground, Slides less and asking for the car again over the start line are back for Race AI** (the user's choice, after they had been taken out in v2.0.138). The driving code is v2.0.137's again. Nothing else changed; Flee the Cops still has Race AI.
+- Host tests pass. Not confirmed on a console.
+
 ## v2.0.138
 
 - **Race AI in a race drives as it did when it won, in v2.0.128** (the user: "hämta rival ai koden"). Compared line by line; what had come onto the car since is off while it drives a race: Stick to ground, Slides less (did nothing in v2.0.128, works since v2.0.130) and asking for the car again over the start line (v2.0.135; now our own driver has it for 5 s there again). On the road, and when you drive, the first two work as before.

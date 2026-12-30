@@ -16,7 +16,7 @@ static struct {
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
 
-static struct { uint32_t pid; int in, way, lost, held, away; } gr; /* Race AI, racers.h */
+static struct { uint32_t pid; int in, way, lost, held, away, again; } gr; /* Race AI, racers.h */
 
 /* the course. Number of points; 0 = there is none; -1 = cannot be read now */
 static int rc_read(void) {

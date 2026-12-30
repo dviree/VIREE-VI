@@ -24,7 +24,7 @@ static int gr_on(void) {
     }
     return gr.in > 0 && (ad.mode != AD_RACE || gr.lost < GR_TRIES);
 }
-static void gr_new(void) { gr.lost = gr.held = gr.away = 0; } /* a race begins; the way that held the last time stays */
+static void gr_new(void) { gr.lost = gr.held = gr.away = gr.again = 0; } /* a race begins; the way that held the last time stays */
 static int gr_ask(void) {
     uint64_t q[2], ai;
     uint32_t p[2];
@@ -35,7 +35,20 @@ static int gr_ask(void) {
     logmsg(no ? "WARN" : "OK", "race AI: asked for the rivals' own driving, %s, style 0x%x%s", gr_goal() ? "for the driver" : "for the car", style, no ? ": no answer" : "");
     return no;
 }
+/* The game takes the task out of the car over the start line of a rolling start (the console, v2.0.133: eight starts of nine on one course, 7 to 9 s after it was
+ * given, at the same place). It had the car before, so it is asked for again at once and every 800 ms for 5 s. Our own driver, who knew no road ahead yet, braked from 160 to
+ * 70 km/h there and drove into the others. 1 = asked */
+#define GR_NONE 0x224u
+static int gr_back(uint32_t kind, float v, unsigned long now) {
+    if (ad.mode != AD_RACE || kind != GR_NONE || !gr.held || gr.again >= 6 || rc_ended()) return 0;
+    if (!gr.again++) logmsg("INFO", "race AI: the game took it out of the car at %.0f km/h: asked for again", (double)v * 3.6);
+    ad.ap = 1; ad.aplost = 0; ad.apat = now - 400ul;
+    gr_ask();
+    return 1;
+}
 static void gr_held(float v) {
+    if (gr.again && ad.ap == 1) logmsg("OK", "race AI: has it again after %d", gr.again);
+    if (ad.ap == 2) gr.again = 0;
     if (ad.ap == 1) logmsg("OK", "race AI: the rivals' own driving is in the car (way %d), %.0f km/h", gr_goal(), (double)v * 3.6);
     if (++gr.held == 25) logmsg("OK", "race AI: it has held for %d looks (way %d), %.0f km/h", gr.held, gr_goal(), (double)v * 3.6);
 }
