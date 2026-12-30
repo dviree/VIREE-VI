@@ -6,7 +6,7 @@
  * a driver flee, its driveFlee. The roads chosen here are for when they have lost the player (2, 3), and when no police car near
  * has a driver, or that does not get the car away (all of it as the user wants it, 2026-12-29).
  * Before all that comes the Race AI (racers.h, gr_on; the user, 2026-12-30: "vid flee the cops så vill jag att race ska användas"): the driving that the
- * others in a race have, from one of the roads chosen here to the next. When the car does not keep it, or it does not get away, it goes as above.
+ * others in a race have, from one of the roads chosen here to the next. It stays all the way; only a car that never takes it goes as above.
  * The places are from the game's own program; each is checked by the id its code holds.
  */
 #define FL_STARS 0x06adb5f0u  /* GET_PLAYER_WANTED_LEVEL(ped) */

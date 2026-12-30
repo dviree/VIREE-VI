@@ -54,8 +54,15 @@ static void gr_held(float v) {
 }
 /* the other way from now on: whoever calls this asks again, or gives the car to our own driver first */
 static void gr_lost(uint32_t kind, const char *why) {
-    int long_ = gr.held >= 25;
+    int long_ = gr.held >= 25, had = gr.held > 0;
     gr.held = gr.away = 0;
+    if (ad.mode == AD_FLEE && had) { /* away from the police it stays (the user, 2026-12-30: "flee the cops med race ai"): with the other of its two styles */
+        ad.rlost = !ad.rlost;
+        logmsg("INFO", "race AI: away from the police it %s (task 0x%x): Race AI again, %s", why, kind, ad.rlost ? "the rivals' own style" : "Jason's style");
+        sc_ent(SC_VCLEAR, ad.car, 0, NULL);
+        ad.ap = 0; ad.aplost = 0;
+        return;
+    }
     if (ad.mode != AD_RACE) {
         ad.rlost++;
         logmsg("WARN", "race AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ad.mode == AD_FLEE ? ": the game's own flight and Speed it up (Jason)" : ": Speed it up (Jason) for this drive");

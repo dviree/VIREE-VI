@@ -1,8 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Auto Drive goes on to the waypoint when the police are after you**. It no longer turns into a flight by itself; **Flee the Cops** is its own button.
-- **Race AI in races has its helps back**: Stick to ground, Slides less, and it gets the car back at the start line when the game takes it.
+- **Speed in km/h beside the minimap**, now on by itself. Turn it off on the page **Game**.
+- **Flee the Cops drives with Race AI all the way**, no longer with other drivers in between.
 
 Not confirmed on a console yet.
 
@@ -35,7 +35,7 @@ Use **one** of them, not both:
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Heavier thunder rain, Coke Baggie, Manifesticks (3.1.0, ELF only) | | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Traction, stability and launch control, brake strength, driving times (ELF only) | | atef1995 ([Driving Overhaul](https://github.com/atef1995/gta6-driving-overhaul), GPL-3.0-or-later) |
-| Speedometer (ELF only, off by default) | | nvianin ([gta-vi-minimap-speedometer](https://github.com/nvianin/gta-vi-minimap-speedometer), MIT) |
+| Speedometer (ELF only) | | nvianin ([gta-vi-minimap-speedometer](https://github.com/nvianin/gta-vi-minimap-speedometer), MIT) |
 | Add Money (ELF only) | | James St-Pierre ([OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu), MIT) |
 | Racing lines in Auto Drive (ELF only) | | pancakeofwallst ([Formula GTA](https://github.com/pancakeofwallst/formulagta), GPL-3.0-or-later) |
 | Vehicle armour, Auto Drive, Unlimited Nitrous (ELF only) | | ACDevkit ([Kerosene](https://github.com/ACDevkit/Kerosene), MIT) and its contributors akarakalp, D-E-N-U |
