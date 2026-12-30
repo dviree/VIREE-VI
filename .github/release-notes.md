@@ -1,11 +1,12 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Easier to steer at speed**: with **Acceleration** above the car's own, the added power goes away in hard bends and slides and comes back on the straight.
-- **Slides less** now helps you as well, not only Auto Drive (page **Car**, on by default).
-- **Stick to ground** (page **Car**: Off, Light, Strong): the car is pressed down over crests and right after its wheels came off, for you and for Auto Drive. Jumps get shorter. Light by default.
+- **Rival AI on the road** (a test): the driving that the others in a race have, now also to your waypoint. Choose it under **Driving Type** in the phone menu or on the page **Drive**. If it does not hold, or gets no closer, Speed it up (Jason) takes over.
+- **The web page is in order**: Drive, Race, Car, Cheats, World, Game, Radio and Log. The car's cheats are on the page **Car**, money and the character on **Cheats**.
+- **Max Performance is gone** (Max Everything in the phone): it made cars hard to control. Its parts can still be chosen one by one.
+- **Fixed: Steering lock, Slide grip and Slides less** did not find the car's data and did nothing. They now look for it in another way.
 
-Not confirmed on a console yet.
+Rival AI in races has been confirmed on a console. The rest of this release has not.
 
 ## Download
 Use **one** of them, not both:

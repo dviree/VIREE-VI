@@ -15,11 +15,40 @@ static struct {
     float lock, slide[4], setl, sets[4]; /* as built, and as it was written; setl 0 = not written */
 } ha;
 static int ha_ok(float v, float lo, float hi) { return __builtin_isfinite(v) && v >= lo && v <= hi; }
+/* Which of a vehicle's blocks has the list is another number in each game update, and the one that match_builds.py took for it (0x10) was not it: "this vehicle
+ * has no such record" for every car (the console, v2.0.128). So every block of the car is looked at once, only read, until one has the handling in its list. */
+static uint64_t ha_in(uint64_t b, uint32_t *n, uint64_t *first) { /* the record in this block's list */
+    uint64_t list = 0, p[64], kind;
+    *n = 0; *first = 0;
+    if (!b || rd(sc.pid, b + 0x24, n, 4) || !*n || *n > 64 || rd(sc.pid, b + 0x28, &list, 8) || list < 0x10000 || list & 7 || list >> 47 || rd(sc.pid, list, p, *n * 8ul)) { *n = 0; return 0; }
+    for (uint32_t i = 0; i < *n; i++) {
+        if (p[i] < 0x10000 || p[i] & 7 || p[i] >> 47 || rd(sc.pid, p[i], &kind, 8)) continue;
+        if (!*first) *first = kind;
+        if (kind == sc.base + HA_KIND) return p[i];
+    }
+    return 0;
+}
+static int ha_block; static uint32_t ha_blockpid; /* 1 + the block's number, once it is known */
 static uint64_t ha_record(struct ent car) {
-    uint64_t b = ln_block(ln_obj(car), 0x40000, 0x0dbf7fc4, 0x10, 0x108), list = 0, p[64], kind;
-    uint32_t n = 0;
-    if (!b || rd(sc.pid, b + 0x24, &n, 4) || !n || n > 64 || rd(sc.pid, b + 0x28, &list, 8) || !list || rd(sc.pid, list, p, n * 8ul)) return 0;
-    for (uint32_t i = 0; i < n; i++) if (p[i] && !rd(sc.pid, p[i], &kind, 8) && kind == sc.base + HA_KIND) return p[i];
+    uint64_t obj = ln_obj(car), t = 0, s = 0, v[2], first, r;
+    uint32_t id = 0, m = 0, n;
+    uint16_t at[96];
+    if (ha_blockpid != sc.pid) { ha_blockpid = sc.pid; ha_block = 0; }
+    if (!obj || rd(sc.pid, obj + 0x9c, &id, 4) || (id & 0x3e0000) != 0x40000 || rd(sc.pid, sc.base + 0x0dbf7fc4, &m, 4) || !m || m > 1024 ||
+        rd(sc.pid, sc.base + 0x0dbf7fd0, &t, 8) || rd(sc.pid, sc.base + 0x0dbf7fe0, &s, 8) || !t || !s) return 0;
+    uint32_t most = m < 96 ? m : 96;
+    if (rd(sc.pid, t + 2ull * ((id & 0x1ffff) * m), at, 2 * most)) return 0;
+    if (ha_block) {
+        uint32_t c = (uint32_t)ha_block - 1;
+        return at[c] != 0xffff && !rd(sc.pid, s + 0x10ull * c, v, 16) && v[0] ? ha_in(v[0] + at[c] * v[1], &n, &first) : 0;
+    }
+    char say[200] = ""; size_t k = 0;
+    for (uint32_t c = 0; c < most; c++) {
+        if (at[c] == 0xffff || rd(sc.pid, s + 0x10ull * c, v, 16) || v[0] < 0x10000 || v[0] >> 47 || v[1] < 0x30 || v[1] > 0x10000) continue;
+        if ((r = ha_in(v[0] + at[c] * v[1], &n, &first))) { ha_block = 1 + (int)c; logmsg("OK", "handling: found in block 0x%x of the car, %u parts in its list", c, n); return r; }
+        if (n && first > sc.base && k < sizeof say - 40) k += (size_t)snprintf(say + k, sizeof say - k, " %x:%u,%llx", c, n, (unsigned long long)(first - sc.base));
+    }
+    if (ha.told < 10) logmsg("WARN", "handling: in none of the car's %u blocks; lists (block:parts,first kind):%s", most, k ? say : " none");
     return 0;
 }
 /* as built: only what still is as this wrote it, and only while the record is still one */
