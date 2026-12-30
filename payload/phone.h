@@ -268,8 +268,8 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
     s->bg = 0; s->embed = 1;
     snprintf(s->html, sizeof s->html, "<p align=\"%s\"><font face=\"$font30\" size=\"%d\" color=\"#%s\">%s</font></p>", align, size, color, c);
 }
-enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_RACER, PR_SEMI, PR_SPEED, PR_ACCEL, PR_ROAD, PR_DIRT, PR_STRONG, PR_STOPS, PR_STOP, PR_N };
-static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Race Driver", "Semi Auto", "Max Speed", "Max Acceleration", "Max Asphalt Handling", "Max Off-Road Handling", "Max Strength", "Max Brakes", "Stop" };
+enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_SPEED, PR_ACCEL, PR_ROAD, PR_DIRT, PR_STRONG, PR_STOPS, PR_STOP, PR_N };
+static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Max Speed", "Max Acceleration", "Max Asphalt Handling", "Max Off-Road Handling", "Max Strength", "Max Brakes", "Stop" };
 static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" }, { AD_LEON, "Leonida" }, { AD_RIVAL, "Rival AI" } };
 static const int PR_MONEY[2][3] = { { 100000, 10000, 50000 }, { 300000, 50000, 100000 } };
 /* the car's own five values, as the game shows them, and the brakes: on = as much as there is (the user, 2026-12-30). Strength is two settings */
@@ -294,7 +294,6 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
     case PR_GIVE: snprintf(s, n, "%s", way[g_way > 2 ? 1 : g_way]); return g_way != 0;
     case PR_FAIR: snprintf(s, n, "%s", g_fair ? "On" : "Off"); return g_fair != 0;
     case PR_RIVAL: snprintf(s, n, "%s", NR_L[g_rival < NR_LEVELS ? g_rival : 1].name); return g_rival != NR_NORMAL;
-    case PR_RACER: snprintf(s, n, "%s", RP[g_racer % RP_N].tag); return 0;
     case PR_SEMI: snprintf(s, n, "%s", g_semi ? "On" : "Off"); return g_semi != 0;
     case PR_SPEED: case PR_ACCEL: case PR_ROAD: case PR_DIRT: case PR_STRONG: case PR_STOPS: on = pr_full(r - PR_SPEED); snprintf(s, n, "%s", on ? "Max" : "Off"); return on;
     }
@@ -304,7 +303,7 @@ static int pr_value(int r, char *s, size_t n) { /* 1 = on: its box is green */
 static void ph_back(uint32_t color) { struct ph_slot *s = &ph.want[ph.nwant - 1]; s->bg = 1; s->num[5] = (float)color; } /* a box behind the text */
 static void ph_page(void) { /* as the source's: a head with a count, five rows, a bar beside them, what goes on, the buttons */
     static const char *const hint[PR_N] = { "X Start   O Back", "L/R Change   O Back", "X Start   O Back", "X Start   O Back", "X Start   O Back",
-        "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
+        "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Pick   X Do   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "L/R Change   O Back", "X Stop   O Back" };
     char v[64];
     int run = ad.mode != AD_OFF;
     if (ph.row < ph.top) ph.top = ph.row;
@@ -420,7 +419,7 @@ static void pr_keep(const char *key, uint32_t v) { char s[4]; snprintf(s, sizeof
 static void pr_typed(void) { /* the type that was chosen counts */
     if (!ph.type_at) return;
     ph.type_at = 0;
-    cfg_set("autodrive_type", ad_key(g_ad_type)); pr_keep("race_driver", g_racer);
+    cfg_set("autodrive_type", ad_key(g_ad_type));
     if (ad.mode != AD_OFF && !g_ad_ask) g_ad_ask = 4;
 }
 static void ph_press(uint32_t k, unsigned long now) {
@@ -434,7 +433,6 @@ static void ph_press(uint32_t k, unsigned long now) {
     case PR_GIVE: g_way = (g_way + (d < 0 ? 2u : 1u)) % 3u; pr_keep("give_way", g_way); return;
     case PR_FAIR: g_fair = !g_fair; pr_keep("fair_races", g_fair); return;
     case PR_RIVAL: g_rival = (g_rival + (d < 0 ? NR_LEVELS - 1u : 1u)) % NR_LEVELS; pr_keep("race_difficulty", g_rival); return;
-    case PR_RACER: g_racer = (g_racer + (d < 0 ? RP_N - 1u : 1u)) % RP_N; ph.type_at = now; return;
     case PR_SEMI: g_semi = !g_semi; pr_keep("semi_auto_drive", g_semi); return;
     case PR_SPEED: case PR_ACCEL: case PR_ROAD: case PR_DIRT: case PR_STRONG: case PR_STOPS: {
         int i = ph.row - PR_SPEED, on = !pr_full(i);

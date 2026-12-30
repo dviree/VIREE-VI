@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.132
+
+- **Races: Rival AI is the only driver** (the user: "i race så ska vi bara ha rival ai"). The choice of a Race Driver is gone from the web page and the phone; a `race_driver` in config.txt is always 3. Our own driver still gets a standing car going, and Speed it up (Jason) takes over when the game does not give the car to the Rival AI four times.
+- **Fixed: Rival AI was taken off while it led** (the user's log of v2.0.128, 17:23): started again in the middle of a race by a car that had spun, the course was read backwards, so the car seemed to leave it. The way it goes is told on the grid now and kept (`rc_knows`), and a car that is far from where it was looked for is looked for on the whole course (`rc_again`) before anybody loses it.
+- That log also has Rival AI going from last to first against rivals set to Hard (17:24:01 to 17:24:40), with Acceleration and Speed at Max and Max Performance turned on on the way.
+
 ## v2.0.131
 
 - **The car's cheats are off until they are turned on** (the user's wish): Strength was on from the start and is off now. A config.txt from before gets all of them turned off once (acceleration, speed, both kinds of handling, brakes, strength, tyres, unlimited nitrous); what is turned on after that stays on.

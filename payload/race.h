@@ -10,6 +10,7 @@
 
 static struct {
     int n, at, back, round, kind, moved, turns, off, goal, laps; uint32_t sum, type;
+    int astray, found;
     unsigned long look, sent, gone, asked, slow;
     int fw, on, away; float held; /* follow: the way he is asked (rc_follow), whether he has been on the course since, looks beside it, metres on it */
     float p[RC_MOST][2], z[RC_MOST];
@@ -46,6 +47,16 @@ static int rc_read(void) {
     return n;
 }
 #define RC(i) (rc.back ? rc.n - 1 - (i) % rc.n : (i) % rc.n) /* on a round course i may be past the end: the next lap */
+/* Which way a course goes, told by the car on its grid and kept: started again in the middle of a race, a car that had spun read it backwards, and the
+ * Rival AI, first by then, was taken off as "beside the course" (the console, v2.0.128) */
+static struct { uint32_t sum; int back; } rc_knows[8];
+static int rc_known(void) { for (int i = 0; i < 8; i++) if (rc_knows[i].sum == rc.sum) return rc_knows[i].back; return -1; }
+static void rc_learn(void) {
+    static int next;
+    for (int i = 0; i < 8; i++) if (rc_knows[i].sum == rc.sum) { rc_knows[i].back = rc.back; return; }
+    rc_knows[next].back = rc.back; rc_knows[next].sum = rc.sum; next = (next + 1) % 8;
+}
+static int rc_dir(float dir[2]) { uint64_t r[2]; uint32_t fn = gw_ahead(); if (!fn) return 0; if (sc_ent(fn, ad.car, 0, r)) return -1; memcpy(dir, r, 8); return 1; }
 /* where on it the car is. A course can cross itself and come back to its start: only a stretch ahead of the last place is looked at */
 static float rc_place(const float at[4], const float dir[2]) {
     int from = rc.at < 0 ? 0 : rc.at, best = from, end = rc.round && rc.at >= 0 ? from + rc.n : rc.n;
@@ -56,7 +67,8 @@ static float rc_place(const float at[4], const float dir[2]) {
             float x = rc.p[i][0] - at[0], y = rc.p[i][1] - at[1], d = gw_len(x, y), gx = rc.p[i + 1][0] - rc.p[i][0], gy = rc.p[i + 1][1] - rc.p[i][1];
             if (d < least - .01f) { least = d; side = gx * dir[0] + gy * dir[1]; }
         }
-        rc.back = side < 0.f;
+        int k = rc_known();
+        rc.back = k >= 0 ? k : side < 0.f;
         least = 1e9f;
     }
     for (int i = from; i < end && len < 400.f; i++) {
@@ -144,15 +156,28 @@ static int rc_near(const float at[4]) {
     }
     return 0;
 }
+/* not where it was looked for: the whole course again. The first time the way that the grid told, as a car can be turning round; then the way it drives */
+static int rc_again(const float at[4]) {
+    int was = rc.at, back = rc.back, goal = rc.goal, laps = rc.laps, slot = -1;
+    float dir[2];
+    uint32_t sum = rc.sum;
+    if (rc_dir(dir) != 1) return 0;
+    if (rc.found++) for (int i = 0; i < 8; i++) if (rc_knows[i].sum == sum) { slot = i; rc_knows[i].sum = 0; }
+    rc.at = -1;
+    float off = rc_place(at, dir);
+    if (off < 30.f) { rc_learn(); logmsg("INFO", "race: found again on the course, at %d of %d, %s", rc.at, rc.n, rc.back ? "read backwards" : "forwards"); return 1; }
+    if (slot >= 0) rc_knows[slot].sum = sum;
+    rc.at = was; rc.back = back; rc.goal = goal; rc.laps = laps;
+    return 0;
+}
 static int rc_go(const float at[4], unsigned long now) {
-    uint64_t r[2];
     float dir[2] = { 0.f, 1.f };
-    uint32_t fn = gw_ahead();
     rc.n = 0; rc.at = -1;
     if (rc_read() < 2) return 1;
-    if (fn && sc_ent(fn, ad.car, 0, r)) return -1;
-    if (fn) memcpy(dir, r, 8);
+    if (rc_dir(dir) < 0) return -1;
     float off = rc_place(at, dir);
+    if (off < 30.f && (rc.at <= rc.n / 20 || rc.at >= rc.n - 1 - rc.n / 20)) rc_learn(); /* the grid */
+    rc.astray = rc.found = 0;
     rc.moved = rc.turns = rc.off = rc.laps = 0; rc.gone = 0;
     ad.leads = 0; ad.leadto = 0;
     rc_way();
@@ -218,11 +243,8 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     }
     rc.gone = 0;
     if (rc.sum != was) {
-        uint64_t r[2];
         float dir[2] = { 0.f, 1.f };
-        uint32_t fn = gw_ahead();
-        if (fn && sc_ent(fn, ad.car, 0, r)) { rc.sum = 0; return 1; }
-        if (fn) memcpy(dir, r, 8);
+        if (rc_dir(dir) < 0) { rc.sum = 0; return 1; }
         rc_place(at, dir);
         if (rc.turns < 60) logmsg("INFO", "race: a new course, %d points, %s", rc.n, rc.back ? "read backwards" : "forwards");
         rc_send(at, v, now);
@@ -230,6 +252,9 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     }
     float off = rc_place(at, NULL);
     if (off > 60.f && rc.off++ < 10) logmsg("INFO", "race: %.0f m beside the course, at %d of %d", (double)off, rc.at, rc.n);
+    if (off > 60.f && v > 8.f && rc.moved && !ad.backing) {
+        if (++rc.astray >= 2) { rc.astray = 0; if (rc_again(at)) { gr.away = 0; rc_send(at, v, now); return 1; } }
+    } else rc.astray = 0;
     if (!rc.moved) { /* on the grid: the game holds the car; asked again so that it goes when it may */
         if (ad.own != 2 && nr_gone()) { /* the race is on, and it still stands: the cruise task, and from now on as anywhere else */
             logmsg("INFO", "race: the others are off and this car stands: the cruise task instead");

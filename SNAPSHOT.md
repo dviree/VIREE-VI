@@ -64,6 +64,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.132: races are Rival AI's only (`g_racer` always RP_RACER; the other rows of `RP` and `craft` in driver.cpp are still there, not offered, tested); `rc_knows`/`rc_learn`/`rc_again` in race.h: which way a course goes. Log of v2.0.128: first against Hard.
 - v2.0.131: the car's cheats (`CHEATS` in main.c) are off by default; a config.txt without `CHEATS_LINE` gets them turned off once.
 - v2.0.130 also: Max Performance removed at the user's wish (row 21 of HP_CFG stays as `max_performance`, always 0: FruitBasket's apps ask for every key and send by number); web page Drive, Race, Car (the car's cheats), Cheats (money, character), World, Game, Radio, Log.
 - v2.0.130: driving type Rival AI (`AD_RIVAL` 14 = Jason with `ad.rival`; `gr_on`, `GR_ROAD`, `ad.rlost` in racers.h); `ha_record` looks through all blocks of the car.

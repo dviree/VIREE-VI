@@ -146,7 +146,7 @@ static const struct { const char *key; uint32_t *v, least, most, own; const char
     { "auto_slide_grip", &g_ai_slide, 0, 1, 1, "1 = the car slides less, for you and for Auto Drive (slide grip x1.5 at least)" } };
 static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
 static uint32_t g_fair = 1; /* rubber.h: the others in a race get no help */
-static uint32_t g_racer; /* calls.h, RP: who drives the race */
+static uint32_t g_racer = 3; /* calls.h, RP: who drives the race: RP_RACER, Rival AI, and nobody else to choose (the user, 2026-12-30) */
 static uint32_t g_rival = 1; /* rubber.h: how fast they may be: 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard (easy: the user, 2026-12-29) */
 static uint32_t g_flee = 1; /* Auto Drive drives away from the police when there are stars */
 static uint32_t g_phone = 1; /* phone.h: phone_menu: VIREE VI in the game's phone, in the place of News */
@@ -214,7 +214,7 @@ static void config_defaults(void) {
     g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_baggie = 1; g_sticks = 1; g_thunder = 1;
-    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_rival = 1; g_racer = 0; g_sprint = 1; g_hotel = 1; g_flash = 2;
+    g_ad_type = ad_pick(-1); g_semi = 0; g_ad_kmh = 90; g_tx_flags = 0x110003; g_tx_kmh = 180; PL_MEASURED(); g_quiet = 0; g_cine = 1; g_phone = 1; g_way = 1; g_flee = 1; g_fair = 1; g_rival = 1; g_racer = 3; g_sprint = 1; g_hotel = 1; g_flash = 2;
     for (int i = 0; i < HP_N; i++) *HP_CFG[i].v = HP_CFG[i].own;
     for (int i = 0; i < RA_N; i++) *RA_CFG[i].v = RA_CFG[i].own;
     g_auto_update = 1;
@@ -262,7 +262,7 @@ static int config_save(void) {
                "# police_evasion: 1 = with stars Auto Drive drives away from the police first, then on\npolice_evasion=%u\n"
                "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
                "# race_difficulty: how fast the others in a race are. 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard; all but 3 turn the rubber banding off too\nrace_difficulty=%u\n"
-               "# race_driver: who drives a race for you. 0 AutoDrive Race, 1 Aggressive, 2 Speed it up Race, 3 Rival AI\nrace_driver=%u\n"
+               "# race_driver: always 3: the rivals' own driving\nrace_driver=%u\n"
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
                "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n"
                "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n"
@@ -343,7 +343,7 @@ static int config_load(void) {
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
         else if (!strcmp(p, "fair_races")) { g_fair = v != 0; missing--; }
         else if (!strcmp(p, "race_difficulty")) { g_rival = v > 4 ? 1 : v; missing--; }
-        else if (!strcmp(p, "race_driver")) { g_racer = v > 3 ? 0 : v; missing--; }
+        else if (!strcmp(p, "race_driver")) { g_racer = 3; missing--; }
         else if (!strcmp(p, "semi_auto_drive")) { g_semi = v != 0; missing--; }
         else if (!strcmp(p, "police_evasion")) { g_flee = v != 0; missing--; }
         else if (!strcmp(p, "give_way")) { g_way = v > 2 ? 2 : v; missing--; }
