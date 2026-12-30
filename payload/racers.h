@@ -60,7 +60,7 @@ static void gr_lost(uint32_t kind, const char *why) {
 static void rp_pid(void) { if (rp.pid != sc.pid) { memset(&rp, 0, sizeof rp); rp.pid = sc.pid; } }
 /* so many per cent more top speed and pull for the own car; 0 = as built. It stays in the car once told */
 static int rp_plus(float want) {
-    if (want > 0.f && want < 10.f * (float)MX_TOP) want = 10.f * (float)MX_TOP; /* the user's own setting is more */
+    if (want > 0.f && want < 10.f * (float)g_topup) want = 10.f * (float)g_topup; /* the user's own setting is more */
     rp_pid();
     if (rp.able && want <= 0.f) {
         if (sc_ent(SC_ABILITY, rp.me, sc_f(rp.was[0]), NULL) || sc_ent(SC_AGGR, rp.me, sc_f(rp.was[1]), NULL)) return 1;

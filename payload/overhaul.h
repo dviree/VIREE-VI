@@ -104,6 +104,6 @@ static int ov_stops(struct ov_run *r, float pedal, float v, double now, char *ou
     if (v * 3.6f > 2.f) { if (pedal < .3f) r->on = 0; return 0; }
     r->on = 0;
     if (now - r->from < .4) return 0;
-    snprintf(out, (size_t)size, "%.0f-0 km/h in %.1f m and %.2f s, brakes x%.2f", (double)r->v * 3.6, (double)r->d, now - r->from, (double)OV_STRENGTH[MX_BRAKES % 6]);
+    snprintf(out, (size_t)size, "%.0f-0 km/h in %.1f m and %.2f s, brakes x%.2f", (double)r->v * 3.6, (double)r->d, now - r->from, (double)OV_STRENGTH[g_brakes % 6]);
     return 1;
 }

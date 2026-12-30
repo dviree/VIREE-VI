@@ -532,7 +532,6 @@ static void web_car(int fd, const char *q) {
             uint32_t to = (uint32_t)(v[i] - '0');
             if (to > HP_CFG[i].most || to == *HP_CFG[i].v) continue;
             *HP_CFG[i].v = to;
-            if (HP_CFG[i].v == &g_max && to && g_st_pid && B3) g_va_ask = 1; /* the armour with it */
             cfg_set(HP_CFG[i].key, d);
         }
     if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "The game is not running"); return; }
