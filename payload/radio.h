@@ -45,7 +45,7 @@
 
 #include "station.h"
 
-static struct { uint32_t pid; int started, own_tv; unsigned long t0; } rdo; /* started: 1, 2 = as a station */
+static struct { uint32_t pid; int started, own_tv, list; unsigned long t0; } rdo; /* started: 1, 2 = as a station */
 
 /* The player finds out itself whether you sit in a vehicle, but only knows where to look on the
  * older build. On the newer one mode=car would stay silent for good. */
@@ -125,7 +125,49 @@ static void rd_status(char *out, size_t n) {
     close(s);
 }
 
-/* radio.txt of the player: our mode / volume, shuffle on, playing right away; other lines kept. */
+static uint32_t rd_had_shuffle(void) { /* what the player's own file says, on when it says nothing */
+    char l[80];
+    uint32_t on = 1;
+    FILE *f = fopen(XP_RADIO_DIR "/radio.txt", "r");
+    while (f && fgets(l, sizeof(l), f)) if (!strncmp(l, "shuffle=", 8)) on = l[8] != '0';
+    if (f) fclose(f);
+    return on;
+}
+/* the playlists: folders.txt, which the player writes at its start: how many, then k|songs|cover|name. It starts in the first one that has songs, and
+ * "folder k" takes it to another; each keeps its place. rdo.list = the one chosen here + 1, 0 = none yet */
+#define RD_LISTS 32
+struct rd_list { int k, songs; char name[48]; };
+static int rd_lists(struct rd_list *l) { /* only those with songs */
+    char b[160];
+    int n = 0;
+    FILE *f = fopen(XP_RADIO_DIR "/folders.txt", "r");
+    while (f && n < RD_LISTS && fgets(b, sizeof(b), f)) {
+        int k, s, c, at = 0;
+        if (sscanf(b, "%d|%d|%d|%n", &k, &s, &c, &at) < 3 || !at || k < 0 || k >= RD_LISTS || s < 1) continue;
+        b[strcspn(b, "\r\n")] = 0;
+        l[n].k = k; l[n].songs = s;
+        snprintf(l[n++].name, sizeof(l[0].name), "%.47s", !strcmp(b + at, "Custom") ? "No folder" : b + at);
+    }
+    if (f) fclose(f);
+    return n;
+}
+static int rd_list_now(const struct rd_list *l, int n) { for (int i = 0; i < n; i++) if (rdo.list && l[i].k == rdo.list - 1) return i; return 0; }
+/* to = its number among those with songs, or step on from the one that plays. -1 = there is none */
+static int rd_list_go(int to, int step) {
+    struct rd_list l[RD_LISTS];
+    char c[24];
+    int n = rd_lists(l);
+    if (!n || !rd_running()) return -1;
+    if (step) to = (rd_list_now(l, n) + step + n) % n;
+    if (to < 0 || to >= n) return -1;
+    snprintf(c, sizeof(c), "folder %d", l[to].k);
+    rd_cmd(c);
+    rdo.list = l[to].k + 1;
+    logmsg("OK", "radio: playlist %s, %d songs", l[to].name, l[to].songs);
+    return to;
+}
+
+/* radio.txt of the player: our mode / volume / shuffle, playing right away; other lines kept. */
 static void rd_write_txt(void) {
     char buf[2048], out[2400];
     size_t n = 0, o = 0;
@@ -136,11 +178,11 @@ static void rd_write_txt(void) {
     buf[n] = 0;
     o = (size_t)snprintf(out, sizeof(out),
                          "# Written by VIREE VI (config.txt: custom_radio, radio_volume, radio_mode)\n"
-                         "mode=%s\nvolume=%u\nautostart=1\n", rd_always() ? "always" : "car", g_radio_vol);
+                         "mode=%s\nvolume=%u\nautostart=1\nshuffle=%u\n", rd_always() ? "always" : "car", g_radio_vol, g_shuffle);
     for (char *l = buf; *l && o < sizeof(out) - 300;) {
         char *e = strchr(l, '\n');
         size_t len = e ? (size_t)(e - l) + 1 : strlen(l);
-        if (strncmp(l, "mode=", 5) && strncmp(l, "volume=", 7) && strncmp(l, "autostart=", 10) && l[0] != '#' &&
+        if (strncmp(l, "mode=", 5) && strncmp(l, "volume=", 7) && strncmp(l, "autostart=", 10) && strncmp(l, "shuffle=", 8) && l[0] != '#' &&
             len < 200) {
             memcpy(out + o, l, len);
             o += len;
@@ -148,7 +190,6 @@ static void rd_write_txt(void) {
         }
         l += len;
     }
-    if (!strstr(out, "\nshuffle=")) o += (size_t)snprintf(out + o, sizeof(out) - o, "shuffle=1\n");
     if ((f = fopen(XP_RADIO_DIR "/radio.txt", "w"))) { fwrite(out, 1, o, f); fclose(f); }
 }
 
@@ -206,6 +247,8 @@ static int rd_start(const char *why) {
         while (rd_running() && elapsed_ms() - t < 2000ul) usleep(50000);
     }
     rd_write_txt();
+    remove(XP_RADIO_DIR "/folders.txt"); /* the player writes it anew */
+    rdo.list = 0;
     if (station) { /* no tv.txt: the player gives the music to the code in the game */
         rdo.own_tv = 0;
         if (rd_our_tv()) remove(XP_RADIO_TV);

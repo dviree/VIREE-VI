@@ -1,10 +1,13 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Flee the Cops drives with Rival AI**, the same driving that the others in a race have. If the car does not keep it, the way it fled before takes over.
-- **R1 and L1 turn the page** in VIREE VI's menu in the phone.
+- **Radio: playlists.** Every folder with songs is one, and each keeps its place.
+- **Radio: shuffle** on or off.
+- **FGNG without its logo and name**: load **FGNG (no logo)** from Payload Manager instead of FGNG Community. Same frame generation; no logo at the start, no banner, no news. [Source](https://github.com/johnnybarroso/ps5-fgng-gta6-ppsa01547) (GPL-3.0; Swordpdf, bsk193, jamesst20, johnnybarroso), changes in `tools/fgng_quiet.py`.
+- **FGNG's QR code and tabs are gone from the game's menus.** Its settings are on port 8111 of your PS5. Turn it off on the page Game to have them back.
+- **Rival AI is called Race AI now.**
 
-Not confirmed on a console yet.
+The radio's are on the page Radio and in the app VI Radio (FruitBasket port12). Not confirmed on a console yet.
 
 ## Download
 Use **one** of them, not both:
