@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.133
+
+- **Flee the Cops drives with Rival AI** (the user: "vid flee the cops så vill jag att race ska användas"): the driving that the others in a race have, from one road away from the police to the next, whatever the driving type for the road is. When the car does not keep it, or it does not get away in 30 s, twice, the game's own flight and Speed it up (Jason) do it as before. Not confirmed on a console.
+- **R1 and L1 go a page on and back in the phone's menu**, round at the ends.
+
 ## v2.0.132
 
 - **Races: Rival AI is the only driver** (the user: "i race så ska vi bara ha rival ai"). The choice of a Race Driver is gone from the web page and the phone; a `race_driver` in config.txt is always 3. Our own driver still gets a standing car going, and Speed it up (Jason) takes over when the game does not give the car to the Rival AI four times.
