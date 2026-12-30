@@ -2,6 +2,19 @@
 
 What each release said when it came out.
 
+## v2.0.123
+
+- **Our own driver keeps off the verge in a race** (`Slice::verge`, `Weights::verge` in `payload/own/pilot.h`): in the user's log of v2.0.121 it went past slower cars 1.3 m over the road's edge at -1196, -60 (Little Cuba Run) and into a post, as in the log before. Driving beside the road cost a fifth of the usual when it was in a hurry. Now all that isn't road, but for where a practised racing line goes itself, costs its own share at speed while somebody is just ahead (alone on the course it uses the width as before). Outside races this goes for strips of up to 4.5 m between two parts of a road. Host test part 30 drives into the post with the code from before.
+- **Nitrous**: our own driver put it out and lit it again every 0.4 s, as the car was faster than the plan knew it could be. It holds for half a second through that, and after it went out it waits 0.6 s. Jason lit it nine times in 1.7 s: the same, with 1 s.
+- **Speed it up (Jason)** (`as_slows`, `payload/own/nitro.cpp`): the car is pushed back, 12 m/s2 at most, before somebody he would run into (more than 5 m/s2 of braking needed, straight ahead of him) and in front of a bend that takes more than nearly all of the car's grip. Nothing else of his driving is changed.
+- **Fewer drivers** (the user's wish): `RP` has three rows (0 AutoDrive Race, 1 Aggressive, 2 Speed it up Race), `ad_pick` two types (`racing`, `partner`); an old config.txt gets AutoDrive Race and AutoDrive 2.0. AutoDrive Race and Aggressive have what Formula GTA had: 3 to 5 % more top speed, and on a practised line nothing slows them that was only seen from afar.
+- **Speed it up Race** ("Speed" in the phone): Jason's driving with 10 % more top speed and pull, grip x2, the driver's ability and aggressiveness at 1, and without driving style bit 4, with which a car waits behind another before it goes round it (ViceHook's docs/DRIVING.md, given by the user).
+- **After a crash** (`rc_lead`, `payload/race.h`): in the log of v2.0.122 Jason stood still through six tries to ask him again (27 s). When he stands for 0.7 s after a crash our own driver has the car until 50 km/h.
+- **The edges of the practised courses** (`tools/race_lines.py`, `course::roomsOf`, `Slice::outside`): Formula GTA's tracks also have the road's width. At -1196, -28 on Little Cuba Run our driver was 2 to 5 m beside the road three times, as the ground looks like road there. With others who drive ahead it now costs twice what the verge does; past one who stands any way will do.
+- **Pushes past** (`Planner::shove`): in a race, held for 5 s behind cars that stand all over the road (28 s if there is room beside them), it drives on at up to 4 m/s against him, for 6 s.
+- **Grip** (`grip`) and **Top speed** (`top_speed`), engine power up to x5, and **Max Performance** (`max_performance`), after Kerosene (ACDevkit, MIT): grip presses the car down, (grip - 1) x 9.81 m/s2, full from 72 km/h, not in the air. Max Performance leaves the single settings as they are, so they count again when it is off; the armour that it fits stays on.
+- **Notifications** when a setting of the car or the driving helps changes, half a second after the last change, all in one.
+
 ## v2.0.122
 
 - **Race Driver** (`race_driver`, table `RP` in `payload/calls.h`): who drives a race is a setting of its own, on page Race and in the phone menu. The road's driving type (`autodrive_type`) no longer counts in a race, and changing another setting no longer changes the driver.

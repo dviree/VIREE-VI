@@ -15,6 +15,7 @@ struct as_in {
 };
 void as_begin(const struct own_trip *t, double now);          /* somebody sits in this car */
 void as_look(double now, const float at[2], const float nose[2], int slot); /* some times a second: the way (which of the game's routes; -1: none) and the others */
+float as_slows(void); /* after as_nitro: m/s2 to push the car back with, for a bend that he would miss or somebody he would run into */
 int  as_nitro(const struct as_in *in, int lit); /* every frame: 1 = nitrous now */
 #ifdef __cplusplus
 }

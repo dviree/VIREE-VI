@@ -111,12 +111,12 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear;
-#define HP_N 19
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_max;
+#define HP_N 22
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
-    { "engine_power", &g_power, 3, 0, "0 = the game's own, 1 = x1.25, 2 = x1.5, 3 = x2" }, { "sturdy_vehicle", &g_strong, 1, 1, "1 = axles hold, wheels stay on, the engine does not wear out" },
+    { "engine_power", &g_power, 5, 0, "0 = the game's own, 1 = x1.25, 2 = x1.5, 3 = x2, 4 = x3, 5 = x5" }, { "sturdy_vehicle", &g_strong, 1, 1, "1 = axles hold, wheels stay on, the engine does not wear out" },
     { "tyres_never_burst", &g_tyres, 1, 0, "1 = bullets and kerbs leave the tyres whole" }, { "seatbelt", &g_belt, 1, 1, "1 = never thrown off a bike or out through the windscreen" },
     { "auto_indicators", &g_ind, 1, 1, "1 = our own driver signals turns and lane changes" },
     { "brake_for_bends", &g_bend, 2, 1, "brakes for you before bends, along a race's course or the way to your waypoint: 0 = off, 1 = light, 2 = strong" },
@@ -128,7 +128,17 @@ static const struct { const char *key; uint32_t *v, most, own; const char *what;
     { "driving_times", &g_times, 1, 0, "1 = a notification with the time of each launch and each stop from over 95 km/h" },
     { "fast_reverse", &g_back, 2, 0, "you reverse faster: 0 = the car's own, 1 = up to about 60 km/h, 2 = up to about 90" },
     { "catch_slides", &g_tail, 2, 0, "when the back of the car slides out it is pushed back in: 0 = off, 1 = light, 2 = strong" },
-    { "gearbox", &g_gear, 1, 0, "0 = the car's own, 1 = sport: each gear is held longer, the more throttle the longer" } };
+    { "gearbox", &g_gear, 1, 0, "0 = the car's own, 1 = sport: each gear is held longer, the more throttle the longer" },
+    { "grip", &g_grip, 3, 0, "0 = the car's own, 1 = x1.5, 2 = x2, 3 = x3: the car is pressed onto the road, the faster the more" },
+    { "top_speed", &g_topup, 4, 0, "0 = the car's own, 1 = 10, 2 = 20, 3 = 30, 4 = 40 % more" },
+    { "max_performance", &g_max, 1, 0, "1 = engine x5, 40 % more top speed, grip and brakes x3, sturdy, tyres that never burst, whatever is set above" } };
+/* what counts: Max Performance leaves the settings themselves as they are */
+#define MX_POWER (g_max ? 5u : g_power)
+#define MX_BRAKES (g_max ? 5u : g_brakes)
+#define MX_GRIP (g_max ? 3u : g_grip)
+#define MX_TOP (g_max ? 4u : g_topup)
+#define MX_STRONG (g_max || g_strong)
+#define MX_TYRES (g_max || g_tyres)
 /* own/nitro.h: what belongs to Auto Drive in a race, set on the page Race */
 static uint32_t g_jn = 1;
 #define RA_N 1
@@ -241,14 +251,14 @@ static int config_save(void) {
                "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
                "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
                "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_baggie, g_sticks, g_thunder);
-    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0), partner (Speed it up, Jason), five (AutoDrive V), racer (AutoDrive Race) or follow\nautodrive_type=%s\n"
+    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0) or partner (Speed it up, Jason)\nautodrive_type=%s\n"
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n"
                "# police_evasion: 1 = with stars Auto Drive drives away from the police first, then on\npolice_evasion=%u\n"
                "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
                "# race_difficulty: how fast the others in a race are. 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard; all but 3 turn the rubber banding off too\nrace_difficulty=%u\n"
-               "# race_driver: who drives a race for you. 0 AutoDrive Race, 1 Aggressive, 2 Formula GTA, 3 the game's racers on Hard (test), 4 AutoDrive V, 5 Speed it up (Jason), 6 Follow\nrace_driver=%u\n"
+               "# race_driver: who drives a race for you. 0 AutoDrive Race, 1 Aggressive, 2 Speed it up Race\nrace_driver=%u\n"
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
                "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n"
                "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n"
@@ -291,7 +301,7 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 51 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 54 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -328,7 +338,7 @@ static int config_load(void) {
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
         else if (!strcmp(p, "fair_races")) { g_fair = v != 0; missing--; }
         else if (!strcmp(p, "race_difficulty")) { g_rival = v > 4 ? 1 : v; missing--; }
-        else if (!strcmp(p, "race_driver")) { g_racer = v > 6 ? 0 : v; missing--; }
+        else if (!strcmp(p, "race_driver")) { g_racer = v > 2 ? 0 : v; missing--; }
         else if (!strcmp(p, "semi_auto_drive")) { g_semi = v != 0; missing--; }
         else if (!strcmp(p, "police_evasion")) { g_flee = v != 0; missing--; }
         else if (!strcmp(p, "give_way")) { g_way = v > 2 ? 2 : v; missing--; }

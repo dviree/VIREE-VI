@@ -139,6 +139,23 @@ int main(int argc, char**) {
     const int alone = straight(0, 0, true), behind = straight(14, 28, true), none = straight(0, 0, false);
     printf("     frames with it: %d alone, %d behind somebody, %d without a course\n", alone, behind, none);
     CHECK(alone > 20, "a free straight: lit"); CHECK(!behind, "somebody right in front: not into him"); CHECK(!none, "no course: never");
+    // He goes on at full speed into a bend, and into the back of somebody: held back for what he would miss, and for nothing else.
+    const auto slows = [&](double v, double by, double d, double his) {
+        double best = 0, at = 0, most = 0;
+        w = World(), start(5, 0);
+        for (double s = 0; s < w.length(); s += 10) { w.s = s; const double m = may(); if (m > best) best = m, at = s; }
+        start(at, 0), w.v = v;
+        if (by > 0) w.cars.push_back({at + by, d, his});
+        for (int i = 0; i < 36; i++) { w.v = v; frame(); if (i > 11) most = std::max(most, double(as_slows())); }
+        return most;
+    };
+    const double free = slows(30, 0, 0, 0), into = slows(33, 45, 0, 0), past = slows(33, 45, 3.6, 0), same = slows(30, 14, 0, 29);
+    printf("     held back: %.1f on a free straight, %.1f into somebody, %.1f past him, %.1f behind one as fast\n", free, into, past, same);
+    CHECK(!free && into > 5 && !past && !same, "Jason is held back from somebody he would run into, and from nobody else");
+    double bend = 0; start(5, 0); w.v = 60; for (int i = 0; i < 400; i++) { w.v = 60; frame(); bend = std::max(bend, double(as_slows())); if (g_show && i % 20 == 0) printf("%d s %.0f d %.1f may %.1f slows %.1f\n", i, w.s, w.d, may(), as_slows()); }
+    CHECK(bend > 5, "and for a bend that he would miss");
+    w = World(), start(5, 0); double usual = 0; for (w.v = 20; w.t < 90;) frame(), usual += as_slows() / 40;
+    printf("     %.1f m/s taken off in 90 s of his usual driving\n", usual); CHECK(usual < 3, "his usual driving is left alone");
     CHECK(g_file.empty(), "nothing is written about the car");
     printf("FAILS: %d\n", fails);
     return fails != 0;

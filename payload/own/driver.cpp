@@ -66,7 +66,7 @@ struct Trip {
     Pos wp;
     double roadLeft = 0;
     bool gpsLost = false, race = false, over = false;  // over: not for people on foot
-    int craft = 0;                                     // 1: AutoDrive V: what racecraft.h knows, in a race; 2: AutoDrive Race: that, and nearer to what the car can do; 3: Formula GTA: on a practised line nothing slows it that was only seen from afar; 4: Aggressive: 2, and it pushes
+    int craft = 0;                                     // 1: AutoDrive V: what racecraft.h knows, in a race; 2: AutoDrive Race: that, nearer to what the car can do, and on a practised line nothing slows it that was only seen from afar; 4: Aggressive: 2, and it pushes
 };
 
 uint64_t bits(double value) { const float f = float(value); uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -139,6 +139,7 @@ std::vector<double> g_routeZ;
 double g_lookedAround = -9;
 
 int g_course = -1;               // which practised racing line g_route is; -1: none
+std::vector<course::Room> g_rooms;  // on a practised course: how far its road goes to both sides
 std::vector<double> g_pace;      // and how fast each point of it is taken, see pilot::Line
 // The pace of each point of a line that was made from g_route.
 void paceOf(pilot::Line* line) {
@@ -495,12 +496,21 @@ struct OwnDriver {
         trouble.comes = comesFromBehind(nose), trouble.passes = passesBy();
         if (t.race && !started) {
             const bool still = waits();
-            if (pose.v < 4 && (still || waited == 0)) return void((rescue.forget(g_clock), anchor = at, anchored = g_clock));
+            if (pose.v < 4 && (still || waited == 0)) return void((rescue.forget(g_clock), anchor = at, anchored = slowSince = g_clock));
             started = true;
             if (waited > 0) log("own driver: %s after %.1f s", g_clock - waited < kGrid ? "the car in front drives off" : "the car in front stands there", g_clock - waited);
         }
+        // In a race whoever stands in the way for long is pushed aside, when there is no other way past, or none that it finds: for 6 s, and then not again for 15 s, as he may
+        // not budge. (The console, v2.0.122: 17 s behind one car, to and fro.)
+        if (!t.race || flatDist(at, slowAt) > 20) slowAt = at, slowSince = g_clock, planner.shove = false;
+        if (!planner.shove && t.race && g_clock - slowSince > (wayPast(d) ? 28 : 5) && g_clock > nextShove && trouble.waits && std::fabs(pose.v) < 1.5 && trouble.gets < 8) {
+            planner.shove = true, nextShove = g_clock + 21, shoveAt = at;
+            if (notes++ < 300) log("own driver: somebody stands in its way at %.0f, %.0f: it pushes past", at.x, at.y);
+        } else if (planner.shove && flatDist(at, shoveAt) > 2) nextShove = g_clock + 21, shoveAt = at;  // he gives way
+        else if (planner.shove && g_clock > nextShove - 15) planner.shove = false;
+        if (planner.shove) rescue.forget(g_clock), trouble.tight = holdsBack = false;
         const bool was = rescue.on;
-        if (rescue.wanted(trouble) && !was && notes++ < 300)
+        if (!planner.shove && rescue.wanted(trouble) && !was && notes++ < 300)
             log("own driver has to get out of something at %.0f, %.0f, %.0f: %.1f m beside the line, %.0f degrees off its way, %.0f m free ahead and %.0f behind, kept by %s", at.x, at.y, at.z, d,
                 trouble.aside * 180 / kPi, trouble.ahead, trouble.behind, *plan.why ? plan.why : "nothing"), explainWay(), explainOthers(at), remember(at);
         if (was && !rescue.on && notes++ < 300) log("own driver is back on its way");
@@ -812,6 +822,18 @@ struct OwnDriver {
     }
 
     // On which side of the car there is room for it: 1 for the left, -1 for the right, and 0 for none.
+    // Whether there is room for it beside those who stand in front of it, on the course's road
+    bool wayPast(double d) const {
+        const double half = hands.car.width / 2;
+        for (double to = d - 9; to <= d + 9; to += 0.5) {
+            const pilot::Cells mine = pilot::cells(to - half, to + half);
+            bool free = true;
+            for (size_t i = 0; i < 4 && i < slices.size(); i++) free &= !(slices[i].solid & mine);
+            for (const pilot::Other& o : others) free &= std::fabs(o.vs) > 2 || o.s < -5 || o.s > 20 || std::fabs(o.d - to) > o.width / 2 + half + 0.2;
+            if (free) return true;
+        }
+        return false;
+    }
     double freeSide(double d) const {
         for (const double side : {d <= 0.5 ? 1. : -1., d <= 0.5 ? -1. : 1.}) {
             const double to = d + side * 3.2, half = hands.car.width / 2;
@@ -935,11 +957,18 @@ struct OwnDriver {
         // Only the next seconds count: further on it always slows down in its plan, as it hasn't seen the road there yet.
         const auto gains = [&](double seconds) { double most = 0; for (int k = 0; k * pilot::Plan::kTick <= seconds; k++) most = std::fmax(most, plan.v[size_t(k)]); return most - pose.v; };
         const auto brakes = [&](double seconds) { double most = 0; for (int k = 0; (k + 1) * pilot::Plan::kTick <= seconds; k++) most = std::fmax(most, (plan.v[size_t(k)] - plan.v[size_t(k) + 1]) / pilot::Plan::kTick); return most; };
-        if (boosting) boosting = may && told.gas > 0.3 && std::fabs(told.steer) < 0.25 && gains(2) > 0.5 && brakes(1.2) < 1.5;
-        else boosting = may && told.gas > 0.9 && std::fabs(told.steer) < (eager ? 0.18 : 0.1) && gains(3) > (eager ? 3 : 5) && brakes(eager ? 1.8 : 2.4) < 1 && pose.v > kBoostFrom;
+        if (boosting) {
+            // The car goes faster than the plan knew it could, so there is nothing to gain in it for a moment: that alone put it out every 0.4 s (the console, v2.0.121)
+            const bool must = !may || std::fabs(told.steer) > 0.35 || brakes(1.2) > 3, good = told.gas > 0.3 && std::fabs(told.steer) < 0.25 && gains(2) > 0.5 && brakes(1.2) < 1.5;
+            if (good) boostGood = g_clock;
+            boosting = !must && g_clock - boostGood < 0.5;
+            if (!boosting) boostRest = g_clock + 0.6;
+        } else if (g_clock < boostRest) return false;
+        else boosting = may && told.gas > 0.9 && std::fabs(told.steer) < (eager ? 0.18 : 0.1) && gains(3) > (eager ? 3 : 5) && brakes(eager ? 1.8 : 2.4) < 1 && pose.v > kBoostFrom, boostGood = g_clock;
         return boosting;
     }
     bool boosting = false;
+    double boostGood = 0, boostRest = 0;
 
     // For the log, when something went wrong.
     void explain() const {
@@ -981,9 +1010,9 @@ private:
     std::vector<pilot::Other> others;
     double known = 0, oncoming = 1e9, oncomingSeen = -99, lineSeen = -99, gpsSeen = -99;
     std::deque<std::pair<double, double>> speeds;  // when, and m/s: the last tenth of a second
-    double since = 0, metres = 0, nextSave = 0, watched = 0, hitAt = -9, stoodAt = -9, lastV = 0, anchored = 0, stopFrom = -1, stopSpeed = 0, nitrousAt = -99, wheelsAt = -99, nextWhy = 0;
+    double since = 0, metres = 0, nextSave = 0, watched = 0, hitAt = -9, stoodAt = -9, lastV = 0, anchored = 0, slowSince = 0, nextShove = 0, stopFrom = -1, stopSpeed = 0, nitrousAt = -99, wheelsAt = -99, nextWhy = 0;
     bool wheelsKnown = false;
-    Pos anchor;
+    Pos anchor, slowAt, shoveAt;
     int notes = 0;
 
     // What was seen across the road at one place of it. A single look can be wrong: something that the game doesn't name may just have driven there. So it looks
@@ -1007,7 +1036,7 @@ private:
     double forward = 0;
 
     void begin(const Trip& t, double d) {
-        on = true, owes = false, proven = g_controls.way, since = anchored = g_clock, metres = 0, frames = 0, noBrakes = strays = 0, hitAt = stoodAt = -9, lastV = pose.v, coords(t.vehicle, &anchor);
+        on = true, owes = false, proven = g_controls.way, nextShove = 0, since = anchored = slowSince = g_clock, metres = 0, frames = 0, noBrakes = strays = 0, hitAt = stoodAt = -9, lastV = pose.v, coords(t.vehicle, &anchor);
         same[0] = same[1] = same[2] = 0, hands.start(), rescue.forget(g_clock), hurry.is = 0, lost = nullptr;
         g_clearTasks = true;
         if (notes++ < 300) log("own driver on at %.0f km/h, %.1f m beside the GPS line: %s", pose.v * 3.6, d, g_controls.name(g_controls.way));
@@ -1442,7 +1471,7 @@ private:
         for (size_t i = 0; i < which.size(); i++) {
             const Scan& s = scans[which[i]];
             slices[i] = s.is, slices[i].solid = shifted(s.is.solid, by[i]), slices[i].maybe = shifted(s.is.maybe, by[i]), slices[i].paved = shifted(s.is.paved, by[i]);
-            if (g_now.craft == 3 && g_course >= 0) slices[i].maybe = 0;  // that line was driven: what is really there shows from nearby
+            if (g_now.craft > 1 && g_course >= 0) slices[i].maybe = 0;  // that line was driven: what is really there shows from nearby
             const pilot::Cells all = slices[i].solid | slices[i].maybe;
             edges[0].push_back(99), edges[1].push_back(99);
             for (int c = pilot::kMiddle + 5; c < pilot::kCells; c++) if (all >> c & 1) { edges[0].back() = (c - pilot::kMiddle) * pilot::kCell; break; }
@@ -1470,6 +1499,22 @@ private:
                 const double from = std::fmax(before, after) + 0.6;
                 (i * pilot::kSlice < kNear ? slices[i].solid : slices[i].maybe) |= side ? pilot::cells(-kAcross - 1, -from) : pilot::cells(from, kAcross + 1);
             }
+        }
+        // Beside the road, and on an island (one that goes on for two looks), something may stand that is only seen from 1 s away. The console, v2.0.121: past slower cars
+        // 1.3 m over the road's edge, into a post, twice at the same place. In a race that counts behind somebody (alone
+        // the car needs all of the width, and lost seconds a lap without it), and not where a practised line goes itself.
+        {
+            std::vector<pilot::Cells> gaps(slices.size());
+            for (size_t i = 0; i < slices.size(); i++) gaps[i] = !slices[i].known ? 0 : g_now.race ? ~slices[i].paved & pilot::cells(-kAcross, kAcross) : pilot::between(slices[i].paved);
+            for (size_t i = 0; i < slices.size(); i++) slices[i].verge = gaps[i] & ((i ? gaps[i - 1] : 0) | (i + 1 < gaps.size() ? gaps[i + 1] : 0));
+            // Where the course is known its edges are too, and the ground beside them often looks like road (the console, v2.0.122: at -1196, -28 on
+            // Little Cuba Run three times 1 to 2 m over the edge, and against what stands there).
+            for (size_t i = 0; i < slices.size() && !g_rooms.empty() && g_course >= 0 && g_course < 100; i++) {
+                const double s = std::fmin(double(i) * pilot::kSlice, line.length() - 1);
+                const course::Room* r = course::roomAt(g_rooms, line.at(s, 0), line.goes(s));
+                slices[i].outside = r ? pilot::cells(-kAcross - 1, -std::fmax(r->right, 1.4) - 0.01) | pilot::cells(std::fmax(r->left, 1.4) + 0.01, kAcross + 1) : 0;
+            }
+            if (!line.pace.empty()) for (pilot::Slice& s : slices) s.verge &= ~pilot::cells(-hands.car.width / 2, hands.car.width / 2);
         }
         for (const Found& f : found) mark(f);
         // Where a practised line goes, there is room for a car: what seems to stand on it is a ramp, or something that gives way (the console, v2.0.114: it
@@ -1595,6 +1640,7 @@ private:
     // Standing or nearly so, it feels its way: where rays as wide as the car meet nothing in front of it, nothing is in its way, whatever it took the road for. Unless
     // it then doesn't get on there.
     void touch(const Pos& at) {
+        if (planner.shove) return void(pushes = -1);  // it is to give way
         const Vec nose{std::cos(pose.nose), std::sin(pose.nose)};
         if (on && !rescue.on && told.gas > 0.4 && pose.v < 0.6) pushes = pushes < 0 ? g_clock : pushes;
         else pushes = -1;
@@ -2070,7 +2116,7 @@ void takeCourse() {
         return void(log("own driver: no practised racing line for this course: along the game's own; %.0f%% of it is learned", 100 * g_learned.known()));
     }
     g_learned.save(), g_learned.forget();
-    g_courseMany = g_route.size(), g_course = best;
+    g_courseMany = g_route.size(), g_course = best, g_rooms = course::roomsOf(race_lines::kTracks[best]);
     log("own driver: the course is %s: its practised racing line, %.1f m from the game's on average (Formula GTA)", race_lines::kTracks[best].name, off);
 }
 

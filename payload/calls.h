@@ -194,7 +194,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_RECKLESS 0x0018033cu /* flee.h: LPDFR's kReckless */
 #define AD_PT_USUAL 0x04199003u
 #define AD_PT_FLAGS 0x44180014u
-#define AD_FOLLOW 5       /* offered again (the user, 2026-12-29); in a race it follows the line on the map (race.h, rc_follow) */
+#define AD_FOLLOW 5       /* not offered any more; in a race it follows the line on the map (race.h, rc_follow) */
 #define AD_MAX 8          /* the same, asked for 120 m/s: not a speed the game itself asks for */
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
@@ -227,19 +227,18 @@ static struct {
 } ad;
 
 static int ad_type(const char *s) { for (int i = 0; i < 13; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
-/* only these five can be chosen (the user, 2026-12-29); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
-static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : t == AD_FIVE || t == AD_FOLLOW || t == AD_RACER ? (uint32_t)t : AD_RACING; }
+/* only these two can be chosen for the road (the user, 2026-12-30); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
+static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : AD_RACING; }
 #define AD_FAST(t) ((t) == AD_RACING || (t) == AD_FIVE || (t) == AD_RACER)
-/* who drives a race, chosen apart from the road's type (the user, 2026-12-30). craft: own.h; plus: per cent more top speed and pull for the own car (rubber.h's
- * NR_TOP): Formula GTA's (GPL-3) Verstappen mode has 3 to 5, "Hard" for the others is 10 */
-#define RP_N 7
-#define RP_FORMULA 2
-#define RP_GAME 3
+/* who drives a race, chosen apart from the road's type: these three (the user, 2026-12-30). craft: own.h; plus: per cent more top speed and pull for the own car
+ * (rubber.h's NR_TOP), RP_LINES = as Formula GTA (GPL-3), racers.h; "Hard" for the others is 10 */
+#define RP_N 3
+#define RP_LINES 255
+#define RP_JASON 2 /* Speed it up Race: Jason's driving with more car under him, see racers.h and helps.h */
 static const struct { const char *name, *tag; uint8_t type, craft, plus; } RP[RP_N] = {
-    { "AutoDrive Race", "Race", AD_RACER, 2, 0 }, { "Aggressive", "Rough", AD_RACER, 4, 0 }, { "Formula GTA", "Formula", AD_RACER, 3, 3 }, { "Game Racer (Hard), test", "Hard", AD_PARTNER, 0, 10 },
-    { "AutoDrive V", "V", AD_FIVE, 1, 0 }, { "Speed it up (Jason)", "Jason", AD_PARTNER, 0, 0 }, { "Follow", "Follow", AD_FOLLOW, 0, 0 } };
+    { "AutoDrive Race", "Race", AD_RACER, 2, RP_LINES }, { "Aggressive", "Rough", AD_RACER, 4, RP_LINES }, { "Speed it up Race", "Speed", AD_PARTNER, 0, 10 } };
 static uint32_t ad_chosen(void) { return ad.mode == AD_RACE && ad.rp ? RP[g_racer % RP_N].type : g_ad_type; }
-static int rp_plus(float want); static void rp_look(unsigned long now); static uint32_t rp_style(uint32_t usual); /* racers.h */
+static int rp_plus(float want); static void rp_look(unsigned long now); /* racers.h */
 static const char *ad_key(uint32_t t) { return AD[t < 13 ? t : 0].key; }
 static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || AD_FAST(t) ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
@@ -471,7 +470,8 @@ static int ad_task(void) {
         int no = 0;
         if (t != 4) {
             uint32_t folk = AD_FAST(ad.wants) ? 2u | 16u : 0; /* type racing: neither stops for people nor goes round them */
-            f = rp_style(AD_PT_FLAGS) & ~gone & ~folk;
+            if (ad.mode == AD_RACE && ad.rp == RP_JASON + 1) folk |= 4u; /* with it a car waits 9 s behind another before it goes round (ViceHook's docs/DRIVING.md, tried there in the game); without it goes past at once */
+            f = AD_PT_FLAGS & ~gone & ~folk;
             if (ad.mode != AD_RACE || ad.ap != 2) no = sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, 2, q[0], q[1], sc_f(ad.slow ? 40.f / 3.6f : 35.f), AD_PT_USUAL & ~gone & ~folk }, NULL);
         }
         no |= sc_call(SC_AUTO, (uint64_t[10]){ ad.car.a, ad.car.b, AD_HURRY, q[0], q[1], v, f }, NULL);
