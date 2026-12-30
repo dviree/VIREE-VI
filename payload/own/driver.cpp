@@ -20,10 +20,11 @@
 #include "racecraft.h"
 #include "wheels.h"
 #include "side_road.h"
+#include "stick.h"
 
 volatile int g_own_stop, g_own_state, g_own_turn;
 volatile float g_own_chase, g_own_grip = 1, g_own_dirt = 1, g_own_stops = 1;
-volatile uint32_t g_own_push;
+volatile uint32_t g_own_push, g_own_stick;
 volatile uint32_t g_own_line;
 
 namespace {
@@ -905,6 +906,8 @@ struct OwnDriver {
         return least;
     }
 
+    st_car stick = {};
+    double stickSaid = 0;
     // On every frame at the wheel and the pedals. `stop`: the trip is over, and it only has to come to a stop.
     void drive(const Trip& t, double dt, bool boosted, bool stop) {
         if (!on && !probing) return;
@@ -936,7 +939,13 @@ struct OwnDriver {
         if (!g_controls.tell(vehicle, told, holds)) return blame("the controls can't be told anything", false);
         const bool rolls = !blind && !rescue.on && g_frame.wheels && forward > 1.5 && g_clock - hitAt > 0.3;
         const double x = std::fmin(pose.v / 20, 1), times = g_frame.onRoad ? g_own_grip : g_own_dirt;
-        g_controls.press(rolls ? std::clamp(times - 1, 0., 2.) * 9.81 * x * x : 0, rolls && pose.v > 3 ? hands.car.stops * pilot::brakesGive(told.brake) : 0);
+        const double sticks = st_press(&stick, g_own_stick, g_frame.wheels, forward > 0.8 * pose.v ? float(pose.v) : 0, g_frame.velocity.z, g_clock);
+        const double presses = !blind && !rescue.on && g_clock - hitAt > 0.5 ? sticks : 0;
+        if (g_clock - stickSaid > 60) {
+            if (stick.frames && stickSaid > 0 && notes++ < 300) log("own driver: stick to ground: pressed in %d frames in the last minute, %.1f m/s2 at most; off its wheels %d times", stick.frames, double(stick.most), stick.hops);
+            stickSaid = g_clock, stick.frames = stick.hops = 0, stick.most = 0;
+        }
+        g_controls.press((rolls ? std::clamp(times - 1, 0., 2.) * 9.81 * x * x : 0) + presses, rolls && pose.v > 3 ? hands.car.stops * pilot::brakesGive(told.brake) : 0);
         watchAnswers(dt, odd || blind);
         if (!stop) stopFrom = -1;
         else if (stopFrom < 0) stopFrom = g_clock, stopSpeed = pose.v;
