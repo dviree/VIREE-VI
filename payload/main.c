@@ -111,12 +111,12 @@ static uint32_t g_ad_type = 10 /* AD_RACING */, g_ad_kmh = 90, g_tx_flags = 0x11
 static uint32_t g_sprint = 1; /* sprint.h */
 static uint32_t g_hotel = 1, g_flash = 2; /* trip.h: hotel_travel; auto_flash: 0 no, 1 the headlights, 2 the indicators too */
 /* helps.h: page Car, Driving help; the order is the web page's */
-static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong = 1, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_gone, g_dirt, g_lock, g_slide, g_stick = 1;
+static uint32_t g_launch = 1, g_corner = 1, g_bikes, g_wet = 1, g_power, g_strong, g_tyres, g_belt = 1, g_ind = 1, g_bend = 1, g_tc, g_sc, g_brakes, g_lc, g_revs = 1, g_times, g_back, g_tail, g_gear, g_grip, g_topup, g_gone, g_dirt, g_lock, g_slide, g_stick = 1;
 #define HP_N 26
 static const struct { const char *key; uint32_t *v, most, own; const char *what; } HP_CFG[HP_N] = {
     { "steady_launch", &g_launch, 2, 1, "steady launches: 0 = off, 1 = light, 2 = strong" }, { "steady_corner", &g_corner, 2, 1, "steady cornering: 0 = off, 1 = light, 2 = strong" },
     { "steady_bikes", &g_bikes, 1, 0, "1 = motorcycles too, half the push" }, { "steady_rain", &g_wet, 1, 1, "1 = up to half as much again in the rain" },
-    { "engine_power", &g_power, 5, 0, "0 = the game's own, 1 = x1.25, 2 = x1.5, 3 = x2, 4 = x3, 5 = x5" }, { "sturdy_vehicle", &g_strong, 1, 1, "1 = axles hold, wheels stay on, the engine does not wear out" },
+    { "engine_power", &g_power, 5, 0, "0 = the game's own, 1 = x1.25, 2 = x1.5, 3 = x2, 4 = x3, 5 = x5" }, { "sturdy_vehicle", &g_strong, 1, 0, "1 = axles hold, wheels stay on, the engine does not wear out" },
     { "tyres_never_burst", &g_tyres, 1, 0, "1 = bullets and kerbs leave the tyres whole" }, { "seatbelt", &g_belt, 1, 1, "1 = never thrown off a bike or out through the windscreen" },
     { "auto_indicators", &g_ind, 1, 1, "1 = our own driver signals turns and lane changes" },
     { "brake_for_bends", &g_bend, 2, 1, "brakes for you before bends, along a race's course or the way to your waypoint: 0 = off, 1 = light, 2 = strong" },
@@ -223,6 +223,10 @@ static void config_defaults(void) {
     g_pro_auto = 1;
 }
 
+/* the page Car, Cheats: all off until the user turns them on (the user, 2026-12-30) */
+#define CHEATS_LINE "# the car's cheats are off until you turn them on"
+static uint32_t *const CHEATS[] = { &g_power, &g_topup, &g_grip, &g_dirt, &g_brakes, &g_strong, &g_tyres, &g_nitrous };
+
 static int config_save(void) {
     pthread_mutex_lock(&g_cfg_mx);
     FILE *f = fopen(XP_CONFIG_PATH, "w");
@@ -282,7 +286,7 @@ static int config_save(void) {
                "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     fprintf(f, "# sprint_indoors: 1 = run in hotels, safe houses and shops (newer game update)\nsprint_indoors=%u\n"
                "# hotel_travel: 1 = fast travel into and out of three hotels, with the D-pad at their doors (newer game update)\nhotel_travel=%u\n\n", g_sprint, g_hotel);
-    fprintf(f, "# --- the vehicle you drive, after better-driving (newer game update) ---\n");
+    fprintf(f, "# --- the vehicle you drive, after better-driving (newer game update) ---\n" CHEATS_LINE "\n");
     for (int i = 0; i < HP_N; i++) fprintf(f, "# %s\n%s=%u\n", HP_CFG[i].what, HP_CFG[i].key, *HP_CFG[i].v);
     for (int i = 0; i < RA_N; i++) fprintf(f, "# %s\n%s=%u\n", RA_CFG[i].what, RA_CFG[i].key, *RA_CFG[i].v);
     fputc('\n', f);
@@ -301,13 +305,14 @@ static int help_key(const char *key, uint32_t v) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 54 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0;
+    int missing = (int)XP_GROUP_COUNT + 54 + RA_N, old_keys = 0, seen_wf = 0, old_st = 0, cheats = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
         char *eq, *p = line;
         while (*p == ' ' || *p == '\t') p++;
         if (strstr(p, "radio's wheel (test;")) old_st = 1; /* written up to v2.0.16 */
+        if (!strncmp(p, CHEATS_LINE, sizeof CHEATS_LINE - 1)) cheats = 1;
         if (*p == '#' || !(eq = strchr(p, '='))) continue;
         *eq = 0;
         for (char *e = eq - 1; e >= p && (*e == ' ' || *e == '\t'); e--) *e = 0;
@@ -366,6 +371,13 @@ static int config_load(void) {
     /* a config from before leonida_weather_fix: Markov was on by default there and would keep the fix resting */
     if (!seen_wf && g_markov) { g_markov = 0; logmsg("INFO", "weather_markov=0: Leonida's weather fix is the default now (set it to 1 again if you want it)"); }
     /* up to v2.0.16 the ELF itself wrote radio_station=0 when the game ended early: on again, once */
+    /* a file from up to v2.0.130: what was on there goes off, once */
+    if (!cheats) {
+        int on = 0;
+        for (unsigned i = 0; i < sizeof CHEATS / sizeof *CHEATS; i++) { on += *CHEATS[i] != 0; *CHEATS[i] = 0; }
+        if (on) logmsg("INFO", "the car's cheats: %d were on, all off now: turn on what you want (page Car, Cheats)", on);
+        old_keys = 1;
+    }
     if (old_st) {
         if (!g_station) { g_station = 1; logmsg("INFO", "radio_station=1: always on by default now (turn it off in the web UI if you don't want it)"); }
         old_keys = 1;
