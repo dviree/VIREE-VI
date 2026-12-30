@@ -174,7 +174,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="bar" style="margin-top:0"><button class="btn" onclick="car('race')">Drive the race</button><button class="btn sec" onclick="car('stop')">Stop</button></div>
     <div class="dim" id="racesay" style="margin-top:10px"></div>
     <div class="dim" style="margin-top:8px">Start the race in the game, sit on the grid and press Drive the race. Our driver follows the course. Touch the left stick, L2 or R2 to take over. Who drives is chosen below, also in the middle of a race; the driving type on the Car page is for the road.</div>
-    <div class="row"><label>Race Driver<small id="rdsay"></small></label><select id="rd" onchange="rdset()" style="width:44%;flex:none;text-overflow:ellipsis"><option value="0">AutoDrive Race</option><option value="1">Aggressive</option><option value="2">Speed it up Race</option></select></div>
+    <div class="row"><label>Race Driver<small id="rdsay"></small></label><select id="rd" onchange="rdset()" style="width:44%;flex:none;text-overflow:ellipsis"><option value="0">AutoDrive Race</option><option value="1">Aggressive</option><option value="2">Speed it up Race</option><option value="3">Rival AI</option></select></div>
   </div>
   <div class="card">
     <h2>Nitrous</h2>
@@ -260,7 +260,7 @@ function adtxt(){$('adt').textContent=ADT[$('ad_type').value]}
 async function money(a){try{await api('/api/car?c='+a+'&n='+(a=='cash'?Math.min(100000,$('mon').value):$('mon').value));$('mosay').textContent='…'}catch(e){$('mosay').textContent=e.message}}
 async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&way=${$('gw').value}&flee=${$('gf').value}&fair=${$('fr').value}&rival=${$('rv').value}&racer=${$('rd').value}&semi=${$('sa').value}&flash=${$('af').value}&quiet=${$('qs').value}&cine=${$('cn').value}&phone=${$('phm').value}&help=${HPK.map((k,i)=>$('hp'+i).value).join('')}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Error: '+e.message)}}
 document.querySelectorAll('[data-ra]').forEach(e=>e.onchange=async()=>{const k=e.dataset.ra;try{await api(`/api/race?k=${k}&v=${e.value}`,{method:'POST'});const c=cfg.find(x=>x.k==k);if(c)c.v=e.value}catch(x){toast('Error: '+x.message);loadCfg()}});
-const RDT=['Our own racing driver: learns the bends, attacks, and drives close to what the car can do. 3 to 5 % more top speed','As AutoDrive Race, and it pushes its way past rivals that drive the same way','The game\'s own driver in a race car: 10 % more top speed, twice the grip, and it brakes for bends and cars he would hit'];
+const RDT=['Our own racing driver: learns the bends, attacks, and drives close to what the car can do. 3 to 5 % more top speed','As AutoDrive Race, and it pushes its way past rivals that drive the same way','The game\'s own driver in a race car: 10 % more top speed, twice the grip, and it brakes for bends and cars he would hit','Test: the driving your rivals have in a race, on your car. If the game does not take it, Speed it up drives'];
 function rdtxt(){$('rdsay').textContent=RDT[$('rd').value]||''}
 function rdset(){rdtxt();car('set')}
 function adset(){adtxt();car('set')}

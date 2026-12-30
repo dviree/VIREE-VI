@@ -15,6 +15,8 @@ static struct {
     float p[RC_MOST][2], z[RC_MOST];
 } rc;
 
+static struct { uint32_t pid; int in, way, lost, held, away; } gr; /* Rival AI, racers.h */
+
 /* the course. Number of points; 0 = there is none; -1 = cannot be read now */
 static int rc_read(void) {
     static float b[RC_MOST][4];
@@ -97,7 +99,7 @@ static int rc_far(void) {
 }
 static int rc_send(const float at[4], float v, unsigned long now) {
     float to[4];
-    int i = rc_follow() ? rc_far() : rc_ahead(at, v), tries = ad.tries;
+    int i = rc_follow() || gr_on() ? rc_far() : rc_ahead(at, v), tries = ad.tries;
     to[0] = rc.p[RC(i)][0]; to[1] = rc.p[RC(i)][1]; to[2] = rc.z[RC(i)]; to[3] = 0.f;
     ad_target(to, at);
     ad.tries = tries;
@@ -154,7 +156,7 @@ static int rc_go(const float at[4], unsigned long now) {
     rc.moved = rc.turns = rc.off = rc.laps = 0; rc.gone = 0;
     ad.leads = 0; ad.leadto = 0;
     rc_way();
-    nr_rank(1);
+    nr_rank(1); gr_new();
     { /* in the middle of it: no grid, so standing still is being stuck (a log: 20 s behind a car) */
         float from = 0.f, left = 0.f;
         for (int i = 0; i + 1 < rc.n; i++) {
@@ -182,7 +184,7 @@ static int rc_lead(const float at[4], float v, unsigned long now) {
         ad.lead = ad.wants = 0; ad.nolead = now + 5000ul;
         ow_off();
         ad.ap = 0; ad.still = 0; rc.moved = 1;
-        logmsg("OK", "race: off at %.0f km/h: %s has it", (double)v * 3.6, AD[ad.type].name);
+        logmsg("OK", "race: off at %.0f km/h: %s has it", (double)v * 3.6, ad_who());
         rc_send(at, v, now);
         return 1;
     }
@@ -242,8 +244,10 @@ static int rc_tick(const float at[4], float v, unsigned long now) {
     rp_look(now);
     if (ad.backing) return 0;
     if (rc_holds(at, v, off, now)) return 1;
-    if (rc_follow()) {
-        if (rc_follow() == 1 && now - rc.sent > 1500ul && (rc.round || rc.goal < rc.n - 1) && rc_len(rc.at, rc.goal) < .5f * rc_len(rc.at, rc_far())) { rc_send(at, v, now); return 1; }
+    if (gr_on() && ad.own != 2 && off > 40.f) { if (++gr.away >= 4 && !ad.hit) { gr_lost(GR_TASK, "leaves the course"); rc_send(at, v, now); return 1; } }
+    else gr.away = 0;
+    if (gr_on() || rc_follow()) { /* they know the course: only a goal, where one was given, has to stay far ahead */
+        if ((gr_on() ? gr_goal() : rc_follow() == 1) && now - rc.sent > 1500ul && (rc.round || rc.goal < rc.n - 1) && rc_len(rc.at, rc.goal) < .5f * rc_len(rc.at, rc_far())) { rc_send(at, v, now); return 1; }
         return 0;
     }
     left = ad_dist(at, ad.to);

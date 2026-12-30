@@ -260,7 +260,7 @@ static int config_save(void) {
                "# police_evasion: 1 = with stars Auto Drive drives away from the police first, then on\npolice_evasion=%u\n"
                "# fair_races: 1 = the others in a race get no help from the game (no rubber banding)\nfair_races=%u\n"
                "# race_difficulty: how fast the others in a race are. 0 very easy, 1 easy, 2 medium, 3 normal, 4 hard; all but 3 turn the rubber banding off too\nrace_difficulty=%u\n"
-               "# race_driver: who drives a race for you. 0 AutoDrive Race, 1 Aggressive, 2 Speed it up Race\nrace_driver=%u\n"
+               "# race_driver: who drives a race for you. 0 AutoDrive Race, 1 Aggressive, 2 Speed it up Race, 3 Rival AI\nrace_driver=%u\n"
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
                "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n"
                "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n"
@@ -340,7 +340,7 @@ static int config_load(void) {
         else if (!strcmp(p, "driver_style")) { g_tx_flags = v & ~0x40000000u; if (!g_tx_flags || g_tx_flags & 16384) g_tx_flags = 0x110003; missing--; }
         else if (!strcmp(p, "fair_races")) { g_fair = v != 0; missing--; }
         else if (!strcmp(p, "race_difficulty")) { g_rival = v > 4 ? 1 : v; missing--; }
-        else if (!strcmp(p, "race_driver")) { g_racer = v > 2 ? 0 : v; missing--; }
+        else if (!strcmp(p, "race_driver")) { g_racer = v > 3 ? 0 : v; missing--; }
         else if (!strcmp(p, "semi_auto_drive")) { g_semi = v != 0; missing--; }
         else if (!strcmp(p, "police_evasion")) { g_flee = v != 0; missing--; }
         else if (!strcmp(p, "give_way")) { g_way = v > 2 ? 2 : v; missing--; }

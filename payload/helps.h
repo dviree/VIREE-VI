@@ -558,7 +558,7 @@ static void helps_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (hp.pid != pid) { if (hs.runs) { hs.stop = 2; pthread_join(hs.th, NULL); hs.runs = 0; } ov_pad = 0; ey.power.fn = 0; memset(&hp, 0, sizeof hp); hp.pid = pid; hp.next = now + 30000ul; hp.wait = now; }
     hs.mine = ad.mode == AD_OFF || ad.hands;
     hs.jason = sc.pid != pid || ad.type != AD_PARTNER || ad.own == 2 || ad.hands || ad.backing || ad.slow ? 0 : ad.mode == AD_WAY ? 1 : ad.mode == AD_RACE ? 2 : 0;
-    hs.races = ad.mode == AD_RACE && ad.rp == RP_JASON + 1;
+    hs.races = ad.mode == AD_RACE && RP_GAMES(ad.rp);
     hp_news();
     g_own_grip = HS_GRIP[hs.races && MX_GRIP < 2 ? 2 : MX_GRIP & 3]; g_own_dirt = HS_GRIP[hs.races && MX_DIRT < 2 ? 2 : MX_DIRT & 3]; g_own_stops = MX_BRAKES < 6 ? OV_STRENGTH[MX_BRAKES] : 1.f; g_own_push = hp.pid == pid ? hp.fn[HF_PUSH] : 0;
     if (sc.pid == pid && ad.mode != AD_OFF && ad.own == 2) {

@@ -1,9 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-Small fixes in the log; nothing changes in the game since v2.0.124.
-- **An update no longer looks like a crash**: the log said that the last run did not end cleanly after every update.
-- **The log names the right driver** when the car hits something in a race.
+- **Rival AI**, a fourth race driver (a test): your car asks the game for the same driving that your rivals have in a race. Choose it under **Race Driver** in the phone menu or on the web page. If the game does not let your car keep it, Speed it up drives that race instead, and the log says why.
 
 Not confirmed on a console yet.
 
