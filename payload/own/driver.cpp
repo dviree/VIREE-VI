@@ -556,7 +556,7 @@ struct OwnDriver {
         bool near = false;
         for (const pilot::Other& o : others) near |= std::fabs(o.s) < 9 && std::fabs(o.d - d) < 5;
         l.wall = g_clock - hitAt < every + 0.05 && !near;
-        l.spoilt = g_clock - hitAt < 4 || rescue.on || own_feet() || boosting || !strcmp(plan.why, "car") || std::fabs(plan.to) > 3 || !plan.ok;
+        l.spoilt = g_clock - hitAt < 4 || rescue.on || own_feet() || g_clock - nitrousAt < 1 || !strcmp(plan.why, "car") || std::fabs(plan.to) > 3 || !plan.ok;
         if (bends.look(line, l) && notes++ < 300) log("own driver: %s", bends.said);
     }
     // Whether it is about to be carried off the road: over the edge in 0.7 s, and well beside where it was to be by then.

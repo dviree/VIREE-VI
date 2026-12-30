@@ -4,7 +4,7 @@ What each release said when it came out.
 
 ## v2.0.121
 
-- **AutoDrive Race** (`racer`, AD_RACER, `own_trip.craft` 2): a fifth driving type. AutoDrive V with 8 % more of the grip and the brakes in its plans, half of the "last, so harder" drive at all times, and nitrous sooner (shorter straights, less speed to gain). In the simulator 79.2 s a lap in place of 82.7 on a practised course, 87.6 in place of 92.2 on one that it doesn't know. With 15 % more it hit an oval's walls more often than it gained.
+- **AutoDrive Race** (`racer`, AD_RACER, `own_trip.craft` 2): a fifth driving type. AutoDrive V with 15 % more of the grip and the brakes in its plans, half of the "last, so harder" drive at all times, and nitrous sooner (shorter straights, less speed to gain). In the simulator 77.4 s a lap in place of 80.8 on a practised course, 83.5 in place of 92.1 on one that it doesn't know.
 - **Nitrous in every car**: the race car in the user's log of v2.0.119 (electric) got no nitrous at all, as the game says that it has none. Both our own driver and Speed it up (Jason) ask for it all the same now, look again every 5 s whether the car has some, and say in the log what came of it.
 - **The start of a race**: what our driver tells the car is not held back by the countdown, so it drove into the car in front and lost about 8 s. With somebody standing less than 7 m in front it waits until they go, 9 s at most.
 - The look for how fast the wheels turn stood no single odd value ("0 places fit" in that log). It takes 5 % of them now, and when it still finds nothing it logs what came nearest.

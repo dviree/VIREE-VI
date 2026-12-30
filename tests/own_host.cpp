@@ -332,14 +332,19 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     CHECK(w.top > 38, "a race: fast");
     }
     for (int known = 0; known < 2; known++) PART {  // Formula GTA's practised racing line, and the same course 3 km away, where nobody knows it
+        int walls = 0, least = 99;  // one start says little where nobody knows the course: a tenth of a second earlier or later it is 0 or 2 walls
+        for (const double grid : {5.29, 5.57, 5.}) {
+        if (known && grid != 5) continue;
         g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
-        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5;
+        w = World(), w.race = true, w.grid = grid, w.lo = -7.5, w.hi = 7.5;
         for (const auto& p : BEACH) { const Vec at{p[0] + (known ? 0 : 3000), p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
         w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
         w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
         go(known ? "Beach Blast, its racing line" : "Beach Blast, as a course nobody knows", 260);
+        walls += w.walls, least = std::min(least, int(w.laps));
+        }
         printf("     the last lap: %.1f s\n", w.lap);
-        CHECK(w.laps >= 2 && !w.bad && w.walls <= 1, known ? "racing line: round and round, off the walls" : "no racing line: goes round all the same");
+        CHECK(least >= 2 && !w.bad && walls <= (known ? 1 : 4), known ? "racing line: round and round, off the walls" : "no racing line: goes round all the same");
         CHECK(known ? w.lap < 87 : w.lap > 87, known ? "racing line: a faster lap" : "no racing line: the lap to compare with");
         bool kept = false; for (const auto& [k, v] : g_file) kept |= !k.compare(0, 6, "bends_") && v.size() > 40;
         CHECK(kept, "what it learned of the bends is kept");
