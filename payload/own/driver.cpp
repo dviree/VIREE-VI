@@ -66,7 +66,7 @@ struct Trip {
     Pos wp;
     double roadLeft = 0;
     bool gpsLost = false, race = false, over = false;  // over: not for people on foot
-    bool craft = false;                                // AutoDrive V: what racecraft.h knows, in a race
+    int craft = 0;                                     // 1: AutoDrive V: what racecraft.h knows, in a race; 2: AutoDrive Race: that, and nearer to what the car can do
 };
 
 uint64_t bits(double value) { const float f = float(value); uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -345,7 +345,7 @@ private:
                 on[n].fn = kSetFloat, on[n].a[2] = keyOf(controls[i]), on[n].a[4] = way == kOther;
             }
         }
-        if (g_hasNitrous) n = 9, on[8].fn = kSetInt, on[8].a[0] = v.e[0], on[8].a[1] = v.e[1], on[8].a[2] = keyOf(kBoost);
+        n = 9, on[8].fn = kSetInt, on[8].a[0] = v.e[0], on[8].a[1] = v.e[1], on[8].a[2] = keyOf(kBoost);
         off[0].fn = kOverride, off[1].fn = kBrake;
         for (own_op& o : off) o.a[0] = v.e[0], o.a[1] = v.e[1];
         own_hold(on, n, off, way == kTaken ? 1 : way == kNativeBrakes ? 2 : 0);
@@ -433,7 +433,7 @@ struct OwnDriver {
         if (!g_controls.way || probing) return notGood = probing ? nullptr : badForTest(mine), findOut(t);
         if (!on) begin(t, mine.d);
 
-        planner.race = t.race && started;
+        planner.race = t.race && started, planner.eager = t.craft > 1 && planner.race;
         crafty = t.craft && planner.race, planner.feels = crafty && grips.sure;
         if (crafty && !astray && !joins) craft(mine);
         else line.gain.clear(), line.crest.clear(), bends.leave(), duel = {}, planner.push = 1, planner.lean = 0, planner.chase = 0;
@@ -492,8 +492,10 @@ struct OwnDriver {
         else if (!trouble.between && pose.v < 1.5 && trouble.ahead < 5.5 && trouble.behind < 5.5) trouble.between = freeSide(d);
         trouble.comes = comesFromBehind(nose), trouble.passes = passesBy();
         if (t.race && !started) {
-            if (pose.v < 4) return void((rescue.forget(g_clock), anchor = at, anchored = g_clock));
+            const bool still = waits();
+            if (pose.v < 4 && (still || waited == 0)) return void((rescue.forget(g_clock), anchor = at, anchored = g_clock));
             started = true;
+            if (waited > 0) log("own driver: %s after %.1f s", g_clock - waited < kGrid ? "the car in front drives off" : "the car in front stands there", g_clock - waited);
         }
         const bool was = rescue.on;
         if (rescue.wanted(trouble) && !was && notes++ < 300)
@@ -518,7 +520,7 @@ struct OwnDriver {
             if (i < slices.size() && slices[i].known && (~slices[i].paved & pilot::cells(std::fmin(edge, 0), std::fmax(edge, 0)))) duel.quit(g_clock), duel.news = nullptr;
         }
         // Behind, it drives nearer to what the car can do; a little at a time, and not right after it hit something.
-        const double chase = g_clock - hitAt < 5 ? 0 : std::clamp(double(g_own_chase), 0., 1.);
+        const double chase = g_clock - hitAt < 5 ? 0 : std::clamp(double(g_own_chase), planner.eager ? 0.5 : 0., 1.);
         planner.chase += std::clamp(chase - planner.chase, -0.05, 0.02);
         planner.push = duel.push, planner.lean = duel.lean;
         if (duel.news && notes++ < 300) log("own driver: %s", duel.news);
@@ -859,7 +861,7 @@ struct OwnDriver {
         bool holds = false;
         const bool blind = stop || !hands.has(g_clock);
         if (blind) told = {0, 0, stop ? 0.6 : 0.4}, holds = pose.v < 0.7;
-        else if (t.race && !started) told = {0, 1, 0};
+        else if (t.race && !started) told = waits() ? pilot::Pedals{0, 0, 0.5} : pilot::Pedals{0, 1, 0};
         else if (rescue.on) told = rescue.look(trouble, dt);
         else if (along() < -0.5) told = {0, 0, 0.6};
         else if (trouble.tight || holdsBack) told = {0, 0, 0.4};
@@ -880,6 +882,23 @@ struct OwnDriver {
     }
     bool stopsBadly(double speed) const { return stopFrom >= 0 && g_clock - stopFrom > 1.2 && speed > 3 && speed > stopSpeed - 2.5; }
 
+    // On the grid: what it tells the car is not held back by the countdown, so with somebody close in front it waits until they go. (The user's log of v2.0.119: into the
+    // car in front before the start, 8 s lost.)
+    bool waits() {
+        if (pose.v > 4) return false;
+        const Vec nose{std::cos(pose.nose), std::sin(pose.nose)};
+        bool stands = false;
+        for (const gps::Other& o : g_others) {
+            const Vec to = o.at - pose.at;
+            const double along = gps::dot(to, nose);
+            stands |= along > 0 && along - (o.length + hands.car.length) / 2 < 7 && std::fabs(gps::dot(to, gps::leftOf(nose))) < (o.width + hands.car.width) / 2 + 0.2 && gps::length(o.velocity) < 0.8;
+        }
+        if (stands && waited == 0) waited = g_clock, log("own driver: waits on the grid for the car in front");
+        return stands && g_clock - waited < kGrid;
+    }
+    static constexpr double kGrid = 9;
+    double waited = 0;  // since when
+
     // When Speed 4 ends, or the trip.
     void letGo(const char* why) {
         g_controls.letGo(vehicle);
@@ -896,12 +915,12 @@ struct OwnDriver {
     // A clear road ahead and the car straight on it: good for nitrous. Once lit it is held down as long as there is speed to gain and nothing to brake or to turn
     // hard for: a short press gains next to nothing.
     bool boosts() {
-        const bool may = on && !rescue.on && plan.ok && told.brake < 0.02 && g_clock - hitAt > 1;
+        const bool eager = planner.eager, may = on && !rescue.on && plan.ok && told.brake < 0.02 && g_clock - hitAt > 1;
         // Only the next seconds count: further on it always slows down in its plan, as it hasn't seen the road there yet.
         const auto gains = [&](double seconds) { double most = 0; for (int k = 0; k * pilot::Plan::kTick <= seconds; k++) most = std::fmax(most, plan.v[size_t(k)]); return most - pose.v; };
         const auto brakes = [&](double seconds) { double most = 0; for (int k = 0; (k + 1) * pilot::Plan::kTick <= seconds; k++) most = std::fmax(most, (plan.v[size_t(k)] - plan.v[size_t(k) + 1]) / pilot::Plan::kTick); return most; };
         if (boosting) boosting = may && told.gas > 0.3 && std::fabs(told.steer) < 0.25 && gains(2) > 0.5 && brakes(1.2) < 1.5;
-        else boosting = may && told.gas > 0.9 && std::fabs(told.steer) < 0.1 && gains(3) > 5 && brakes(2.4) < 1 && pose.v > kBoostFrom;
+        else boosting = may && told.gas > 0.9 && std::fabs(told.steer) < (eager ? 0.18 : 0.1) && gains(3) > (eager ? 3 : 5) && brakes(eager ? 1.8 : 2.4) < 1 && pose.v > kBoostFrom;
         return boosting;
     }
     bool boosting = false;
@@ -1901,7 +1920,7 @@ bool frame(Job* fore) {
     // Where it is, and what it does. 0 to 9 have their places.
     one(kCoords), one(kVelocity), one(kRotation), one(kForward), one(kWheels);
     for (const uint32_t c : {kSteering, kThrottle, kBrakes}) { own_op* o = one(kReadInput); o->a[2] = keyOf(c), o->a[3] = own_out(n - 1, 0); }
-    one(g_hasNitrous ? kNitrousOn : 0);
+    one(kNitrousOn);
     own_op* road = one(kOnRoad);
     place(road, 0, g_frame.at.x, g_frame.at.y, g_frame.at.z), road->a[2] = g_now.vehicle.e[0], road->a[3] = g_now.vehicle.e[1];
     if (!g_frames) road->fn = 0;
@@ -1946,7 +1965,7 @@ bool frame(Job* fore) {
     f.wheels = (g_ops[4].ret[0] & 0xff) != 0;
     f.reads = (g_ops[5].ret[0] & 0xff) && (g_ops[6].ret[0] & 0xff);
     f.steer = f.reads ? g_ops[5].out[0][0] : 0, f.gas = f.reads ? g_ops[6].out[0][0] : 0, f.brake = (g_ops[7].ret[0] & 0xff) ? g_ops[7].out[0][0] : 0;
-    f.nitrous = g_hasNitrous && (g_ops[8].ret[0] & 0xff);
+    f.nitrous = (g_ops[8].ret[0] & 0xff);
     if (g_frames) f.onRoad = (g_ops[9].ret[0] & 0xff) != 0;
     f.dt = dt;
     if (extra >= 0) g_extra = g_ops[extra], g_hasExtra = false;
@@ -2068,7 +2087,7 @@ const char* own_why(void) { return g_why; }
 void own_drive(const own_trip* t) {
     g_why[0] = 0, g_own_state = OWN_IDLE;
     g_now = Trip(), g_now.vehicle.e[0] = t->car[0], g_now.vehicle.e[1] = t->car[1], g_now.ped.e[0] = t->me[0], g_now.ped.e[1] = t->me[1];
-    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0, g_now.craft = t->craft != 0;
+    g_now.wp = {t->to[0], t->to[1], t->to[2]}, g_now.race = t->race != 0, g_now.over = t->over != 0, g_now.craft = t->craft;
     g_controls = Controls(), g_controls.id = t->id;
     g_course = -1, g_pace.clear();
     g_route.clear(), g_routeZ.clear(), g_routeSum = 0, g_nextRoute = 0, g_others.clear(), g_seen.clear(), g_carCount = 0;
@@ -2088,11 +2107,13 @@ void own_drive(const own_trip* t) {
         own_op o = {}, r = {};
         o.fn = kHasNitrous, o.a[0] = t->car[0], o.a[1] = t->car[1];
         g_hasNitrous = !frameFor(o, &r) && (r.ret[0] & 0xff);
-        if (g_hasNitrous) log("own driver: the car has nitrous");
+        log(g_hasNitrous ? "own driver: the car has nitrous" : "own driver: the car has no nitrous, the game says: asked for all the same");
     }
     g_controls.way = iniNumber("hands", 0, 0, Controls::kWays - 1), g_controls.flip = iniNumber("hands_flipped", 0, 0, 1) ? -1 : 1;
     g_own.newTrip();
-    double next = 0, nextState = 0, thought = 0, most = 0, top = 0, metres = 0;
+    double next = 0, nextState = 0, thought = 0, most = 0, top = 0, metres = 0, nextNitrous = g_clock + 5, litAt = 0, litFrom = 0;
+    int litNotes = 0;
+    bool lit = false, says = false;
     double reading = 0;
     int thinks = 0, noRoute = 0, waits = 0;
     bool said = false;
@@ -2138,7 +2159,25 @@ void own_drive(const own_trip* t) {
                 most = thought = reading = 0, thinks = waits = 0;
             }
         } else if (!frame()) own_wait(5);
-        g_controls.boosts = g_hasNitrous && g_own.boosts();
+        if (!g_hasNitrous && g_clock > nextNitrous) {  // it may get some once the race is on
+            nextNitrous = g_clock + 5;
+            own_op o = {}, r = {};
+            o.fn = kHasNitrous, o.a[0] = t->car[0], o.a[1] = t->car[1];
+            if (!frameFor(o, &r) && (r.ret[0] & 0xff)) g_hasNitrous = true, log("own driver: the car has nitrous now");
+        }
+        if (!g_hasNitrous && g_frame.nitrous) g_hasNitrous = true, log("own driver: the car has nitrous: it burns");
+        const bool lights = g_own.boosts();
+        g_controls.boosts = lights;  // a car that has none, as the game says (an electric one): asked for all the same, it costs nothing
+        const double goes = std::hypot(g_frame.velocity.x, g_frame.velocity.y);
+        if (lights && !lit && litNotes++ < 40) {
+            litAt = g_clock, litFrom = goes, says = !g_hasNitrous && litNotes <= 4;
+            if (g_hasNitrous) log("own driver: lights the nitrous at %.0f km/h", goes * 3.6);
+        }
+        if (says && (g_hasNitrous || !lights || g_clock - litAt > 1)) {
+            if (!g_hasNitrous && g_clock - litAt > 0.4) log("own driver: nitrous asked for at %.0f km/h, nothing burns: %+.1f m/s2", litFrom * 3.6, (goes - litFrom) / (g_clock - litAt));
+            says = false;
+        }
+        lit = lights;
         if (g_missed > 1500) { over(OWN_GAVE_UP, "the game does not answer"); break; }
     }
     g_own_turn = 0;

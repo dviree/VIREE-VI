@@ -1,8 +1,9 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **AutoDrive V learns new race courses**: drive a course through once, yourself or with Auto Drive, and it is saved. In the next race there, AutoDrive V has a racing line of its own for it.
-- **Auto Drive waits less after a crash**: about 1.5 seconds behind the car it hit, in place of up to 9.
+- **AutoDrive Race**, a fifth driving type: AutoDrive V that takes more in a race. Later on the brakes, faster through the bends, on the attack all the time.
+- **Nitrous**: Auto Drive now asks for it in every car, electric ones too, also where the game says that the car has none.
+- **The start of a race**: our driver no longer runs into the car in front of it on the grid; it waits until that one drives off.
 
 Not confirmed on a console yet.
 

@@ -174,7 +174,7 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  /* RydeMe's "hurry up" is 0x110003 (distrlct1/kerosene-convoy, a trace of the game's calls): without 128 and 16384. */
 #define AD_JOIN 0x40000000u
 #define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
-static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[12] = {
+static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[13] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
     { "aggressive", "aggressive", 1074528293u | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
     { "driver", "hurry up", 0, 0.f }, /* what ln_look read: g_tx_flags, g_tx_kmh */
@@ -185,7 +185,8 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
     { "own", "own driver", 0x44180014u, 0.f },
     { "racing", "AutoDrive 2.0", 0, 0.f }, /* AD_RACING */
-    { "five", "AutoDrive V", 0, 0.f } }; /* AD_FIVE */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
+    { "five", "AutoDrive V", 0, 0.f }, /* AD_FIVE */
+    { "racer", "AutoDrive Race", 0, 0.f } }; /* AD_RACER */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
 #define AD_GPS 0x4000000u
 /* Jason or Lucia at the wheel with the player in the back seat, read from the game by kazby (PartnerDrive, notes only, no
  * code): the same call as RydeMe's; as usual pace 2, 35 m/s; hurried pace 3, 80 m/s, sent right after the usual one */
@@ -198,6 +199,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
 #define AD_FIVE 11        /* AutoDrive V: the same, and in a race it learns the bends, attacks and defends (own/racecraft.h) */
+#define AD_RACER 12       /* AutoDrive Race (the user, 2026-12-30): AutoDrive V that drives nearer to what the car can do in a race */
 #define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver. Until it has the car the game's drives as the partner (the user's choice, v2.0.77; there it is the bold one with the racing setup) */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
 #define AD_TEST_KMH 60 /* AutoDriveUnlocked's kTestSpeed: until the steering test is done, once per console; in a race too */
@@ -215,7 +217,7 @@ static struct {
     unsigned long bend, next, since, still, moved, until, pushed, seen; int dumped, ap, apmoved, aplost, race; unsigned long aplast; float racewas; uint32_t pace; unsigned long apat, hit, brk;
     int rounded, blocked; uint32_t style; /* went round something at this stop; a car stood behind it; the task's style before ad_round */
     const char *why; /* what to say when it has stopped; NULL = you are there */
-    int wants, own, test, gave; /* wants: AD_OWN, AD_RACING or AD_FIVE, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
+    int wants, own, test, gave; /* wants: AD_OWN, AD_RACING, AD_FIVE or AD_RACER, 0 = the game's driver only; own: 1 = it runs, 2 = it has the car; test: it needs a straight road; gave: it gave up on this trip */
     int cine; /* cine.h: in the cinematic camera, in place of the game's own */
     int hands, taken; /* Semi Auto Drive: 1 = the player drives and it waits, 2 = the game still has to let the task go; how often */
     int leads; unsigned long leadto; /* so often because the game did not take his task; not handed over before leadto */
@@ -223,11 +225,11 @@ static struct {
     int near; /* hit: when it crashed, 0 = it drives again */
 } ad;
 
-static int ad_type(const char *s) { for (int i = 0; i < 12; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
-/* only these three can be chosen (the user, 2026-12-29); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
-static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : t == AD_FIVE || t == AD_FOLLOW ? (uint32_t)t : AD_RACING; }
-#define AD_FAST(t) ((t) == AD_RACING || (t) == AD_FIVE)
-static const char *ad_key(uint32_t t) { return AD[t < 12 ? t : 0].key; }
+static int ad_type(const char *s) { for (int i = 0; i < 13; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
+/* only these five can be chosen (the user, 2026-12-29); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
+static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : t == AD_FIVE || t == AD_FOLLOW || t == AD_RACER ? (uint32_t)t : AD_RACING; }
+#define AD_FAST(t) ((t) == AD_RACING || (t) == AD_FIVE || (t) == AD_RACER)
+static const char *ad_key(uint32_t t) { return AD[t < 13 ? t : 0].key; }
 static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || AD_FAST(t) ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 

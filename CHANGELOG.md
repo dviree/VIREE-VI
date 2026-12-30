@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.121
+
+- **AutoDrive Race** (`racer`, AD_RACER, `own_trip.craft` 2): a fifth driving type. AutoDrive V with 8 % more of the grip and the brakes in its plans, half of the "last, so harder" drive at all times, and nitrous sooner (shorter straights, less speed to gain). In the simulator 79.2 s a lap in place of 82.7 on a practised course, 87.6 in place of 92.2 on one that it doesn't know. With 15 % more it hit an oval's walls more often than it gained.
+- **Nitrous in every car**: the race car in the user's log of v2.0.119 (electric) got no nitrous at all, as the game says that it has none. Both our own driver and Speed it up (Jason) ask for it all the same now, look again every 5 s whether the car has some, and say in the log what came of it.
+- **The start of a race**: what our driver tells the car is not held back by the countdown, so it drove into the car in front and lost about 8 s. With somebody standing less than 7 m in front it waits until they go, 9 s at most.
+- The look for how fast the wheels turn stood no single odd value ("0 places fit" in that log). It takes 5 % of them now, and when it still finds nothing it logs what came nearest.
+
 ## v2.0.120
 
 - **AutoDrive V learns the courses that it has no racing line for** (`payload/own/learned.h`): in a race the place across the road is kept every 4 m along the game's line, whoever drives (`payload/own/learn.cpp`, from the thread of the driving helps), and how far the road goes to both sides where our own driver sees it. Kept in `/data/viree_vi/course_N.bin`, up to 32 of them. Once 92 % of a course was driven, the next race on it with AutoDrive V goes along the line through the road that bends least, 3.4 m off its edges. Where only the player or Jason drove, the edges are not known, and the line is theirs, evened out.

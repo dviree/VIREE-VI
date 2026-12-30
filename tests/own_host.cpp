@@ -16,15 +16,16 @@ using gps::Vec;
 static const uint64_t OUT = 0x7000000000ull;
 static bool g_show;
 static std::map<std::string, std::string> g_file;
-struct Other { double s, d, v; bool parked; double halts = 1e9; };  // halts: where he brakes, and stays
+struct Other { double s, d, v; bool parked; double halts = 1e9, from = 0; };  // halts: where he brakes, and stays; from: when he drives off
 static struct World {
     std::vector<Vec> way;            // the lane that the game's line is in; another one of the same direction at +3.7
     std::vector<double> at;          // m to each of its points
     std::vector<Other> cars;
     std::vector<Vec> folk;           // m along and beside: they stand there
     int ran = 0; double least = 99;  // over how many; the slowest it was near one
-    bool over = false, craft = true;
+    bool over = false; int craft = 1; int nitro = 0; double burnt = 0;  // nitro: 0 none, 1 it has some, 2 it has, but the game says no
     double hill = 0, lo = -4.5, hi = 7.5, holds = 13, stops = 13;
+    bool burns = false;
     double lap = 0, lapAt = 0; int laps = 0;
     int accept = 1, flip = 1; // which way of telling the car takes: 1 straight, 2 the script function
     int straight = 0, right = 0, lefts = 0, wrong = 0;  // frames with the indicators on
@@ -89,6 +90,7 @@ static void runHold(const std::vector<own_op>& l) {
         if (o.fn == 0x001b34f0) { if (o.a[0] != 0x40007 || o.flags != 5) w.bad++; found = true; }
         else if (o.fn == 0x00780790) { if (!found || o.flags != 1 || o.a[2] != 100 || o.a[3] != 1) w.bad++; found = false; if (w.accept == 1) told(uint32_t(o.a[1]) ? 0 : uint32_t(o.a[1] >> 32), asF(o.a[4])); }
         else if (o.fn == 0x07bda160) { if (o.a[0] != 0x3E || o.a[1] != 0x3F) w.bad++; if (w.accept == 2 && !o.a[4]) told(name(o.a[2]), asF(o.a[3])); }
+        else if (o.fn == 0x07bda250) w.burns = o.a[3] == 2;
         else if (o.fn && o.fn != 0x06cd4e20 && o.fn != 0x06cb0dc0 && o.fn != 0x07bda250) w.bad++;
     }
 }
@@ -120,6 +122,7 @@ static void step(double dt) {
         w.turns += (wants - w.turns) * std::min(1., dt / 0.12);
         // Less than no gas backs up, and the brakes stop it either way, as in the source's own test drive.
         const double pushes = w.gas >= 0 ? w.gas * 6.5 * (1 - v / 62) : w.v > -7 ? 4 * w.gas : 0, stops = (w.stops * std::max(w.brake, w.hand) + 0.02 * v) * dt;
+        if (w.burns && w.nitro) w.v += 5 * dt, w.burnt += dt;
         w.v += pushes * dt, w.v = w.gas == 0 && std::fabs(w.v) < stops ? 0 : w.v - std::copysign(std::min(stops, std::fabs(w.v)), w.v);
         if (w.hand > 0.5 && std::fabs(w.v) < 0.5) w.v = 0;
     }
@@ -134,7 +137,7 @@ static void step(double dt) {
         const Vec back = w.point(s, d > 0 ? w.hi - 0.2 : w.lo + 0.2); w.x = back.x, w.y = back.y;
     }
     for (Other& o : w.cars) {
-        if (!o.parked) { if (o.s > o.halts) o.v = std::max(o.v - 9 * dt, 0.); o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
+        if (!o.parked && w.t >= o.from) { if (o.s > o.halts) o.v = std::max(o.v - 9 * dt, 0.); o.s += o.v * dt; if (o.s > w.length()) o.s -= w.length(); }
         if (std::fabs(o.s - s) < 4.8 && std::fabs(o.d - d) < 1.9) {
             if (w.sinceHit > 45) { w.hits++; if (g_show) printf("%.1f HIT s %.0f d %.1f v %.1f his %.1f d %.1f\n", w.t, s, d, w.v, o.v, o.d); }
             w.sinceHit = 0; if (o.s > s) w.v = std::min(w.v, o.v - 0.5);
@@ -194,7 +197,8 @@ int own_ask(own_op* o, int n) {
         case 0x06be9460: q.ret[0] = 2; break;
         case 0x06a8d740: { float* a = out(q.a[2]), *b = out(q.a[3]); a[0] = -1, a[1] = -2.4f, a[2] = -0.7f, b[0] = 1, b[1] = 2.4f, b[2] = 0.8f; } break;
         case 0x06cd0b60: { const float f = 56; memcpy(q.ret, &f, 4); } break;
-        case 0x06cb55c0: case 0x06cc14d0: break;
+        case 0x06cb55c0: q.ret[0] = w.nitro == 1; break;
+        case 0x06cc14d0: q.ret[0] = w.nitro && w.burns; break;
         case 0x06c38560: if (q.a[0] != 0x1E) w.bad++; w.cleared++; break;
         case 0x06c4fd40: if (!car) w.bad++; w.cleared++; break;
         case 0x06a10cc0: q.ret[0] = q.a[0] < 0x600; break;
@@ -419,7 +423,7 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     }
     PART {  // AutoDrive 2.0: the same course without what AutoDrive V knows of racing
         g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
-        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = false;
+        w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = 0;
         for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
         w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
         w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
@@ -489,6 +493,41 @@ int main(int argc, char** argv) { // a number: only that part; a second argument
     g_feet = 0;
     CHECK(far[1] >= far[0] - 5 && far[1] > 300, "semi: R2: all the gas, and it steers through the bend");
     CHECK(far[2] < 100 && far[3] < 200, "semi: L2: it stands; the stick: it leaves the car alone");
+    }
+    PART {  // v2.0.119 on the console: into the car in front of it before the start
+        for (double from : {5., 9., 1e9}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            road({{600, 0}, {200, 0.6}, {600, 0}}), w.race = true, w.grid = 5, w.s = 60;
+            const Vec at = w.point(60, 0); w.x = at.x, w.y = at.y;
+            w.cars.push_back({69, 0, 30, false, 1e9, from});
+            go(from > 99 ? "on the grid: the car in front never goes" : "on the grid behind a car that goes later", from > 99 ? 40 : 20);
+            printf("     %.0f m, %.0f km/h at most\n", w.far, w.top * 3.6);
+            CHECK(!w.hits && !w.walls && !w.bad && w.far > 200, "it waits for him, and gets away");
+        }
+    }
+    PART {  // nitrous: the car has it, burns it though the game says that it has none, has none
+        double far[3];
+        for (int nitro : {0, 1, 2}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            road({{900, 0}, {200, 0.4}, {900, 0}}), w.race = true, w.grid = 5, w.craft = 2, w.nitro = nitro;
+            go("AutoDrive Race and nitrous", 26), far[nitro] = w.far;
+            printf("     nitrous %d: burnt %.1f s, %.0f m\n", nitro, w.burnt, w.far);
+            CHECK(!w.walls && !w.bad && (nitro ? w.burnt > 1 : w.burnt == 0), "on the road, and burns what it has");
+        }
+        CHECK(far[1] > far[0] + 30 && far[2] > far[0] + 30, "it helps");
+    }
+    PART {  // AutoDrive Race on a known course: sooner round than AutoDrive V
+        double lap[2] = {};
+        for (int i : {0, 1}) {
+            g_file.clear(), g_file["hands"] = "1", g_file["hands_flipped"] = "0";
+            w = World(), w.race = true, w.grid = 5, w.lo = -7.5, w.hi = 7.5, w.craft = i + 1;
+            for (const auto& p : BEACH) { const Vec at{p[0], p[1]}; w.at.push_back(w.way.empty() ? 0 : w.at.back() + gps::length(at - w.way.back())), w.way.push_back(at); }
+            w.at.push_back(w.at.back() + gps::length(w.way[0] - w.way.back())), w.way.push_back(w.way[0]);
+            w.x = w.way[0].x, w.y = w.way[0].y, w.nose = w.course = w.heading(1);
+            go(i ? "AutoDrive Race" : "AutoDrive V", 190), lap[i] = w.lap;
+            CHECK(!w.walls && !w.bad && w.lap > 60, "a lap without a wall"); printf("     %.1f s\n", w.lap);
+        }
+        CHECK(lap[1] < lap[0] - 1.5, "AutoDrive Race is sooner round");
     }
     printf("FAILS: %d\n", fails);
     return fails != 0;

@@ -55,7 +55,7 @@ private:
     double scale_ = 1, asked_ = -9, looked_ = -9;
     bool read_ = false;
     // the search
-    struct Seen { double sum = 0, squares = 0, off = 0; bool out = false; };
+    struct Seen { double sum = 0, squares = 0, off = 0, all = 0, allSquares = 0; int fits = 0, bad = 0; };  // all: whatever its scale, to say in the log what comes nearest
     std::vector<Seen> seen_;
     std::vector<uint8_t> raw_;
     int calm_ = 0, hard_ = 0;
@@ -104,6 +104,25 @@ private:
         at_ = checked_ = wrong_ = 0, tries_++, seen_.clear(), own_set("wheel_turns", "0");
     }
 
+    // What goes with the speed most evenly, whatever its scale: for the next look at it.
+    void nearest(double many) const {
+        char all[240] = "";
+        size_t n = 0;
+        double last = -1;
+        for (int i = 0; i < 6; i++) {
+            double least = 1e9;
+            int at = -1;
+            for (int k = 0; k < kN; k++) {
+                const Seen& s = seen_[size_t(k)];
+                const double mean = s.all / many, uneven = std::sqrt(std::max(s.allSquares / many - mean * mean, 0.)) / std::max(mean, 1e-9);
+                if (s.bad < 1000 && mean > 1e-3 && uneven > last && uneven < least) least = uneven, at = k;
+            }
+            if (at < 0 || n + 40 > sizeof all) break;
+            n += size_t(snprintf(all + n, sizeof all - n, " +%x (x%.3f, uneven %.3f)", kFrom + 4 * at, seen_[size_t(at)].all / many, least)), last = least;
+        }
+        own_log("INFO", "wheels: %d of them, tyres of %.2f m; nearest:%s", many_, r_[0], all);
+    }
+
     void search(const Now& is, double now) {
         const bool calm = wheels::calm(is), hard = !calm && (is.gas > 0.85 || is.brake > 0.35);
         if (!is.rolls || is.v < 8 || std::fabs(is.turns) > 0.1 || !(calm || hard) || now - looked_ < 0.12 || (hard && hard_ >= 400)) return;
@@ -115,12 +134,14 @@ private:
                 if (own_peek(p_[i] + uint64_t(o), &raw_[size_t(i * kSize + o)], std::min(2048, kSize - o))) return;
         for (int k = 0; k < kN; k++) {
             Seen& s = seen_[size_t(k)];
-            for (int i = 0; i < many_ && !s.out; i++) {
+            for (int i = 0; i < many_; i++) {
                 float w;
                 memcpy(&w, &raw_[size_t(i * kSize + kFrom + 4 * k)], 4);
                 const double is1 = std::fabs(double(w)) * r_[i] / is.v;
-                if (!std::isfinite(is1) || is1 > 20 || (calm && (is1 < 0.7 || is1 > 1.3))) s.out = true;
-                else if (calm) s.sum += is1, s.squares += is1 * is1;
+                if (!std::isfinite(is1) || is1 > 1e4) { s.bad += 1000; continue; }
+                if (calm) s.all += is1, s.allSquares += is1 * is1;
+                if (calm && (is1 < 0.7 || is1 > 1.3)) s.bad++;  // now and then one is in the air, or read a moment too late
+                else if (calm) s.sum += is1, s.squares += is1 * is1, s.fits++;
                 else s.off = std::max(s.off, std::fabs(is1 - 1));
             }
         }
@@ -133,16 +154,16 @@ private:
         const double many = double(calm_) * many_;
         for (int k = 0; k < kN; k++) {
             Seen& s = seen_[size_t(k)];
-            const double mean = s.sum / many;
-            if (s.out || mean < 0.85 || mean > 1.15 || std::sqrt(std::max(s.squares / many - mean * mean, 0.)) > 0.04) continue;
+            const double fits = std::max(s.fits, 1), mean = s.sum / fits;
+            if (s.bad > 0.05 * many || mean < 0.85 || mean > 1.15 || std::sqrt(std::max(s.squares / fits - mean * mean, 0.)) > 0.05) continue;
             if (few++ < 8 && n + 24 < sizeof all) n += size_t(snprintf(all + n, sizeof all - n, " +%x (%.3f, off by %.2f)", kFrom + 4 * k, mean, s.off));
             if (best < 0 || s.off > 1.1 * seen_[size_t(best)].off) best = k;
         }
         if (best < 0 || seen_[size_t(best)].off < 0.02) {  // none, or only copies of the speed
-            if (best < 0 || hard_ >= 400 || calm_ >= 2000) own_log("INFO", "wheels: how fast they turn is not found (%d places fit)%s", few, all), tries_++, seen_.clear();
+            if (best < 0 || hard_ >= 400 || calm_ >= 2000) own_log("INFO", "wheels: how fast they turn is not found (%d places fit)%s", few, all), nearest(many), tries_++, seen_.clear();
             return;
         }
-        at_ = kFrom + 4 * best, scale_ = seen_[size_t(best)].sum / many, checked_ = wrong_ = 0, seen_.clear();
+        at_ = kFrom + 4 * best, scale_ = seen_[size_t(best)].sum / seen_[size_t(best)].fits, checked_ = wrong_ = 0, seen_.clear();
         char t[40];
         snprintf(t, sizeof t, "%x %.3f", unsigned(at_), scale_), own_set("wheel_turns", t);
         own_log("OK", "wheels: %d of them, tyres of %.2f m; how fast they turn is at +%x, of %d places that fit:%s", many_, r_[0], at_, few, all);

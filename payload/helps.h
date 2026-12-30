@@ -175,7 +175,7 @@ static void *hs_thread(void *x) {
             as_begin(&t, now);
             memset(o, 0, sizeof *o);
             o[0].fn = HS_HASNITRO; o[0].a[0] = hs.car.a; o[0].a[1] = hs.car.b;
-            if (!own_ask(o, 1)) { has = (o[0].ret[0] & 0xff) != 0; if (has) logmsg("INFO", "nitrous: this car has it"); }
+            if (!own_ask(o, 1)) { int is = (o[0].ret[0] & 0xff) != 0; has = 1; logmsg("INFO", is ? "nitrous: this car has it" : "nitrous: the game says that this car has none (an electric one?): Jason asks for it all the same"); }
             continue;
         }
         if (!steady && !jason && !held && !cut && sent < 0 && ey.power.x == 1.f) { usleep(50000); continue; }
