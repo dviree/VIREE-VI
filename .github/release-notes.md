@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Speedometer beside the minimap** while you drive, in km/h or mph as the game is set. Turn it on under **Game** (`speedometer`); it is off by default. Newer game update only.
+- **Remove all cheats**: a button on the page **Car**, under Cheats. It turns off everything there at once, and Max Performance.
 
 Not confirmed on a console yet.
 

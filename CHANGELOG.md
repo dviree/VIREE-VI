@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.137
+
+- **Remove all cheats** (the user), a button under the car's cheats on the page Car: everything in `CHEATS` goes off at once, Max Performance too (`/api/car?c=nocheats`). The driving helps, and armour that is fitted, stay.
+- Host tests pass.
+
 ## v2.0.136
 
 - **Speedometer beside the minimap** (the user: "minimalist speedometer"; `speedometer`, page Game, off by default), after gta-vi-minimap-speedometer by nvianin (MIT): the game's own altimeter shows the speed in anything that is no aircraft, km/h or mph as the game is set. A small piece of code (`asm/speed.s`) in the game's update of the minimap writes the text on the game's own thread; the ELF asks for the speed (the driving helps know it already) and looks for the arrow beside the number, which is hidden when it is found. When the ELF says nothing more, the altimeter goes back to the game by itself.

@@ -564,6 +564,18 @@ static void web_car(int fd, const char *q) {
             if (HP_CFG[i].v == &g_max && to && g_st_pid && B3) g_va_ask = 1; /* the armour with it */
             cfg_set(HP_CFG[i].key, d);
         }
+    if (!strcmp(c, "nocheats")) { /* all of CHEATS off, with or without a game; the armour that is on the car stays */
+        int n = 0;
+        for (unsigned k = 0; k < sizeof CHEATS / sizeof *CHEATS; k++) {
+            if (!*CHEATS[k]) continue;
+            *CHEATS[k] = 0; n++;
+            for (int i = 0; i < HP_N; i++) if (HP_CFG[i].v == CHEATS[k]) cfg_set(HP_CFG[i].key, "0");
+            for (int i = 0; i < RA_N; i++) if (RA_CFG[i].v == CHEATS[k]) cfg_set(RA_CFG[i].key, "0");
+        }
+        logmsg("INFO", "web: all cheats of the car off, %d were on", n);
+        web_text(fd, 200, n ? "All car cheats are off" : "No car cheat was on");
+        return;
+    }
     if (strcmp(c, "set") && !g_st_pid) { web_text(fd, 400, "The game is not running"); return; }
     if (strcmp(c, "set") && g_build != 3) { web_text(fd, 400, "Not for this version of the game"); return; }
     if (!strcmp(c, "armour")) g_va_ask = 1;
