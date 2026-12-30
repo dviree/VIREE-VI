@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find places of the older game build in the newer one. Only reads both files.
 
-  python3 match_builds.py eboot-002.bin eboot-003.bin [--npc | NAME=older data RVA ...]
+  python3 match_builds.py eboot-002.bin eboot-003.bin [--npc | NAME=older data RVA ... | NAME=@older code RVA ...]
 
 Both are decrypted eboot.bin files; the older one may also be only its code from RVA 0 (payload/dump.c).
 Code: 8-byte pieces around the place are looked for in the newer code and vote for the distance moved. Data: every
@@ -125,8 +125,9 @@ def main():
         CODE, DATA = npc_targets()
         SHOW = ()
     elif sys.argv[3:]:    # only these, with two controls
-        ask = {k: int(v, 16) for k, v in (x.split('=') for x in sys.argv[3:])}
-        CODE, SHOW = {}, tuple(ask)
+        given = [x.split('=') for x in sys.argv[3:]]
+        ask = {k: int(v, 16) for k, v in given if v[0] != '@'}
+        CODE, SHOW = {k: int(v[1:], 16) for k, v in given if v[0] == '@'}, tuple(ask)
         DATA = {**{k: v for k, v in DATA.items() if 'G_TIME' in k or 'frame lock' in k}, **ask}
     a, va = text(sys.argv[1], True)
     b, vb = text(sys.argv[2])
@@ -147,6 +148,10 @@ def main():
     for n, r in CODE.items():
         m = moved(a, b, r)
         print(n, f'{r:x} ->', ' '.join(f'{x:x}:{c}' for x, c in m) or 'not found')
+        if sys.argv[3:] and not npc:
+            print('  old', a[r:r + 160].hex())
+            if m:
+                print('  new', b[m[0][0]:m[0][0] + 160].hex(), flush=True)
         if npc and n == 'NPC hook':
             for q, votes in m:
                 if 0 <= q <= len(b)-5 and b[q] == 0xe9:

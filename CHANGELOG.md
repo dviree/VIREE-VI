@@ -2,6 +2,13 @@
 
 What each release said when it came out.
 
+## v2.0.127
+
+- **Leonida, a third driving type** (the user's wish: Leonida Menu v0.7.1's Auto-drive as another way to drive). Read in its ELF: it calls the game's TASK_VEHICLE_DRIVE_TO_DESTINATION (0xEBCABA7C80DBE5F2: driver, vehicle, place, 50 m/s, style 0x104083, 1, 10, 10, 0, 0). `payload/leon.h` makes the same call; the function is looked up by its id in the running game. None of its code is used. Speed (80 to 432 km/h) and style (by the rules, hurried, as Jason) on the page Car, nitrous on straights as a switch of its own. Helped loose when it stands; when it does not get off three times, or the function is not there, the usual way to the waypoint with the same style. In races the Race Driver drives as before.
+- `asm/calls.s`: with +40 = 1 the arguments +50 and +58 are 10 and 0 (that call has 13).
+- **Unlimited Nitrous** (`unlimited_nitrous`, off by default; as Kerosene has it, MIT): fits the game's nitrous to a vehicle that has none and keeps it full; what it gave is taken back when it is turned off or the vehicle is left.
+- `tools/match_builds.py`: `NAME=@RVA` looks for code, too (for the steering lock).
+
 ## v2.0.126
 
 - **Rival AI, a fourth race driver** (the user's wish): the driving that the others in a race have (task 0x1df), on the player's car, with style 0 as theirs. `tools/find_race_task.py`, run by the user on their own eboot, found the two script functions that make it: 0x1F53806E0A62C08E puts it in the car, 0xCAB5B4FC7CB24446 gives it to the driver with a goal. The first is tried first; when it does not hold, stands still or leaves the course, the other; after four, Speed it up's for the rest of that race (`gr_*` in `payload/racers.h`). More car under him as in Speed it up Race. Both functions are called only where they are known to be. Whether the game lets the player's car keep it isn't known.

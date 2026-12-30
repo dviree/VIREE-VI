@@ -3,7 +3,8 @@
 #   CTL   +0 u16 state: 1 asked (the ELF), 2 running, 3 done (the game)   +2 u16 1: the stick or a trigger was pressed, 2: the stick; the buttons' own bits
 #         +4 u32 the function's RVA, 0 = the vehicle's part list (0 when it has none)   +8 u64 PADR's own way on
 #   ARGS  48 bytes: arguments +00 .. +30, the first 16 are the answer afterwards
-#   TAIL  4 x u32: arguments +30, +38, +40, +48   (+50 is always 7.5 and +58 -1.0; with +30 = 8, the mission flee (payload/flee.h), -1.0 and 1)
+#   TAIL  4 x u32: arguments +30, +38, +40, +48   (+50 is 7.5 and +58 -1.0; with +30 = 8, the mission flee
+#         (payload/flee.h), -1.0 and 1; with +40 = 1, Leonida Menu's drive (payload/leon.h), 10.0 and 0; +60 is always 0)
 #   PADBLK u32: buttons that the game does not get
 # No numbers are read out of the code: the console cannot (v2.0.25).
         .intel_syntax noprefix
@@ -20,18 +21,26 @@ _start: cmp  word ptr [rip + CTL], 1
         pop  rcx
         lock cmpxchg word ptr [rip + CTL], cx
         jne  9f
-        sub  rsp, 0x90                  # rbp-0x90 the call, -0x70 its arguments, -0x10 the answer
+        push rax                        # rbp-0x90 the call, -0x70 its arguments, -0x10 the answer: 0x90 bytes
+        push rax
+        add  rsp, -0x80
         lea  rsi, [rip + ARGS]
         lea  rdi, [rbp - 0x70]
-        mov  ecx, 12
-        rep movsd
-        pmovzxdq xmm0, qword ptr [rip + TAIL]
-        movups xmmword ptr [rbp - 0x40], xmm0
-        pmovzxdq xmm0, qword ptr [rip + TAIL + 8]
-        movups xmmword ptr [rbp - 0x30], xmm0
+        push 12
+        pop  rcx
+        rep movsd                       # rdi is rbp-0x40 now
+        lea  rdx, [rip + TAIL]
+        pmovzxdq xmm0, qword ptr [rdx]
+        movups xmmword ptr [rdi], xmm0
+        pmovzxdq xmm0, qword ptr [rdx + 8]
+        movups xmmword ptr [rdi + 0x10], xmm0
         mov  eax, 0x40f00000            # 7.5
         mov  ecx, 0xbf800000            # -1
-        cmp  dword ptr [rip + TAIL], 8
+        cmp  dword ptr [rdx + 8], 1
+        jne  8f
+        mov  eax, 0x41200000            # 10
+        xor  ecx, ecx
+8:      cmp  dword ptr [rdx], 8
         jne  7f
         mov  eax, ecx
         push 1
@@ -40,7 +49,7 @@ _start: cmp  word ptr [rip + CTL], 1
         mov  qword ptr [rbp - 0x18], rcx
         xorps xmm0, xmm0
         movups xmmword ptr [rbp - 0x10], xmm0
-        lea  rdi, [rbp - 0x90]
+        lea  rdi, [rdi - 0x50]
         lea  rax, [rbp - 0x70]
         mov  qword ptr [rdi], rax
         lea  rax, [rbp - 0x10]

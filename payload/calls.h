@@ -174,7 +174,7 @@ static void va_do(uint32_t pid, uint64_t base, int on) {
  /* RydeMe's "hurry up" is 0x110003 (distrlct1/kerosene-convoy, a trace of the game's calls): without 128 and 16384. */
 #define AD_JOIN 0x40000000u
 #define AD_ROUND (786468u | 65536 | 1048576 | 2 | 8 | 16) /* 2: people too, always */
-static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[13] = {
+static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[14] = {
     { "calm", "calm", 786603u, 0.f }, { "fast", "fast", AD_ROUND | AD_BRAKE, .5f },
     { "aggressive", "aggressive", 1074528293u | 256 | 512 | 2097152, 1.f }, { "offroad", "off-road", AD_ROUND | AD_BRAKE | 256 | 512 | 2097152 | 4194304, 1.f },
     { "driver", "hurry up", 0, 0.f }, /* what ln_look read: g_tx_flags, g_tx_kmh */
@@ -186,7 +186,8 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     { "own", "own driver", 0x44180014u, 0.f },
     { "racing", "AutoDrive 2.0", 0, 0.f }, /* AD_RACING */
     { "five", "AutoDrive V", 0, 0.f }, /* AD_FIVE */
-    { "racer", "AutoDrive Race", 0, 0.f } }; /* AD_RACER */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
+    { "racer", "AutoDrive Race", 0, 0.f },
+    { "leonida", "Leonida", 0x104083u, 0.f } }; /* AD_RACER */ /* a key may not begin with another one: ad_type */ /* what pl_learn read while they were after the player: g_pl_flags, g_pl_kmh, g_pl_race */
 #define AD_GPS 0x4000000u
 /* Jason or Lucia at the wheel with the player in the back seat, read from the game by kazby (PartnerDrive, notes only, no
  * code): the same call as RydeMe's; as usual pace 2, 35 m/s; hurried pace 3, 80 m/s, sent right after the usual one */
@@ -199,6 +200,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
 #define AD_MAX_KMH 432
 #define AD_OWN 9          /* our own driver (eyes.h, own/): to the waypoint and in races. ad.type is AD_PARTNER then, for what the game's has to do */
 #define AD_FIVE 11        /* AutoDrive V: the same, and in a race it learns the bends, attacks and defends (own/racecraft.h) */
+#define AD_LEON 13       /* Leonida Menu's (leon.h; the user, 2026-12-30): the game's driver, to the waypoint and around, at a speed and with a style of the user's choice */
 #define AD_RACER 12       /* AutoDrive Race (the user, 2026-12-30): AutoDrive V that drives nearer to what the car can do in a race */
 #define AD_RACING 10      /* AutoDriveUnlocked's Speed 4: our own driver. Until it has the car the game's drives as the partner (the user's choice, v2.0.77; there it is the bold one with the racing setup) */
 #define AD_AP(t) ((t) == 4 || (t) == AD_PARTNER || (t) == AD_MAX) /* the car's own autopilot task */
@@ -226,9 +228,9 @@ static struct {
     int near; /* hit: when it crashed, 0 = it drives again */
 } ad;
 
-static int ad_type(const char *s) { for (int i = 0; i < 13; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
-/* only these two can be chosen for the road (the user, 2026-12-30); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
-static uint32_t ad_pick(int t) { return t == AD_PARTNER || t == 4 ? AD_PARTNER : AD_RACING; }
+static int ad_type(const char *s) { for (int i = 0; i < 14; i++) if (!strncmp(s, AD[i].key, strlen(AD[i].key))) return i; return -1; }
+/* only these three can be chosen for the road (the user, 2026-12-30); the other rows are what the parts of the drive are built of. An old config.txt: the nearest */
+static uint32_t ad_pick(int t) { return t == AD_LEON ? AD_LEON : t == AD_PARTNER || t == 4 ? AD_PARTNER : AD_RACING; }
 #define AD_FAST(t) ((t) == AD_RACING || (t) == AD_FIVE || (t) == AD_RACER)
 /* who drives a race, chosen apart from the road's type: three (the user, 2026-12-30), and the rivals' own (the user, the same day). craft: own.h; plus: per cent more top speed and pull for the own car
  * (rubber.h's NR_TOP), RP_LINES = as Formula GTA (GPL-3), racers.h; "Hard" for the others is 10 */
@@ -242,7 +244,7 @@ static const struct { const char *name, *tag; uint8_t type, craft, plus; } RP[RP
     { "Rival AI", "Rival", AD_PARTNER, 0, 10 } };
 static uint32_t ad_chosen(void) { return ad.mode == AD_RACE && ad.rp ? RP[g_racer % RP_N].type : g_ad_type; }
 static int rp_plus(float want); static void rp_look(unsigned long now); /* racers.h */
-static const char *ad_key(uint32_t t) { return AD[t < 13 ? t : 0].key; }
+static const char *ad_key(uint32_t t) { return AD[t < 14 ? t : 0].key; }
 static void ad_set(uint32_t t) { ad.wants = t == AD_OWN || AD_FAST(t) ? (int)t : 0; ad.type = ad.wants ? AD_PARTNER : t; }
 static void ow_off(void) { ey_stop(); ad.own = ad.test = 0; }
 
@@ -307,7 +309,7 @@ static void ad_say(const char *lvl, const char *s) {
     notify_raw("VIREE VI | Auto Drive: %s", s);
 }
 static float ad_speed(void) {
-    float k = (float)(ad.type ? AD_MAX_KMH : g_ad_kmh); /* no limit but calm's (the user, v2.0.69): the car, the bends and the traffic set the speed */
+    float k = (float)(ad.type == AD_LEON ? g_le_kmh : ad.type ? AD_MAX_KMH : g_ad_kmh); /* no limit but calm's (the user, v2.0.69): the car, the bends and the traffic set the speed */
     if (ad.type == 2 && k > AD_KERO_KMH) k = AD_KERO_KMH;
     if (ad.test && k > AD_TEST_KMH) k = AD_TEST_KMH;
     k = (ad.slow && k > 40.f ? 40.f : k) / 3.6f;
@@ -324,7 +326,7 @@ static void ad_hold(struct ent me, float to, unsigned long now) {
 }
 static void ad_bend(struct ent me, const float at[4], float v, unsigned long now) {
     float x = at[0] - ad.was[0], y = at[1] - ad.was[1], d = x * x + y * y, side = 0.f, to;
-    if (!ad.type || ad.type == 2 || AD_AP(ad.type) || ad.own == 2) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
+    if (!ad.type || ad.type == 2 || AD_AP(ad.type) || ad.own == 2 || (ad.type == AD_LEON && !g_le_style)) return; /* calm keeps to the traffic rules, "driver" to the game's own speed */
     if (d > 1.f && d < 2500.f) {
         __asm__("sqrtss %0, %0" : "+x"(d));
         x /= d; y /= d;
@@ -355,7 +357,7 @@ static void ad_pace(struct ent me, float v, unsigned long now) {
     if ((was - v) / dt > AD_CRASH)
         logmsg("INFO", "autodrive: hit something: %.0f to %.0f km/h (%s, limit now %.0f)", (double)was * 3.6, (double)v * 3.6, ad_who(), (double)ad_speed() * 3.6);
     if (ad.own == 2) return; /* the game's driver has nothing to be told */
-    if (ad.type && ad.type != 2 && !AD_AP(ad.type) && !(ad.type == AD_FOLLOW && ad.mode == AD_RACE) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
+    if (ad.type && ad.type != 2 && !(ad.type == AD_LEON && !g_le_style) && !AD_AP(ad.type) && !(ad.type == AD_FOLLOW && ad.mode == AD_RACE) && (was - v) / dt > 3.f && (was - v) / dt <= AD_CRASH) ad_hold(me, v * .85f, now);
 }
 
 /* RydeMe's own driving (the game's 0x6c5a1d0, hash 0xB79C24D385DE0363, called as kerosene-convoy's trace has it): an
@@ -455,6 +457,7 @@ static void ad_end(const char *lvl, const char *why) {
     ad_say(lvl, why);
 }
 
+static int le_go(void), le_other(void); static uint32_t le_style(void); static void le_asked(void); /* leon.h */
 static int fl_redo(void); /* flee.h */
 static int rc_follow(void); /* race.h: 1, 2 = the game's driver follows the course by himself */
 static int ad_task(void) {
@@ -463,7 +466,7 @@ static int ad_task(void) {
     int far = ad.mode == AD_WAY || ad.mode == AD_FLEE || ad.mode == AD_RACE;
     int fw = ad.mode == AD_RACE ? rc_follow() : 0;
     uint32_t gone = ad.mode == AD_FLEE || (ad.mode == AD_RACE && !fw) ? AD_GPS : 0; /* away from the police, or to one point of the course after another: no route of the map */
-    uint32_t t = ad.type == AD_FOLLOW && ad.mode == AD_RACE && fw != 2 ? AD_PARTNER : ad.type, f = t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
+    uint32_t t = ad.type == AD_FOLLOW && ad.mode == AD_RACE && fw != 2 ? AD_PARTNER : ad.type, f = t == AD_LEON ? le_style() : t == 4 ? g_tx_flags & ~AD_GPS : t == 6 ? g_pl_flags & ~AD_GPS : AD[t].flags & ~(t == 2 ? AD_GPS : AD_GPS | AD_JOIN);
     ad.hold = 0.f;
     if (ad.ap > 0 && (!AD_AP(t) || !far || ad.straight)) { sc_ent(SC_VCLEAR, ad.car, 0, NULL); ad.ap = 0; }
     /* at a race's start the game itself has the car for some seconds, and takes nothing (the console, v2.0.114): asked for again */
@@ -494,6 +497,8 @@ static int ad_task(void) {
         logmsg(no ? "WARN" : "OK", "autodrive: asked for %s driving, pace %d, %.0f km/h%s", t == 4 ? "RydeMe's" : "the partner's", AD_HURRY, (double)ad_speed() * 3.6, no ? ": no answer" : "");
         return no;
     }
+    if (t == AD_LEON && ad.mode == AD_WAY && !ad.straight) { int k = le_go(); if (k <= 0) return k; }
+    if (t == AD_LEON) le_asked();
     int gps = ad.mode == AD_WAY && !ad.straight && t != 3, bad = 0;
     ad.push = 0;
     if (t < 4) bad |= sc_ent(SC_ABILITY, ad.me, sc_f(1.f), NULL); /* the game's own driver has neither */
@@ -715,6 +720,7 @@ static void ad_tick(unsigned long now) {
         near = near < 80.f ? 80.f : near > (v > 80.f ? 400.f : 240.f) ? (v > 80.f ? 400.f : 240.f) : near;
         if (!ad.slow && left < near && (ad.type || g_ad_kmh > 40)) { ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
+    if (le_other() && !ad.backing) { ad_task(); return; }
     if (ad.backing) { if ((long)(now - ad.until) >= 0) { ad.backing = 0; ad.still = 0; ad_task(); } return; }
     if (ad.push && now - ad.pushed >= 5000ul) { /* past it, or not: brakes for cars again */
         ad.push = 0;
@@ -723,7 +729,7 @@ static void ad_tick(unsigned long now) {
     }
     if (v >= .5f) { ad.still = 0; if (v > 5.f) { ad.tries = ad.near = ad.rounded = ad.blocked = 0; if (now - ad.hit > 1500ul) ad.hit = 0; } return; }
     if (!ad.still) { ad.still = now; if (ad.brk && now - ad.brk < 2500ul) ad.near = 1; }
-    int haste = AD_AP(ad.type) || ad.type == 6 || (ad.type == AD_FOLLOW && ad.mode == AD_RACE); /* these do not wait at red lights */
+    int haste = AD_AP(ad.type) || ad.type == 6 || (ad.type == AD_LEON && g_le_style) || (ad.type == AD_FOLLOW && ad.mode == AD_RACE); /* these do not wait at red lights */
     unsigned long stood = now - ad.still;
     if (haste && !ad.hit && !ad.push && !ad.rounded && stood >= 800ul && now - ad.since > 3000ul && ad_round(now)) return;
     if (ad.push && !ad.hit && now - ad.pushed < 3000ul) return; /* it gets the time to go round */
@@ -1050,6 +1056,7 @@ static void pl_look(unsigned long now) {
 #include "trip.h"
 #include "helps.h"
 #include "money.h"
+#include "leon.h"
 #include "cine.h"
 #include "phone.h"
 static int rc_moved(void) { return rc.moved; }
@@ -1102,6 +1109,7 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     sp_look(pid, base, now);
     nr_tick(pid, base, now);
     helps_tick(pid, base, now);
+    ni_tick(pid, base, now);
     cn_tick(pid, base, now);
     ph_tick(pid, base, now);
     if (ln.on) ln_look(now);
@@ -1121,6 +1129,7 @@ static void calls_off(uint32_t pid, uint64_t base) {
     if (ad.mode != AD_OFF) ad_end("OK", "off");
     cn_off(pid);
     nr_off(pid);
+    ni_off(pid);
     if (gw.pid == pid) { gw.next = 0; qs.next = 0; gw_quiet(1); qs_stop(); memset(&gw, 0, sizeof gw); }
     ey_stop();
     helps_off(pid);
