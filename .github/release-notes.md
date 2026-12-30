@@ -2,6 +2,7 @@ Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
 - **Rival AI on the road** (a test): the driving that the others in a race have, now also to your waypoint. Choose it under **Driving Type** in the phone menu or on the page **Car**. If it does not hold, or gets no closer, Speed it up (Jason) takes over.
+- **Cheats** have a heading of their own on the page **Car**: performance, unlimited nitrous, armour, money and the rest.
 - **Fixed: Steering lock, Slide grip and Slides less** did not find the car's data and did nothing. They now look for it in another way.
 
 Rival AI in races has been confirmed on a console. The rest of this release has not.

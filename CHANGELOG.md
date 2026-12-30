@@ -4,6 +4,7 @@ What each release said when it came out.
 
 ## v2.0.130
 
+- Web page, **Car**: a heading **Cheats** with all of them (the user's wish): Max Performance, acceleration, speed, handling, brakes, unlimited nitrous, strength, tyres, armour and money. Steering lock, slides less, slide grip and stick to ground went to Driving help.
 - **Rival AI as a driving type** (the user: "kan vi ha den som autodrive? Jag vill testa den"): to the waypoint with the rivals' own driving (task 0x1df), by the function that takes a goal. First with Jason's style, which has the GPS route in it, then with the rivals' own; when neither holds or gets closer within 20 s of driving, Speed it up (Jason) for the rest of that drive. Near the waypoint Jason's driver brakes for it, as the rivals' driving has one speed. "Drive around" is Jason's. A test: whether that driving follows roads without a race isn't known.
 - **Rival AI in a race works on a console** (the user's log of v2.0.128): in the car (way 0) from the grid to the end, from last to first in 28 s. What was lost only at the end of the race no longer changes the way for the next one.
 - **Steering lock, Slide grip and Slides less did nothing in v2.0.128 and v2.0.129** (the log: "this vehicle has no such record" for every car): the block of the car that tools/match_builds.py pointed at is another one. Every block of the car is looked through now for the one with the handling in its list, and the log says what they hold when none has it.
