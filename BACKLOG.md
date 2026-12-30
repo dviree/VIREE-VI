@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+-5. **Scheduled manual saves** (the user, 2026-12-30, ChatGPT's hand-off): the last three manual slots (ids 12, 13, 14) every 10, 30 and 60 minutes, the game's own autosave as it is. Hand-off addresses are said to count from the file, 0x480d0 more than RVA: `tools/find_saves.py` on the NAS checks that and prints the code. First one single save into an EMPTY slot, tried on the console (seen in the menu, loads), and only then the timers. Never write over a save the user made. Nothing built yet.
 -4. **v2.0.138**: Race AI in a race as in v2.0.128 (no stick, no slides less, no gr_back). Waiting for a log. Asked, not answered: x2 power and +40 % speed by itself in races.
 -3. **v2.0.137**: Remove all cheats (page Car). Offered 2026-12-30: spawn a car, teleport anywhere (LeonidaCleanSource is a decompiled Leonida Menu without a licence: nothing is taken from it).
 -2. **v2.0.136** waits for a log: speedometer: "in", "the game shows it (km/h)", "the arrow is child N of M" or "was not found: it stays". The user's log pasted 2026-12-30 (18:05-18:33) is from before v2.0.134 (says Rival AI): the same loss of the car 3-8 s after the start that v2.0.135 is about, also on Airport Run.
