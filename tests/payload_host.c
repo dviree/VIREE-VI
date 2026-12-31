@@ -201,6 +201,7 @@ static void phone_game(void){ uint64_t obj=U64(PHB); if(!obj||U64(U64(obj+0xc0)+
 static const char *pg_seen(const char *t){ for(int i=1;i<=pw.n;i++) if(pw.o[i].kind==1&&pw.o[i].in&&pw.o[i].on&&strstr(pw.o[i].html,t)) return pw.o[i].html; return NULL; }
 static int pg_shown(void){ int n=0; for(int i=1;i<=pw.n;i++) n+=pw.o[i].kind==1&&pw.o[i].in&&pw.o[i].on; return n; }
 static struct { int car, driver, takes; float to[4]; uint32_t style; } gt; /* Race AI: 1 the car keeps it, 2 the driver */
+static struct { volatile int asked, no; } sw; /* saves.h */
 static void *game_thread(void *x){ (void)x;
   while(cg.run){ if(!memcmp(MEM+EY_HOOKS[0].rva,EY_HOOKS[0].ours,5)&&!cg.paused){ uint64_t b=U64(EY_CAVE+EY_BLOCK); volatile uint32_t *e=(volatile uint32_t*)(MEM+b);
       if(__sync_bool_compare_and_swap(e+2,1,2)){ uint32_t n=e[3]; for(uint32_t i=0;i<n;i++){ struct own_op *o=(struct own_op*)(MEM+b+0x100+i*0x100); if(o->args!=b+0x120+i*0x100||o->back!=b+(o->flags&4?0x220:0x1c0)+i*0x100||o->many!=12) printf("FAIL own: the call's own places\n");
@@ -242,6 +243,7 @@ static void *game_thread(void *x){ (void)x;
       case NR_CLEAR: cg.nrclear++; MEM[NR_ON]=0; break; case NR_MAX: if(a[0]!=0xCC) printf("FAIL fair: whose top speed\n"); cg.nrmax++; cg.nrcap=bf(a[2]); break; case NR_POWER: if(a[0]!=0xCC||bf(a[2])!=1.f) printf("FAIL fair: power\n"); cg.nrpower++; break;
       case NR_TOP: if(a[0]==0xCA) { cg.mytop=bf(a[2]); break; } if(a[0]!=0xCC) printf("FAIL fair: whose percent\n"); cg.nrtop=bf(a[2]); break; case NR_WARP: cg.nrwarp++; break; case NR_LAW: r[0]=cg.law; break; case NR_EST: { float w=cg.nrest>0?cg.nrest:60; memcpy(r,&w,4); } break;
       case SC_VCLEAR: cg.vclear++; U32(0xd2130d0)=0x3f000; break;
+      case SV_REQUEST: sw.asked++; if(!sw.no){ r[0]=1; U32(U64(SV_JOB)+8)=1; } break;
       case SC_TEMP: cg.temp=(int)a[4]; break; case SC_CLEAR: break; default: printf("FAIL unknown call %x\n",f); }
     memcpy(MEM+SC_ARGS,r,16); __sync_synchronize(); *st=3; }
   return NULL; }
@@ -1660,6 +1662,32 @@ int main(void){
         calls_off(77,0); CHECK(!ow_runs && !memcmp(MEM+SC_HOOKS[0].rva,SC_HOOKS[0].orig,5), "own: the ELF ends: the game's own code is back");
         MEM[EY_CAVE+0x30]^=1; g_ad_ask=1; DRV(1400); CHECK(ad.gave && ad.mode==AD_WAY && !ow_runs && MEM[EY_CAVE+0x30]!=EY_CODE[0x30], "own: its place is taken: left alone, the game's driver drives"); MEM[EY_CAVE+0x30]^=1; g_ad_ask=3; DRV(1000); memset(&ey,0,sizeof ey);
         memcpy(cg.pos,kp,16); cg.hx=0; cg.hy=1; g_way=kw; g_ad_type=kt; U64(0xd211078)=0; T+=20000; }
+      { /* saves.h */ const uint32_t J=0xc340000; char SF[]=XP_SAVE_HOME "/1/savedata_prospero/PPSA38500/sdimg_SAVEDATASARC0015", cmd[300]; uint8_t KB[6][256];
+        #define SVF(n) (MEM+SV_FILES+(n)*0x138+0x108)
+        #define SVD(n,on) do{ snprintf(SF+sizeof SF-3,3,"%02d",n); if(on){ FILE*f_=fopen(SF,"w"); fclose(f_); } else remove(SF); }while(0)
+        #define SAVES(ms) do{ g_sv_ask=1; DRV(ms); }while(0)
+        for(int i=0;i<6;i++) memcpy(KB[i],MEM+SV_KNOWN[i].at,SV_KNOWN[i].len);
+        snprintf(cmd,sizeof cmd,"rm -rf %s; mkdir -p %s/1/savedata_prospero/PPSA38500",XP_SAVE_HOME,XP_SAVE_HOME); system(cmd); cg.paused=0; sw.asked=0;
+        memset(MEM+SV_CAVE,0,sizeof SV_CODE); memcpy(MEM+SV_HOOKS[0].rva,SV_HOOKS[0].orig,6); U64(SV_JOB)=0; U32(J+8)=0; U32(SV_STATE)=U32(SV_OPERATION)=0; MEM[SV_NOT1]=MEM[SV_NOT2]=MEM[GW_MISSION]=0; for(int i=0;i<16;i++) *SVF(i)=0;
+        SAVES(1000); CHECK(!sw.asked && !memcmp(MEM+SV_HOOKS[0].rva,SV_HOOKS[0].orig,6) && strstr(g_sv_say,"not for this version"), "save: other code: nothing is written");
+        for(int i=0;i<6;i++) SV_KNOWN[i].is=sv_sum(MEM+SV_KNOWN[i].at,SV_KNOWN[i].len); memset(&sv,0,sizeof sv);
+        SAVES(1000); CHECK(!sw.asked && !memcmp(MEM+SV_HOOKS[0].rva,SV_HOOKS[0].ours,6) && U64(SV_CAVE+SV_BLOCK)==ey.b+SV_AT && strstr(g_sv_say,"load your game"), "save: in; no game loaded yet");
+        U64(SV_JOB)=J; SAVES(1000); CHECK(!sw.asked && strstr(g_sv_say,"cannot be seen"), "save: no save seen on the disk: nothing is written");
+        SVD(15,1); *SVF(15)='S'; MEM[GW_MISSION]=1; SAVES(1000); CHECK(!sw.asked && strstr(g_sv_say,"mission"), "save: not in a mission"); MEM[GW_MISSION]=0;
+        MEM[SV_NOT1]=1; SAVES(1000); CHECK(!sw.asked && strstr(g_sv_say,"allows no"), "save: the game allows none"); MEM[SV_NOT1]=0;
+        U32(SV_OPERATION)=6; SAVES(1000); CHECK(!sw.asked && strstr(g_sv_say,"is saving"), "save: one at a time"); U32(SV_OPERATION)=0; U32(J+8)=1; SAVES(1000); CHECK(!sw.asked && strstr(g_sv_say,"is saving"), "save: the job is on its way"); U32(J+8)=0;
+        cg.paused=1; SAVES(1000); CHECK(!sw.asked && !U32(ey.b+SV_AT) && !sv.from, "save: paused: no wish is left behind"); cg.paused=0; DRV(1000); CHECK(!sw.asked, "save: and nothing comes later");
+        sw.no=1; SAVES(1000); CHECK(sw.asked==1 && !U32(ey.b+SV_AT) && strstr(g_sv_say,"said no"), "save: the game says no"); sw.no=0; sw.asked=0;
+        SAVES(1000); CHECK(sw.asked==1 && sv.from && U32(ey.b+SV_AT)==12 && strstr(g_sv_say,"slot 13 ..."), "save: asked for, slot 13"); SAVES(1000); CHECK(sw.asked==1, "save: not a second one meanwhile");
+        #define TAKE(r) do{ U32(ey.b+SV_AT)=0; U32(ey.b+SV_AT+4)=(r); U32(SV_OPERATION)=5; U32(SV_STATE)=1; }while(0)
+        TAKE(12); DRV(20000); CHECK(sv.from, "save: writing"); SVD(12,1); *SVF(12)='S'; U32(SV_OPERATION)=U32(SV_STATE)=0; U32(SV_RESULT)=0; DRV(600); CHECK(sv.from, "save: not before the job is done"); U32(J+8)=0; DRV(2000); CHECK(!sv.from && strstr(g_sv_say,"saved in manual slot 13"), "save: done");
+        SVD(13,1); SAVES(1000); CHECK(U32(ey.b+SV_AT)==14 && strstr(g_sv_say,"slot 15 ..."), "save: a file on the disk alone keeps the slot"); TAKE(14); U32(SV_OPERATION)=U32(SV_STATE)=0; U32(SV_RESULT)=2; U32(J+8)=2; DRV(3000); CHECK(!sv.from && strstr(g_sv_say,"could not write slot 15"), "save: the game could not");
+        U32(J+8)=0; U32(SV_RESULT)=0; SAVES(1000); TAKE(0xff); U32(SV_OPERATION)=U32(SV_STATE)=0; U32(J+8)=0; DRV(6000); CHECK(!sv.from && strstr(g_sv_say,"not empty after all"), "save: the game's code saw a save there");
+        SAVES(1000); U32(J+8)=0; DRV(6000); CHECK(!sv.from && !U32(ey.b+SV_AT) && strstr(g_sv_say,"did not get as far"), "save: never begun: the wish is taken back");
+        SAVES(1000); TAKE(14); U32(SV_OPERATION)=U32(SV_STATE)=0; U32(J+8)=0; DRV(14000); CHECK(!sv.from && strstr(g_sv_say,"there is no file"), "save: no file: it says so");
+        SAVES(1000); TAKE(14); DRV(95000); CHECK(!sv.from && strstr(g_sv_say,"not done after"), "save: never done: it says so"); U32(SV_OPERATION)=U32(SV_STATE)=0; U32(J+8)=0;
+        *SVF(14)='S'; { int k_=sw.asked; SAVES(1000); CHECK(sw.asked==k_ && strstr(g_sv_say,"all taken"), "save: all taken: nothing is written"); }
+        U64(SV_JOB)=0; memcpy(MEM+SV_HOOKS[0].rva,SV_HOOKS[0].orig,6); memset(MEM+SV_CAVE,0,sizeof SV_CODE); memset(&sv,0,sizeof sv); system("rm -rf " XP_SAVE_HOME); for(int i=0;i<16;i++) *SVF(i)=0; }
       { /* cine.h */ int kc=g_ad_type, kf=g_flee, kw2=g_way; g_flee=0; g_way=0; g_ad_type=1; g_ad_ask=3; DRV(1000); const uint32_t TK=0xd213000; CHECK(g_cine==1, "cinematic: a fourth speed unless turned off");
         for(int i=0;i<CN_N;i++){ uint32_t q=CNF+i*0x100; memset(MEM+q-16,0xcc,0x100); memcpy(MEM+q,"\x55\x48\x89\xe5",4); MEM[q+0x20]=0x48; MEM[q+0x21]=0xb9; U64(q+0x22)=CN_ID[i]; }
         cg.car=0xCA; cg.seat=0x3E; cg.way=1; cg.pos[0]=1000; cg.to[0]=0; cg.speed=20; cg.apno=0; cg.stars=0; U64(0xd211078)=0xd212000; U32(0xd212010)=1; U64(0xd212028)=0xd213000;

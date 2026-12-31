@@ -1,8 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Speed in km/h beside the minimap**, now on by itself. Turn it off on the page **Game**.
-- **Flee the Cops drives with Race AI all the way**, no longer with other drivers in between.
+- **Manual save (test)**, page **Game**: saves once to manual slot 13, 14 or 15, the first that is empty. A slot with a save in it is never written over. Look in the game's menu afterwards whether the save is there and loads.
 
 Not confirmed on a console yet.
 

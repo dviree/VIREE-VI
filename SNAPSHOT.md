@@ -69,6 +69,7 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - v2.0.133: `gr_on()` is true in AD_FLEE too (racers.h, flee.h): Rival AI to flee.h's roads, `ad.rlost` 2 = the game's own flight as before.
 - v2.0.132: races are Rival AI's only (`g_racer` always RP_RACER; the other rows of `RP` and `craft` in driver.cpp are still there, not offered, tested); `rc_knows`/`rc_learn`/`rc_again` in race.h: which way a course goes. Log of v2.0.128: first against Hard.
 - v2.0.131: the car's cheats (`CHEATS` in main.c) are off by default; a config.txt without `CHEATS_LINE` gets them turned off once.
+- v2.0.141: one save into a manual slot. The game's menu does it at 0x052393a7 (its script function): operation 0xc2bd3a0 = 5 (6 = autosave), flag 0xbfba7cc = 0, slot 0xa87e128, name, 0x6486d90(slot), state 0xbfba7c8 = 1. Ours: SV_REQUEST 0x06be01e0 (the scripts' autosave request) starts the job, the hook 0x064a41b4 (code 0x08ecb140-0x08ecb1de) gives it the slot. Its words at ey.b + 0x8f40.
 - v2.0.140: `g_speedo` 1 by default, SPEEDO_LINE in config.txt = the user has had the choice; flee stays with Race AI (racers.h gr_lost).
 - v2.0.139: all of the next line is undone. v2.0.138: `gr_back` is gone (racers.h); in a race with `RP_GAMES(ad.rp)` helps.h gives st_press level 0 and handling.h leaves `auto_slide_grip` out.
 - v2.0.137: `/api/car?c=nocheats` (web.h) sets all of `CHEATS` to 0.

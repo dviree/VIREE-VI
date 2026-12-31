@@ -1069,6 +1069,7 @@ static void pl_look(unsigned long now) {
 #include "cine.h"
 #include "phone.h"
 #include "speedo.h"
+#include "saves.h"
 static int rc_moved(void) { return rc.moved; }
 /* the car's speed: for the web page while that shows it and the way in is there (a button, or give_way=2). -1 = none */
 static volatile int g_kmh = -1;
@@ -1095,8 +1096,10 @@ static void calls_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (pl.on && pl.pid != pid) { pl.on = 0; pl_log("== end: the game was closed, %d ways of driving ==", pl.n); }
     if (sc.pid && sc.pid != pid) { memset(&sc, 0, sizeof sc); g_va_say[0] = 0; }
     if (mo.pid && mo.pid != pid) { mo.pid = 0; g_mo_say[0] = 0; }
-    if (!B3) { g_va_ask = g_ad_ask = g_tv_ask = 0; g_mo_ask = 0; return; }
+    if (!B3) { g_va_ask = g_ad_ask = g_tv_ask = 0; g_mo_ask = 0; g_sv_ask = 0; return; }
     if ((a = g_va_ask)) { g_va_ask = 0; va_do(pid, base, a == 1); }
+    if (g_sv_ask) { g_sv_ask = 0; sv_do(pid, base, now); }
+    sv_tick(pid, now);
     if ((a = g_mo_ask)) { g_mo_ask = 0; mo_do(pid, base, a < 0, a < 0 ? -a : a); }
     if (travel_tick(pid, base, now)) { g_ad_ask = 0; return; }
     if ((a = g_ad_ask)) {
