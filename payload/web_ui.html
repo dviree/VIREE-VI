@@ -200,6 +200,12 @@ ul.songs li b{color:var(--acc);font-weight:600}
   <div class="card">
     <div class="bar"><button class="btn" onclick="saveForm('pt')">Save</button><span class="dim">Restart the game after a change</span></div>
   </div>
+  <div class="card">
+    <h2>Manual save <small>(test)</small></h2>
+    <div class="bar"><button class="btn" onclick="saveNow()">Save once to an empty slot</button></div>
+    <div class="dim" id="svsay" style="margin-top:10px"></div>
+    <div class="dim" style="margin-top:8px">Uses manual slot 13, 14 or 15, the first that is empty. A slot with a save in it is never written over, and the autosave stays as it is. Not in a mission or a cutscene, or while the game is paused. Then look in the game's menu whether the save is there and loads.</div>
+  </div>
 </section>
 <section id="p-radio" class="hide">
   <div class="card">
@@ -292,6 +298,7 @@ const ADT={racing:'As fast as the car can go, like Speed 4 of AutoDriveUnlocked 
 const CARW={'reading the police':'Reading: get stars and let them chase you by car for 2 minutes. Then press Done','police read':'✓ Read. It is on the page Log: Police log','too little seen of the police':'Saw too little of the police: drive longer with stars','nobody was after you':'Nobody was after you: get stars and try again','the game is paused':'The game does not answer: close the pause menu and press again','not all of it, press again':'The game did not answer everything: press again'};
 const say=t=>t?CARW[t]||t[0].toUpperCase()+t.slice(1):'';
 function adtxt(){const t=$('ad_type').value;$('adt').textContent=ADT[t];document.querySelectorAll('.lew').forEach(e=>e.classList.toggle('hide',t!='leonida'))}
+async function saveNow(){try{await api('/api/car?c=save');$('svsay').textContent='…'}catch(e){$('svsay').textContent=e.message}}
 async function money(a){try{await api('/api/car?c='+a+'&n='+(a=='cash'?Math.min(100000,$('mon').value):$('mon').value));$('mosay').textContent='…'}catch(e){$('mosay').textContent=e.message}}
 async function car(c){try{await api(`/api/car?c=${c}&type=${$('ad_type').value}&way=${$('gw').value}&fair=${$('fr').value}&rival=${$('rv').value}&semi=${$('sa').value}&flash=${$('af').value}&quiet=${$('qs').value}&cine=${$('cn').value}&phone=${$('phm').value}&help=${HPK.map((k,i)=>k?$('hp'+i).value:0).join('')}`,{method:'POST'});setTimeout(status,900)}catch(e){toast('Error: '+e.message)}}
 document.querySelectorAll('[data-ra]').forEach(e=>e.onchange=async()=>{const k=e.dataset.ra;try{await api(`/api/race?k=${k}&v=${e.value}`,{method:'POST'});const c=cfg.find(x=>x.k==k);if(c)c.v=e.value}catch(x){toast('Error: '+x.message);loadCfg()}});
@@ -320,7 +327,7 @@ async function status(){try{const s=await (await api('/api/status')).json();
  else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'The player is not running (starts with the game)':'No songs uploaded'):'Radio off'}
  lists(s);
  const va=/^on (\d) (\d)$/.exec(s.armour||'');$('vasay').textContent=va?(va[1]=='3'?'✓ Armoured':va[2]>'0'?'The parts are ordered, '+va[1]+' of 3 seen on the car':'✕ The game does not list these parts'):s.armour=='off'?'The armour is off':say(s.armour);
- $('mosay').textContent=s.money||'';
+ $('mosay').textContent=s.money||'';$('svsay').textContent=s.save||'';
  $('adpol').textContent=s.police?'Done, stop reading':'Read the police';$('gwt').textContent=s.way_asked?s.way_room+' of '+s.way_asked+' cars have made way':'Cars ahead move aside, not during missions';
  $('hotel').hidden=!s.hotel&&!s.back;$('hname').textContent=s.hotel||'Teleport';$('hto').innerHTML=(s.to||[]).map((t,i)=>t?`<button class="btn sec" onclick="car('hotel${i}')">${esc(t)}</button>`:'').join('')+(s.back?`<button class="btn sec" onclick="car('back')">Back to the door (if you are stuck)</button>`:'');$('tvsay').textContent=s.travel?'Skip Trip: '+say(s.travel):'';
  $('adsay').textContent=$('racesay').textContent=(s.driving?'✓ ':'')+say(s.drive);

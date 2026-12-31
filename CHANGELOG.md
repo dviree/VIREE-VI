@@ -2,6 +2,12 @@
 
 What each release said when it came out.
 
+## v2.0.141
+
+- **Manual save (test)**, page Game (the user: the last three manual slots by a timer; this is the first step). A button saves once to the first empty one of the manual slots 13, 14 and 15. The game's own autosave is asked for, and a small piece of code (`asm/saves.s`) starts its writing the way the game's save menu does it, for that one save only. A slot is empty only when the game's list says so and there is no file for it on the disk; else nothing is written. Not in a mission. It says when the game has written it and the file is there. The game's autosave and the five-minute one are as before.
+- The timers (10, 30 and 60 minutes) come when a save made this way has been seen in the game's menu and loaded.
+- Emulator and host tests pass. Not confirmed on a console.
+
 ## v2.0.140
 
 - **The speed in km/h beside the minimap is on** (the user: "fixa så att jag ser km/h"). It came with v2.0.136, but off, and nothing said so. An older config.txt with `speedometer=0` is turned on once; turned off on the page Game after that, it stays off. Always km/h, whatever the game is set to.
