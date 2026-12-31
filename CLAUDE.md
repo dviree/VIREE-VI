@@ -5,6 +5,7 @@ VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`
 ## Working with the user
 - The user writes Swedish, is terse and gets irritated when intent is misread. Answer in Swedish, short and concrete. Every text in the product (phone menu, web page, notifications) is in English.
 - Do exactly what was asked. Do not add other VI-Patch patches on your own ("vi ska inte ha alla hans patches").
+- NAS commands: print the result straight in the terminal, all at once, so that the user copies it in one go into the chat (2026-12-31). No txt file, unless it is longer than the window keeps (about 11 000 characters). Nothing is left behind on the NAS.
 - Never claim something works on hardware unless the user confirmed it. Emulator tests are not hardware.
 
 ## Hard rules
