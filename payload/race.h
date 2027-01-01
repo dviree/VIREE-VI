@@ -146,7 +146,7 @@ static int rc_holds(const float at[4], float v, float off, unsigned long now) {
 /* a race with a course on the map now? */
 static int rc_there(void) { rc.n = 0; return rc_read() > 1 && rc.kind == 3; }
 /* and is the car at it? Then "to the waypoint" is along the course, whoever drives and whatever mark is still on the map (the console, v2.0.112:
- * Partner Drive (Speed-up) was started three times in a race, and made for a mark from before it) */
+ * Partner Drive (Sped-up) was started three times in a race, and made for a mark from before it) */
 static int rc_near(const float at[4]) {
     if (!rc_there()) return 0;
     for (int i = 0; i + 1 < rc.n; i++) {
@@ -194,7 +194,7 @@ static int rc_go(const float at[4], unsigned long now) {
     logmsg("INFO", "race: a course of %d points, kind %d, %s, you are %.0f m from it, at %d", rc.n, rc.kind, rc.back ? "read backwards" : "forwards", (double)off, rc.at);
     return rc_send(at, 0.f, now);
 }
-/* Partner Drive (Speed-up), and Follow: the game's own driving takes a car over that rolls, but in a race it never got one going that stood (the console,
+/* Partner Drive (Sped-up), and Follow: the game's own driving takes a car over that rolls, but in a race it never got one going that stood (the console,
  * v2.0.104 to v2.0.109: 20 s in the middle of Beach Blast, 10 and 19 s on Little Cuba Run's grid; our own driver left that same grid). So
  * ours drives it off, and hands it over at 50 km/h. 1 = handed over in this look */
 static int rc_lead(const float at[4], float v, unsigned long now) {
