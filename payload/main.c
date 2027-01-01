@@ -149,8 +149,8 @@ static uint32_t g_jn = 1, g_le_kmh = 180, g_le_style, g_le_nitro = 1, g_nitrous 
 #define MX_STRONG (g_max || g_strong)
 #define MX_TYRES (g_max || g_tyres)
 static const struct { const char *key; uint32_t *v, least, most, own; const char *what; } RA_CFG[RA_N] = {
-    { "partner_nitro", &g_jn, 0, 1, 1, "1 = Speed it up (Jason) uses nitrous on straights and to overtake" },
-    { "leonida_speed", &g_le_kmh, 40, 432, 180, "driving type Leonida: km/h" }, { "leonida_style", &g_le_style, 0, 2, 0, "how it drives: 0 = by the rules, 1 = hurried, through red lights, 2 = as Jason" },
+    { "partner_nitro", &g_jn, 0, 1, 1, "1 = Partner Drive (Speed-up) uses nitrous on straights and to overtake" },
+    { "leonida_speed", &g_le_kmh, 40, 432, 180, "driving type Leonida: km/h" }, { "leonida_style", &g_le_style, 0, 2, 0, "how it drives: 0 = by the rules, 1 = hurried, through red lights, 2 = as Partner Drive" },
     { "leonida_nitro", &g_le_nitro, 0, 1, 1, "1 = it uses nitrous on straights" }, { "unlimited_nitrous", &g_nitrous, 0, 1, 0, "1 = the vehicle you drive has nitrous, and it never runs out" },
     { "auto_slide_grip", &g_ai_slide, 0, 1, 1, "1 = the car slides less, for you and for Auto Drive (slide grip x1.5 at least)" } };
 static uint32_t ra_in(int i, uint32_t v) { return v < RA_CFG[i].least || v > RA_CFG[i].most ? RA_CFG[i].own : v; }
@@ -268,7 +268,7 @@ static int config_save(void) {
                "# coke_baggie: 1 = a used Coke Baggie works; needs remove_regional_censorship=1. A save loaded while the items are hidden loses them\ncoke_baggie=%u\n"
                "# manifesticks: 1 = Basic Beach and The Lock Box sell the Vitality and the Pure Manifestick, $5 each; needs remove_regional_censorship=1\nmanifesticks=%u\n"
                "# heavy_thunder: 1 = heavier rain in thunderstorms, also for weather_lock=thunderstorm\nheavy_thunder=%u\n\n", g_baggie, g_sticks, g_thunder);
-    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0), partner (Speed it up, Jason) or leonida\nautodrive_type=%s\n"
+    fprintf(f, "# --- Auto Drive (Kerosene), started on the web page ---\n# autodrive_type: racing (AutoDrive 2.0), partner (Partner Drive, Speed-up) or leonida\nautodrive_type=%s\n"
                "# autodrive_speed: 30 to 200 km/h\nautodrive_speed=%u\n# read from the game's own driver (button on the web page), for autodrive_type=driver\n"
                "driver_style=%u\ndriver_speed=%u\n# read from the police (button on the web page), for autodrive_type=police; 0 = not yet\n"
                "police_style=%u\npolice_speed=%u\npolice_race=%u\n# give_way: the traffic makes way for you. 0 = no, 1 = while Auto Drive drives (not calm), 2 = also when you drive\ngive_way=%u\n"
@@ -278,7 +278,7 @@ static int config_save(void) {
                "# race_driver: always 3: the rivals' own driving\nrace_driver=%u\n"
                "# auto_flash: flash at the car ahead when the traffic is to make way. 0 = no, 1 = the headlights, 2 = the indicators too\nauto_flash=%u\n"
                "# quiet_siren: 1 = when the traffic is to make way your car counts as one with its siren on, without sound or lights (the game's own way)\nquiet_siren=%u\n"
-               "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Speed it up (Jason), 2 = that at once\ncinematic_drive=%u\n\n"
+               "# cinematic_drive: the game's own auto drive in the cinematic camera. 0 = as it is, 1 = R2 after Speed 3 gives Partner Drive (Speed-up), 2 = that at once\ncinematic_drive=%u\n\n"
                "# phone_menu: VIREE VI in the game's phone, in the place of News: 1 = yes, 0 = no\nphone_menu=%u\n"
                "# semi_auto_drive: 1 = you can help Auto Drive with the stick and the triggers without ending it\nsemi_auto_drive=%u\n\n", ad_key(g_ad_type), g_ad_kmh, g_tx_flags, g_tx_kmh, g_pl_flags, g_pl_kmh, g_pl_race, g_way, g_flee, g_fair, g_rival, g_racer, g_flash, g_quiet, g_cine, g_phone, g_semi);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source: at start, after a game, every 10 min\n"

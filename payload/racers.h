@@ -1,4 +1,4 @@
-/* racers.h - who drives a race (calls.h, RP): a car that is a little faster, and what Speed it up Race gives the game's own driver (newer game update).
+/* racers.h - who drives a race (calls.h, RP): a car that is a little faster, and what Partner Drive Race gives the game's own driver (newer game update).
  * The others in a race drive with a task of another kind than Jason's, 0x1df (the console, v2.0.122). tools/find_race_task.py found on the user's eboot
  * who makes it (2026-12-30): two script functions do nothing else. 0x1F53806E0A62C08E(vehicle, style) puts it in a car, with 100 m/s and no goal, which is
  * what the rivals' tasks look like, with style 0; 0xCAB5B4FC7CB24446(driver, vehicle, place, style, 0..30) gives it to a driver, with a goal. Whether the
@@ -6,7 +6,7 @@
  */
 #define RP_ABLE 0xb20u /* in the driver's block: ability, aggressiveness, ?, racing */
 static struct { uint32_t pid; float plus, was[2]; struct ent car, me; int able, in; unsigned long next; } rp;
-/* ---- Race AI: way 0 = in the car, way 1 = to the driver. One that does not hold makes room for the other; after four, Speed it up's for the rest of this race ---- */
+/* ---- Race AI: way 0 = in the car, way 1 = to the driver. One that does not hold makes room for the other; after four, Partner Drive's for the rest of this race ---- */
 #define GR_CAR 0x06cf0290u
 #define GR_DRIVER 0x06c4f540u
 #define GR_TRIES 4
@@ -20,7 +20,7 @@ static int gr_on(void) {
     if (gr.pid != sc.pid) { memset(&gr, 0, sizeof gr); gr.pid = sc.pid; }
     if (!gr.in) {
         gr.in = sc_is(GR_CAR, 0x23a, 0x1f53806e0a62c08eull) && sc_is(GR_DRIVER, 0x349, 0xcab5b4fc7cb24446ull) ? 1 : -1;
-        if (gr.in < 0) logmsg("WARN", "race AI: its functions are not where they were: Speed it up's driving instead");
+        if (gr.in < 0) logmsg("WARN", "race AI: its functions are not where they were: Partner Drive's driving instead");
     }
     return gr.in > 0 && (ad.mode != AD_RACE || gr.lost < GR_TRIES);
 }
@@ -65,8 +65,8 @@ static void gr_lost(uint32_t kind, const char *why) {
     }
     if (ad.mode != AD_RACE) {
         ad.rlost++;
-        logmsg("WARN", "race AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ad.mode == AD_FLEE ? ": the game's own flight and Speed it up (Jason)" : ": Speed it up (Jason) for this drive");
-        if (ad.rlost == GR_ROAD && ad.mode != AD_FLEE) notify_raw("VIREE VI | Race AI does not hold here: Speed it up drives");
+        logmsg("WARN", "race AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ad.mode == AD_FLEE ? ": the game's own flight and Partner Drive (Speed-up)" : ": Partner Drive (Speed-up) for this drive");
+        if (ad.rlost == GR_ROAD && ad.mode != AD_FLEE) notify_raw("VIREE VI | Race AI does not hold here: Partner Drive drives");
         sc_ent(SC_VCLEAR, ad.car, 0, NULL);
         ad.ap = 0; ad.aplost = 0;
         return;
@@ -74,7 +74,7 @@ static void gr_lost(uint32_t kind, const char *why) {
     gr.lost++;
     logmsg("WARN", "race AI: way %d %s (task 0x%x), %d of %d", gr.way, why, kind, gr.lost, GR_TRIES);
     if (!long_) gr.way = !gr.way; /* it held for half a race, and was lost at its end (the console, v2.0.128): the same one the next time */
-    if (gr.lost == GR_TRIES) { logmsg("WARN", "race AI: the rivals' driving does not work in this car: Speed it up's for this race"); notify_raw("VIREE VI | Race AI does not hold: Speed it up drives"); }
+    if (gr.lost == GR_TRIES) { logmsg("WARN", "race AI: the rivals' driving does not work in this car: Partner Drive's for this race"); notify_raw("VIREE VI | Race AI does not hold: Partner Drive drives"); }
     sc_ent(SC_VCLEAR, ad.car, 0, NULL);
     ad.ap = 0; ad.aplost = 0;
 }

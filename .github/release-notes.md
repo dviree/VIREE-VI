@@ -1,9 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- **Manual save (test)**, page **Game**: saves once to manual slot 13, 14 or 15, the first that is empty. A slot with a save in it is never written over. Look in the game's menu afterwards whether the save is there and loads.
-
-Not confirmed on a console yet.
+- **Speed it up (Jason)** is now called **Partner Drive (Speed-up)**, on the web page, in the phone's menu and in notifications. It drives as before.
 
 ## Download
 Use **one** of them, not both:
