@@ -1,4 +1,4 @@
-// Nitrous for Partner Drive (Speed-up) (payload/own/nitro.cpp) in a made-up game: somebody drives round Beach Blast and brakes for its bends.
+// Nitrous for Partner Drive (Sped-up) (payload/own/nitro.cpp) in a made-up game: somebody drives round Beach Blast and brakes for its bends.
 // g++ -std=c++20 -O2 -fno-exceptions -fno-rtti -w -Ipayload tests/nitro_host.cpp payload/own/nitro.cpp -o /tmp/xp_nitro && /tmp/xp_nitro   (must print FAILS: 0)
 #include <algorithm>
 #include <cmath>

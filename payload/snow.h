@@ -1,5 +1,5 @@
 /* snow.h -- Real Snow, ported from the WeatherDirector of GTAVI CustomPatch v1.6.0-test
- * (Pouya, GPL-3.0). Only data writes into the game (no code hooks), every write
+ * (Pouya; no licence stated: THIRD_PARTY_NOTICES.md). Only data writes into the game (no code hooks), every write
  * checks the game's own value first and everything is put back when snow goes off.
  *
  * Three parts, as in the original:

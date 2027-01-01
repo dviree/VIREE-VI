@@ -65,7 +65,7 @@ static void gr_lost(uint32_t kind, const char *why) {
     }
     if (ad.mode != AD_RACE) {
         ad.rlost++;
-        logmsg("WARN", "race AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ad.mode == AD_FLEE ? ": the game's own flight and Partner Drive (Speed-up)" : ": Partner Drive (Speed-up) for this drive");
+        logmsg("WARN", "race AI: on the road it %s (task 0x%x), %d of %d%s", why, kind, ad.rlost, GR_ROAD, ad.rlost < GR_ROAD ? ": the rivals' own style now" : ad.mode == AD_FLEE ? ": the game's own flight and Partner Drive (Sped-up)" : ": Partner Drive (Sped-up) for this drive");
         if (ad.rlost == GR_ROAD && ad.mode != AD_FLEE) notify_raw("VIREE VI | Race AI does not hold here: Partner Drive drives");
         sc_ent(SC_VCLEAR, ad.car, 0, NULL);
         ad.ap = 0; ad.aplost = 0;

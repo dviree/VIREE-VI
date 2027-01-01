@@ -1,4 +1,4 @@
-// Nitrous for Partner Drive (Speed-up): on a straight, free road with speed to gain, or to get past somebody. What the car can do is what the own driver learned of it
+// Nitrous for Partner Drive (Sped-up): on a straight, free road with speed to gain, or to get past somebody. What the car can do is what the own driver learned of it
 // (pilot.h, after AutoDriveUnlocked 2.0, MIT), and the practised racing lines are course.h's (after Formula GTA).
 #include <algorithm>
 #include <cmath>
@@ -224,7 +224,7 @@ struct Nitro {
     bool on = false;
     double clock = 0;
 
-    // Nitrous while the game's own driver (Partner Drive (Speed-up)) has the car. The rules are the own driver's (OwnDriver::boosts): a straight, free road, the
+    // Nitrous while the game's own driver (Partner Drive (Sped-up)) has the car. The rules are the own driver's (OwnDriver::boosts): a straight, free road, the
     // car straight on it, and speed to gain; once lit it is held down for as long as that is so. Sooner, where he is getting past somebody.
     bool nitro(const as_in& in, bool lit) {
         follow(in);

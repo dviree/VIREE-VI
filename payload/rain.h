@@ -1,5 +1,5 @@
 /* rain.h -- Rain fix, ported from Leonida Enhanced Edition (lowbit, github.com/lowbit/leonida-enhanced-edition,
- * GPL-3.0), src/weather_runtime.h at 976b991, the one sky for all rain from 33b309f (3.1.0); the addresses for the older build are from its version 1.2.0.
+ * no licence stated: THIRD_PARTY_NOTICES.md), src/weather_runtime.h at 976b991, the one sky for all rain from 33b309f (3.1.0); the addresses for the older build are from its version 1.2.0.
  *
  * The seasons' rain types have a rain level (in their modifier), but they point at a cloud record without clouds,
  * and without clouds the game gives no rain. Each such type gets the cloud record of the game's own RAIN,

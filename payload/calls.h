@@ -181,7 +181,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     /* the flags Jason and Lucia follow in a car of their own with (distrlct1/kerosene-convoy, a trace of TASK_VEHICLE_CHASE);
      * as driving bits: 1, 2, 8, 16, 32, 64, 256, 512, 2048, 4096, 65536, 262144. Nobody is followed */
     { "follow", "Follow", 0x51b7bu, 0.f },
-    { "police", "police", 0, 0.f }, { "partner", "Partner Drive (Speed-up)", 0x44180014u, 0.f },
+    { "police", "police", 0, 0.f }, { "partner", "Partner Drive (Sped-up)", 0x44180014u, 0.f },
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
     { "own", "own driver", 0x44180014u, 0.f },
     { "racing", "AutoDrive 2.0", 0, 0.f }, /* AD_RACING */

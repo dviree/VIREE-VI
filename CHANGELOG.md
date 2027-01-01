@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.143
+
+- **Partner Drive (Speed-up) is spelled Partner Drive (Sped-up)** (the user). The ELF and the patches do nothing else new.
+- `LICENSE` (GPL-3.0), `THIRD_PARTY_NOTICES.md` and `LICENSES/`: every source with its licence. Corrected: Leonida Enhanced Edition and GTAVI CustomPatch state no licence of their own; our files said GPL-3.0.
+
 ## v2.0.142
 
 - **The station on the car radio is called PHonK station** (the user), no longer VIREE VI: on the radio wheel, on the web page and in the notification.

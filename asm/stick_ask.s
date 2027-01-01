@@ -1,4 +1,4 @@
-# Manifesticks in the shops (payload/sticks.h). Leonida Enhanced Edition (lowbit, GPL-3.0), src/asm/stick_ask.asm:
+# Manifesticks in the shops (payload/sticks.h). Leonida Enhanced Edition (lowbit; no licence stated: THIRD_PARTY_NOTICES.md), src/asm/stick_ask.asm:
 # may an item be shown (_start) and bought (0x30)? rdi = the table, esi = the item, edx = the flag, answer in al.
 # The two sticks get a yes while they have a price of ours (PRICE: u32 Vitality, u32 Pure); all else is the game's.
         .intel_syntax noprefix

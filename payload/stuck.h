@@ -1,5 +1,5 @@
 /* stuck.h -- Weather fix, ported from Leonida Enhanced Edition (lowbit, github.com/lowbit/leonida-enhanced-edition,
- * GPL-3.0), src/weather.h and src/weather_runtime.h at c893b45 / f4df1c1; the addresses for the older build are from
+ * no licence stated: THIRD_PARTY_NOTICES.md), src/weather.h and src/weather_runtime.h at c893b45 / f4df1c1; the addresses for the older build are from
  * its author's ps5-gta6-weather (GPL-3.0). The story flags were found by ZiZc3, TaPiOn- and idarius (VI-Patch).
  *
  * Data writes only, no code hook:

@@ -1,8 +1,8 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- Your own **station on the car radio** is now called **PHonK station**.
-- **Speed it up (Jason)** is now called **Partner Drive (Speed-up)**, on the web page, in the phone's menu and in notifications. It drives as before.
+- The driving type is now spelled **Partner Drive (Sped-up)**.
+- The repository has its **licences**: GPL-3.0 for our own code, and where everything else comes from.
 
 ## Download
 Use **one** of them, not both:
