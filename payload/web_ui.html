@@ -90,9 +90,9 @@ ul.songs li b{color:var(--acc);font-weight:600}
   <div class="card">
     <h2>Driver</h2>
     <div class="row"><label>Driving type<small id="adt"></small></label>
-      <select id="ad_type" onchange="adset()"><option value="racing">AutoDrive 2.0</option><option value="partner">Speed it up (Jason)</option><option value="leonida">Leonida</option><option value="rival">Race AI (test)</option></select></div>
+      <select id="ad_type" onchange="adset()"><option value="racing">AutoDrive 2.0</option><option value="partner">Partner Drive (Speed-up)</option><option value="leonida">Leonida</option><option value="rival">Race AI (test)</option></select></div>
     <div class="row lew"><label>Leonida: speed</label><select data-ra="leonida_speed"><option value="80">80 km/h</option><option value="120">120 km/h</option><option value="150">150 km/h</option><option value="180">180 km/h (its own)</option><option value="250">250 km/h</option><option value="320">320 km/h</option><option value="432">432 km/h</option></select></div>
-    <div class="row lew"><label>Leonida: driving style</label><select data-ra="leonida_style"><option value="0">By the rules (its own)</option><option value="1">Hurried: through red lights</option><option value="2">As Jason: past everything</option></select></div>
+    <div class="row lew"><label>Leonida: driving style</label><select data-ra="leonida_style"><option value="0">By the rules (its own)</option><option value="1">Hurried: through red lights</option><option value="2">As Partner Drive: past everything</option></select></div>
     <div class="row lew"><label>Leonida: nitrous<small>On straights, in cars that have it</small></label><select data-ra="leonida_nitro"><option value="0">Off</option><option value="1">On</option></select></div>
     <div class="row"><label>Semi Auto Drive<small>Help it without turning it off. The left stick gives you the car, and a second after you let go it drives on. With AutoDrive 2.0 and V, R2 and L2 alone give gas and brake while it steers</small></label><select id="sa" onchange="adset()"><option value="0">Off</option><option value="1">On</option></select></div>
   </div>
@@ -104,7 +104,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
   </div>
   <div class="card">
     <h2>Phone and camera</h2>
-    <div class="row"><label>Auto drive in the cinematic camera<small>Needs a waypoint on the map. L2 goes back to the game's Speed 3</small></label><select id="cn" onchange="adset()"><option value="0">The game's own</option><option value="1">Add: R2 after Speed 3 = Speed it up (Jason)</option><option value="2">Replace: Speed it up (Jason) at once</option></select></div>
+    <div class="row"><label>Auto drive in the cinematic camera<small>Needs a waypoint on the map. L2 goes back to the game's Speed 3</small></label><select id="cn" onchange="adset()"><option value="0">The game's own</option><option value="1">Add: R2 after Speed 3 = Partner Drive (Speed-up)</option><option value="2">Replace: Partner Drive (Speed-up) at once</option></select></div>
     <div class="row"><label>Menu in the phone<small>VIREE VI where News is. D-pad Up opens the phone</small></label><select id="phm" onchange="adset()"><option value="0">Off</option><option value="1">On</option></select></div>
   </div>
 </section>
@@ -126,7 +126,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="row"><label>Launch control<small>Stand still, hold L2 and R2: the revs are held. Let go of L2 to launch</small></label><select id="hp13" onchange="adset()"><option value="0">Off</option><option value="1">On</option></select></div>
     <div class="row"><label>Launch revs<small>Of the fastest the engine turns</small></label><select id="hp14" onchange="adset()"><option value="0">45 %</option><option value="1">60 %</option><option value="2">75 %</option><option value="3">90 %</option></select></div>
     <div class="row"><label>Driving times<small>A notification with the time of each launch control start, and of each stop from over 95 km/h</small></label><select id="hp15" onchange="adset()"><option value="0">Off</option><option value="1">On</option></select></div>
-    <div class="row"><label>The driver uses nitrous<small>Race AI in races and Speed it up (Jason): on straights and to get past others, in cars that have it</small></label><select data-ra="partner_nitro"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="row"><label>The driver uses nitrous<small>Race AI in races and Partner Drive (Speed-up): on straights and to get past others, in cars that have it</small></label><select data-ra="partner_nitro"><option value="0">Off</option><option value="1">On</option></select></div>
   </div>
 </section>
 <section id="p-car" class="hide">
@@ -140,7 +140,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="row"><label>Unlimited nitrous<small>In every vehicle you drive, fitted when it has none. Taken out again when you turn this off or change vehicles</small></label><select data-ra="unlimited_nitrous"><option value="0">Off</option><option value="1">On</option></select></div>
     <div class="row"><label>Strength<small>The axles hold, the wheels stay on and the engine does not wear</small></label><select id="hp5" onchange="adset()"><option value="0">Off</option><option value="1">On</option></select></div>
     <div class="row"><label>Tyres never burst<small>Bullets and kerbs do not take the tyres</small></label><select id="hp6" onchange="adset()"><option value="0">Off</option><option value="1">On</option></select></div>
-    <div class="dim" style="margin-top:8px">A notification shows each change. They work when you drive and when Auto Drive does; Speed it up (Jason) brakes as the car was built. The bars that the game shows for the car stay as they were.</div>
+    <div class="dim" style="margin-top:8px">A notification shows each change. They work when you drive and when Auto Drive does; Partner Drive (Speed-up) brakes as the car was built. The bars that the game shows for the car stay as they were.</div>
     <div class="bar" style="margin-top:14px"><button class="btn" onclick="nocheats()">Remove all cheats</button><span class="dim">Turns off everything above, and Max Performance</span></div>
     <h2 style="margin-top:26px">Armour</h2>
     <div class="bar"><button class="btn" onclick="car('armour')">Armour the car</button><button class="btn sec" onclick="car('unarmour')">Remove</button></div>
@@ -224,7 +224,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="row"><label>Radio on<small>Starts the player 15 s after the game</small></label><input type="checkbox" class="sw" id="r_on" onchange="saveKeys({custom_radio:this.checked?1:0})"></div>
     <div class="row"><label>Plays<small>In a car = pauses on foot</small></label>
       <select id="mode" onchange="rset('mode',this.value)"><option value="car">In a car</option><option value="always">Everywhere</option></select></div>
-    <div class="row"><label>Own station on the car radio<small id="ststate">Your music becomes the station VIREE VI, last on the radio wheel</small></label><input type="checkbox" class="sw" id="r_st" onchange="saveKeys({radio_station:this.checked?1:0})"></div>
+    <div class="row"><label>Own station on the car radio<small id="ststate">Your music becomes PHonK station, last on the radio wheel</small></label><input type="checkbox" class="sw" id="r_st" onchange="saveKeys({radio_station:this.checked?1:0})"></div>
     <div class="bar"><button class="btn sec" onclick="rc('start')">Restart the player</button>
       <span class="dim" id="rhint"></span></div>
   </div>
@@ -292,9 +292,9 @@ function render(){
  $('ad_type').value=({partner:1,leonida:1,rival:1})[g('autodrive_type')]?g('autodrive_type'):'racing';$('gw').value=g('give_way')||'1';$('fr').value=g('fair_races')||'1';$('rv').value=g('race_difficulty')||'1';$('sa').value=g('semi_auto_drive')||'0';$('af').value=g('auto_flash')||'2';$('qs').value=g('quiet_siren')||'0';$('cn').value=g('cinematic_drive')||'1';$('phm').value=g('phone_menu')||'1';HPK.forEach((k,i)=>{if(k)$('hp'+i).value=g(k)||HPD[i]});document.querySelectorAll('[data-ra]').forEach(e=>{const k=e.dataset.ra,v=String(g(k)||RAK[k]);if(![...e.options].some(o=>o.value==v))e.add(new Option(v,v));e.value=v});adtxt();
  $('r_on').checked=g('custom_radio')=='1';$('r_sh').checked=g('radio_shuffle')!='0';$('mode').value=g('radio_mode')||'car';
  const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
- $('rhint').textContent=so?'Pick the station VIREE VI on the radio wheel in the car.':'Turn the game radio to Off while your music plays.';
+ $('rhint').textContent=so?'Pick PHonK station on the radio wheel in the car.':'Turn the game radio to Off while your music plays.';
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
-const ADT={racing:'As fast as the car can go, like Speed 4 of AutoDriveUnlocked 2.0: our own driver, to the waypoint and in races. Does not steer around or brake for people on foot. The first time it tries out the steering on a straight. Until that is done the game\'s driver drives like Speed it up (Jason), at 60 km/h at most',partner:'Like Jason when he drives you and you have asked for more speed',leonida:'The auto drive of Leonida Menu: the game\'s driver, at the speed and in the style you choose below. In a race the Race AI drives',rival:'A test: the driving that the others in a race have, to the waypoint. It may not know roads without a race. If it does not hold, or gets no closer, Speed it up (Jason) takes over. Drive around: Jason'};
+const ADT={racing:'As fast as the car can go, like Speed 4 of AutoDriveUnlocked 2.0: our own driver, to the waypoint and in races. Does not steer around or brake for people on foot. The first time it tries out the steering on a straight. Until that is done the game\'s driver drives like Partner Drive (Speed-up), at 60 km/h at most',partner:'Like Jason when he drives you and you have asked for more speed',leonida:'The auto drive of Leonida Menu: the game\'s driver, at the speed and in the style you choose below. In a race the Race AI drives',rival:'A test: the driving that the others in a race have, to the waypoint. It may not know roads without a race. If it does not hold, or gets no closer, Partner Drive (Speed-up) takes over. Drive around: Jason'};
 const CARW={'reading the police':'Reading: get stars and let them chase you by car for 2 minutes. Then press Done','police read':'✓ Read. It is on the page Log: Police log','too little seen of the police':'Saw too little of the police: drive longer with stars','nobody was after you':'Nobody was after you: get stars and try again','the game is paused':'The game does not answer: close the pause menu and press again','not all of it, press again':'The game did not answer everything: press again'};
 const say=t=>t?CARW[t]||t[0].toUpperCase()+t.slice(1):'';
 function adtxt(){const t=$('ad_type').value;$('adt').textContent=ADT[t];document.querySelectorAll('.lew').forEach(e=>e.classList.toggle('hide',t!='leonida'))}
@@ -331,7 +331,7 @@ async function status(){try{const s=await (await api('/api/status')).json();
  $('adpol').textContent=s.police?'Done, stop reading':'Read the police';$('gwt').textContent=s.way_asked?s.way_room+' of '+s.way_asked+' cars have made way':'Cars ahead move aside, not during missions';
  $('hotel').hidden=!s.hotel&&!s.back;$('hname').textContent=s.hotel||'Teleport';$('hto').innerHTML=(s.to||[]).map((t,i)=>t?`<button class="btn sec" onclick="car('hotel${i}')">${esc(t)}</button>`:'').join('')+(s.back?`<button class="btn sec" onclick="car('back')">Back to the door (if you are stuck)</button>`:'');$('tvsay').textContent=s.travel?'Skip Trip: '+say(s.travel):'';
  $('adsay').textContent=$('racesay').textContent=(s.driving?'✓ ':'')+say(s.drive);
- const T={off:'Your music becomes the station VIREE VI, last on the radio wheel',waiting:"Waiting for the game's stations",ready:'✓ Ready: pick VIREE VI, last on the radio wheel',playing:'✓ Playing on the car radio',nomusic:'No music yet: upload songs below'};
+ const T={off:'Your music becomes PHonK station, last on the radio wheel',waiting:"Waiting for the game's stations",ready:'✓ Ready: pick PHonK station, last on the radio wheel',playing:'✓ Playing on the car radio',nomusic:'No music yet: upload songs below'};
  $('ststate').textContent=T[s.station]||'✕ Did not work, the music plays as usual: '+s.station;
  $('pp').textContent=playing?'⏸':'▶'}catch(e){}}
 let LK='';async function lists(s){const k=s.radio_running+'/'+s.playlists,e=$('r_pl');if(k!=LK){LK=k;try{const l=s.playlists?await (await api('/api/lists')).json():[];

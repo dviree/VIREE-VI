@@ -2,6 +2,11 @@
 
 What each release said when it came out.
 
+## v2.0.142
+
+- **The station on the car radio is called PHonK station** (the user), no longer VIREE VI: on the radio wheel, on the web page and in the notification.
+- **Speed it up (Jason) is called Partner Drive (Speed-up)** (the user), on the web page, in the phone's menu (Partner), in notifications and in the log. It drives as before, and the settings keep their names in config.txt.
+
 ## v2.0.141
 
 - **Manual save (test)**, page Game (the user: the last three manual slots by a timer; this is the first step). A button saves once to the first empty one of the manual slots 13, 14 and 15. The game's own autosave is asked for, and a small piece of code (`asm/saves.s`) starts its writing the way the game's save menu does it, for that one save only. A slot is empty only when the game's list says so and there is no file for it on the disk; else nothing is written. Not in a mission. It says when the game has written it and the file is there. The game's autosave and the five-minute one are as before.

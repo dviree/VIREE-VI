@@ -1,5 +1,5 @@
 /* cine.h - Auto Drive in the cinematic camera (newer game update; cinematic_drive in config.txt).
- *  1 = "Speed it up (Jason)" is a fourth speed there: R2 once more at Speed 3, L2 goes back to the game's Speed 3.
+ *  1 = "Partner Drive (Speed-up)" is a fourth speed there: R2 once more at Speed 3, L2 goes back to the game's Speed 3.
  *  2 = it drives at once, in place of the game's speeds.
  * As AutoDriveUnlocked 2.0 does it (EraSoftware, MIT; the ids are from it): the game's own auto drive is switched off first
  * (SET_PLAYER_AUTOPILOT_DISABLED), or it and ours take the car from each other; holding Circle stops ours as it stops the game's; what the game's says
@@ -67,7 +67,7 @@ static void cn_take(uint32_t pid, uint64_t base, unsigned long now) {
     if (ad.mode != AD_WAY) { logmsg("INFO", "cinematic: ours did not start"); if (cn.calm) ad_pad(1); return; }
     ad.cine = ad.fourth = 1; cn.calm = cn.left = cn.armed = 0; cn.since = 0; cn.up = now; cn.car = car;
     cn.held = CN_L2 | CN_R2;
-    logmsg("OK", "cinematic: Speed it up (Jason) drives now%s", cn.block ? ", the game's own is switched off" : "; the game's own cannot be switched off");
+    logmsg("OK", "cinematic: Partner Drive (Speed-up) drives now%s", cn.block ? ", the game's own is switched off" : "; the game's own cannot be switched off");
 }
 /* L2: the game's Speed 3 again: the task it had, given by us. Its own auto drive stays off until this one ends */
 static int cn_back(void) {
@@ -106,7 +106,7 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
         else if (cn.at < 3) cn.at++;
         else { cn_take(pid, base, now); return; }
         logmsg("INFO", "cinematic: Speed %d", cn.at);
-        if (cn.at == 3) notify_raw("VIREE VI | Speed 3. R2 once more: Speed it up (Jason)");
+        if (cn.at == 3) notify_raw("VIREE VI | Speed 3. R2 once more: Partner Drive (Speed-up)");
     }
     if (cn.block && ad.mode == AD_OFF && !cn.calm && now - cn.up >= 800ul && !cn_block(0)) ad_pad(0); /* Circle is up: the game may have its own back */
     if ((long)(now - cn.next) < 0) return;
@@ -135,7 +135,7 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
         if (++cn.left < 2) return;
         ad.cine = 0; ad.grace = now + 1500ul;
         ad_touched(1);
-        logmsg("INFO", "cinematic: the camera was left: Speed it up drives on; the stick, L2 or Circle ends it, R2 does not");
+        logmsg("INFO", "cinematic: the camera was left: Partner Drive drives on; the stick, L2 or Circle ends it, R2 does not");
         return;
     }
     if ((on = cn_is(CN_DRIVES)) < 0) return;
@@ -162,7 +162,7 @@ static void cn_tick(uint32_t pid, uint64_t base, unsigned long now) {
         ad_pad(1);
         cn.held = CN_L2 | CN_R2; /* one held from before is no press */
         cn_look(car);
-        notify_raw(g_cine == 1 ? "VIREE VI | R2 after Speed 3: Speed it up (Jason)" : "VIREE VI | Speed it up (Jason) takes over");
+        notify_raw(g_cine == 1 ? "VIREE VI | R2 after Speed 3: Partner Drive (Speed-up)" : "VIREE VI | Partner Drive (Speed-up) takes over");
         return; /* its task gets a moment */
     }
     if (g_cine == 2) cn_take(pid, base, now);

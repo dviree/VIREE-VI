@@ -96,8 +96,8 @@ for b,nm in ((0,'older'),(1,'newer')):
     m.ws(0x78,'<Q',0); check(m.call('TRACK',S)==0x777, T+'track: station gone: through the game')
     O=HEAP+0x6000; X=HEAP+0x6100; m.w(O,'<QQ',B+GT[b],X); m.uc.mem_write(X,b'Thrillbilly Mud Club Radio\0'); m.nm=O
     check(m.call('NAME',1,0x1234)==O and m.uc.mem_read(X,4)==b'Thri' and m.kept, T+'name: other texts untouched')
-    check(m.call('NAME',1,0xfd094486)==O and bytes(m.uc.mem_read(X,9))==b'VIREE VI\0' and m.rs(0x9c)==1 and m.kept, T+'name: ours reads VIREE VI')
+    check(m.call('NAME',1,0xfd094486)==O and bytes(m.uc.mem_read(X,14))==b'PHonK station\0' and m.rs(0x9c)==1 and m.kept, T+'name: ours reads PHonK station')
     m.call('NAME',1,0xfd094486); check(m.rs(0x9c)==1, T+'name: written once'); m.uc.mem_write(X,b'Short\0'); m.call('NAME',1,0xfd094486); check(bytes(m.uc.mem_read(X,6))==b'Short\0', T+'name: a text with no room is left')
-    m.w(O,'<Q',5); m.uc.mem_write(X,b'Thrillbilly\0'); m.call('NAME',1,0xfd094486); check(m.uc.mem_read(X,1)==b'T', T+'name: another kind of object is left'); m.nm=0; check(m.call('NAME',1,0xfd094486)==0 and m.kept, T+'name: no text: nothing')
+    m.w(O,'<Q',5); m.uc.mem_write(X,b'Thrillbilly Mud\0'); m.call('NAME',1,0xfd094486); check(m.uc.mem_read(X,1)==b'T', T+'name: another kind of object is left'); m.nm=0; check(m.call('NAME',1,0xfd094486)==0 and m.kept, T+'name: no text: nothing')
     check(m.align, T+'stack aligned at every call')
 print('FAILS:',fails); sys.exit(1 if fails else 0)

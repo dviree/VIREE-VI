@@ -1,4 +1,4 @@
-/* nitro.h - nitrous while the game's own driver (Speed it up (Jason)) has the car (nitro.cpp). helps.h's thread asks the game once a frame and hands in
+/* nitro.h - nitrous while the game's own driver (Partner Drive (Speed-up)) has the car (nitro.cpp). helps.h's thread asks the game once a frame and hands in
  * what it said. */
 #ifndef NITRO_H
 #define NITRO_H

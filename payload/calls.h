@@ -181,7 +181,7 @@ static const struct { const char *key, *name; uint32_t flags; float aggr; } AD[1
     /* the flags Jason and Lucia follow in a car of their own with (distrlct1/kerosene-convoy, a trace of TASK_VEHICLE_CHASE);
      * as driving bits: 1, 2, 8, 16, 32, 64, 256, 512, 2048, 4096, 65536, 262144. Nobody is followed */
     { "follow", "Follow", 0x51b7bu, 0.f },
-    { "police", "police", 0, 0.f }, { "partner", "Speed it up (Jason)", 0x44180014u, 0.f },
+    { "police", "police", 0, 0.f }, { "partner", "Partner Drive (Speed-up)", 0x44180014u, 0.f },
     { "max", "partner, 432 km/h", 0x44180014u, 0.f },
     { "own", "own driver", 0x44180014u, 0.f },
     { "racing", "AutoDrive 2.0", 0, 0.f }, /* AD_RACING */
@@ -238,11 +238,11 @@ static uint32_t ad_pick(int t) { return t == AD_LEON || t == AD_RIVAL ? (uint32_
  * (rubber.h's NR_TOP), RP_LINES = as Formula GTA (GPL-3), racers.h; "Hard" for the others is 10 */
 #define RP_N 4
 #define RP_LINES 255
-#define RP_JASON 2 /* Speed it up Race: Jason's driving with more car under him, see racers.h and helps.h */
+#define RP_JASON 2 /* Partner Drive Race: Jason's driving with more car under him, see racers.h and helps.h */
 #define RP_RACER 3 /* Race AI: the driving that the others in a race have, racers.h gr_* */
 #define RP_GAMES(rp) ((rp) > RP_JASON) /* ad.rp: one of the game's own two */
 static const struct { const char *name, *tag; uint8_t type, craft, plus; } RP[RP_N] = {
-    { "AutoDrive Race", "Race", AD_RACER, 2, RP_LINES }, { "Aggressive", "Rough", AD_RACER, 4, RP_LINES }, { "Speed it up Race", "Speed", AD_PARTNER, 0, 10 },
+    { "AutoDrive Race", "Race", AD_RACER, 2, RP_LINES }, { "Aggressive", "Rough", AD_RACER, 4, RP_LINES }, { "Partner Drive Race", "Speed", AD_PARTNER, 0, 10 },
     { "Race AI", "Race AI", AD_PARTNER, 0, 10 } };
 static uint32_t ad_chosen(void) { return ad.mode == AD_RACE && ad.rp ? RP[g_racer % RP_N].type : g_ad_type; }
 static int rp_plus(float want); static void rp_look(unsigned long now); /* racers.h */
@@ -725,7 +725,7 @@ static void ad_tick(unsigned long now) {
         float near = ad.type && ad.type != 2 ? 22.f + v * v / 9.f : 80.f;
         near = near < 80.f ? 80.f : near > (v > 80.f ? 400.f : 240.f) ? (v > 80.f ? 400.f : 240.f) : near;
         if (!ad.slow && left < near && (ad.type || g_ad_kmh > 40)) {
-            if (gr_on()) { ad.slow = 1; ad.ap = 0; sc_ent(SC_VCLEAR, ad.car, 0, NULL); logmsg("INFO", "race AI: %.0f m left: Speed it up's driver brakes for it", (double)left); ad_task(); return; } /* it has one speed only */
+            if (gr_on()) { ad.slow = 1; ad.ap = 0; sc_ent(SC_VCLEAR, ad.car, 0, NULL); logmsg("INFO", "race AI: %.0f m left: Partner Drive's driver brakes for it", (double)left); ad_task(); return; } /* it has one speed only */
             ad.slow = 1; if (!ad.push) sc_ent(SC_DSPEED, me, sc_f(ad_speed()), NULL); }
     }
     if (le_other() && !ad.backing) { ad_task(); return; }

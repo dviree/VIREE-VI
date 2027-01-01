@@ -270,7 +270,7 @@ static void ph_text(float x, float y, float w, float h, const char *align, int s
 }
 enum { PR_WAY, PR_TYPE, PR_AROUND, PR_RACE, PR_FLEE, PR_ARMOUR, PR_CASH, PR_BANK, PR_GIVE, PR_FAIR, PR_RIVAL, PR_SEMI, PR_SPEED, PR_ACCEL, PR_ROAD, PR_DIRT, PR_STRONG, PR_STOPS, PR_STOP, PR_N };
 static const char *const PR_NAME[PR_N] = { "Drive to Waypoint", "Driving Type", "Drive Around", "Drive the Race", "Flee the Cops", "Armour", "Add Cash", "Add to Bank", "Traffic Yields", "Fair Races", "Rivals", "Semi Auto", "Max Speed", "Max Acceleration", "Max Asphalt Handling", "Max Off-Road Handling", "Max Strength", "Max Brakes", "Stop" };
-static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Jason" }, { AD_LEON, "Leonida" }, { AD_RIVAL, "Race AI" } };
+static const struct { uint8_t t; const char *name; } PR_T[] = { { AD_RACING, "2.0" }, { AD_PARTNER, "Partner" }, { AD_LEON, "Leonida" }, { AD_RIVAL, "Race AI" } };
 static const int PR_MONEY[2][3] = { { 100000, 10000, 50000 }, { 300000, 50000, 100000 } };
 /* the car's own five values, as the game shows them, and the brakes: on = as much as there is (the user, 2026-12-30). Strength is two settings */
 static uint32_t *const PR_M[6][2] = { { &g_topup }, { &g_power }, { &g_grip }, { &g_dirt }, { &g_strong, &g_tyres }, { &g_brakes } };

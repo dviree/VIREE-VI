@@ -10,7 +10,7 @@
  *             music over the channels of the player that carries our station
  *   st_stay   vehicle radio vtable, slot 0x20 "must this radio leave its station?": never for ours
  *   st_track  "current track of a station": none for ours, so the hidden station's own songs are not shown
- *   st_name   the game's text lookup: the name of our station becomes "VIREE VI"
+ *   st_name   the game's text lookup: the name of our station becomes "PHonK station"
  *
  * The code area can only be executed, not read: no constants in memory (K() = immediates). */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
@@ -152,7 +152,7 @@ __asm__(
 ".balign 16\n"
 "st_name:\n"                         /* esi = text key; returns the text object {vtable, char *} */
 "    cmp $0xfd094486, %esi\n    jne 9f\n"
-"    sub $8, %rsp\n    call 9f\n    add $8, %rsp\n"
+"    push %rcx\n    call 9f\n    pop %rcx\n"
 "    test %rax, %rax\n    jz 3f\n"
 "    push %rcx\n    push %rdx\n"
 "    lea GTEXT(%rip), %rcx\n"
@@ -160,12 +160,13 @@ __asm__(
 "    mov 8(%rax), %rdx\n"
 "    test %rdx, %rdx\n    jz 2f\n"
 "    xor %ecx, %ecx\n"
-"1:  cmpb $0, (%rdx,%rcx)\n    je 2f\n"         /* room for 8 letters */
-"    inc %ecx\n    cmp $8, %ecx\n    jb 1b\n"
-"    movabs $0x4956204545524956, %rcx\n"        /* "VIREE VI" */
+"1:  cmpb $0, (%rdx,%rcx)\n    je 2f\n"         /* room for 13 letters */
+"    inc %ecx\n    cmp $13, %ecx\n    jb 1b\n"
+"    movabs $0x7473204b6e6f4850, %rcx\n"        /* "PHonK st" */
 "    cmp %rcx, (%rdx)\n    je 2f\n"
-"    movb $0, 8(%rdx)\n"
 "    mov %rcx, (%rdx)\n"
+"    movabs $0x6e6f6974617473, %rcx\n"        /* "station" and its end */
+"    mov %rcx, 6(%rdx)\n"
 "    incl RIST+0x9c(%rip)\n"
 "2:  pop %rdx\n    pop %rcx\n"
 "3:  ret\n"

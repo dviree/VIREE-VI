@@ -352,8 +352,8 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
     st_wr(base + ST_RS + 0x78, &st.station, 8);
     if (st_unlock(v)) { st_undo(base); st_fail("the station could not be unlocked"); return 1; }
     st.state = ST_ON; st.tlog = now;
-    logmsg("OK", "radio station: VIREE VI is last on the radio wheel (code at 0x%08x, %u stations, %u on the wheel)", st.cave, cnt, wheel + 1);
-    notify_raw("VIREE VI | your radio station is on the wheel");
+    logmsg("OK", "radio station: PHonK station is last on the radio wheel (code at 0x%08x, %u stations, %u on the wheel)", st.cave, cnt, wheel + 1);
+    notify_raw("VIREE VI | PHonK station is on the radio wheel");
     return 0;
 lost: {
         uint32_t none = 0xffff;
