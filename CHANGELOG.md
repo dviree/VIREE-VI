@@ -4,6 +4,7 @@ What each release said when it came out.
 
 ## v2.0.142
 
+- **The station on the car radio is called PHonK station** (the user), no longer VIREE VI: on the radio wheel, on the web page and in the notification.
 - **Speed it up (Jason) is called Partner Drive (Speed-up)** (the user), on the web page, in the phone's menu (Partner), in notifications and in the log. It drives as before, and the settings keep their names in config.txt.
 
 ## v2.0.141
