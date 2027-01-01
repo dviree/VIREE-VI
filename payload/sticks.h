@@ -1,5 +1,5 @@
 /* The two Manifesticks in the game's shops, newer game update only. Ported from Leonida Enhanced Edition 3.1.0 (lowbit,
- * github.com/lowbit/leonida-enhanced-edition, GPL-3.0), src/stickshop.h. No shop sells them; the shops that sell the Driip
+ * github.com/lowbit/leonida-enhanced-edition; no licence stated: THIRD_PARTY_NOTICES.md), src/stickshop.h. No shop sells them; the shops that sell the Driip
  * Vape over a counter sell them too while this is on. None of the game's data is written over: a list gets a longer copy
  * in memory of ours, and the list's {pointer, how many} is pointed there. Off: the game's own pointer is put back.
  *   menu places   the shop types' menus: a node's items, 0x18 each. The new entries are the vape's with another item number

@@ -12,7 +12,7 @@
  * - Real Snow (weather_snow=1, snow_intensity 1..3): snowfall, snow on the ground
  *   and snow weather FX, ported from GTAVI CustomPatch v1.6.0-test (snow.h).
  * - Auto update (auto_update=1) through itsPLK's PS5 Payload Manager Payload API (update.h).
- * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
+ * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian; ptwalk.c is GPL-3.0 (THIRD_PARTY_NOTICES.md). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
 #include "core/logrot.h"

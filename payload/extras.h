@@ -1,5 +1,5 @@
 /* Coke Baggie, Manifesticks and heavier thunderstorms, newer game update only. From Leonida Enhanced Edition 3.1.0
- * (lowbit, github.com/lowbit/leonida-enhanced-edition, GPL-3.0): baggie/baggie.c, storm_sky.h and
+ * (lowbit, github.com/lowbit/leonida-enhanced-edition; no licence stated: THIRD_PARTY_NOTICES.md): baggie/baggie.c, storm_sky.h and
  * the choice of weather types in world_rows.h. Its code is moved by tools/leonida.py. Included by main.c after rain.h and station.h.
  *
  *  coke_baggie     the baggie's own animation is missing in this copy, so using one did nothing: it gets the smelling

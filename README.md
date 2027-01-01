@@ -128,6 +128,12 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 
 ---
 
+## Licence
+
+VIREE VI's own code is under the [GPL-3.0](LICENSE). What comes from others, with its licence, is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): some of it has no licence stated by its author and is not covered by ours.
+
+---
+
 ## Credits
 
 - Heavier thunder rain, Coke Baggie, Manifesticks, the region patch on the newer game update and Rain fix: [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) by lowbit. Water Sun Fix: [Diner0l](https://github.com/Diner0l/GTA6-Water-Sun-Fix) (GPL-3.0-or-later), with lowbit's search.

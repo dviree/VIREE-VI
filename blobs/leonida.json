@@ -1,5 +1,5 @@
 {
- "note": "Leonida Enhanced Edition (lowbit, GPL-3.0) 3.1.0 at 33b309f, code for the newer game update, made for its own memory block. tools/leonida.py moves it into the free end of the game's code.",
+ "note": "Leonida Enhanced Edition (lowbit; no licence stated: THIRD_PARTY_NOTICES.md) 3.1.0 at 33b309f, code for the newer game update, made for its own memory block. tools/leonida.py moves it into the free end of the game's code.",
  "baggie": {
   "source": "src/baggie/baggie.c",
   "code_end": 313,

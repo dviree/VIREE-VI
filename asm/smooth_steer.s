@@ -1,5 +1,5 @@
 # Smooth steering: GTA6-Car-Smooth-Control 1.0 by Diner0l (MIT), with the hot-wiring fix of Leonida Enhanced Edition
-# (lowbit, GPL-3.0, src/asm/smooth_steer.asm). Built for both game builds: tools/build.py and tools/b3.py.
+# (lowbit; no licence stated: THIRD_PARTY_NOTICES.md; src/asm/smooth_steer.asm). Built for both game builds: tools/build.py and tools/b3.py.
 #
 # Hook in CPad::Update at the left stick store (vmovlps [rbx+0x38], xmm8). The cave does that store, then for pad 0
 # only, while the player sits in a vehicle, curves the stick's X: x * (0.4 + 0.6 * x * x). Full lock stays 1.0.
