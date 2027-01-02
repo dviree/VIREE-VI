@@ -8,8 +8,7 @@ After UriFuentes/gta6-speedometer (MIT), which does it on PC. A widget is laid o
 anew, +154 visible, +155 shown, +168/16c/170 its children), and that is what is looked for."""
 import base64, lzma, mmap, re, struct, sys
 SETVIS, SETTEXT, DIRTY = 0x23A44D0, 0x23A1F00, 0x1B02210
-CLASS, MORE, NUMBERS = 0xA326670, 0x34D720, (0x9BDA634, 0x8675CDC, 0x8675CD8)
-MOST = 8800                                      # letters of the last line
+MOST = 9300                                      # letters of the last line
 
 
 def parts(m):
@@ -73,51 +72,40 @@ def main():
     h = lambda i: f'{i + va:x}'
     some = lambda l, n=8: ' '.join(h(i) for i in l[:n]) + (f' (+{len(l) - n})' if len(l) > n else '')
 
-    def table(t, n):                             # a class table, from the relocations
-        r = []
-        for k in range(n):
-            i = m.find(struct.pack('<QQ', t + k * 8, 8))
-            r.append(struct.unpack_from('<Q', m, i + 16)[0] if i >= 0 else 0)
-        return ' '.join(f'{x:x}' for x in r)
-
-    ps = parts(m)
-    for a in NUMBERS:
-        for v, o, z, _ in ps:
-            if v <= a < v + z:
-                print(f'number {a:x}: {struct.unpack_from("<f", m, o + a - v)[0]:g}')
-    print('table', table(CLASS, 72))
-    # every function that reads how many children there are (+16c) and where they are (+170)
-    kids = {}
-    for x in re.finditer(rb'\x6c\x01\x00\x00', c):
+    # every function that marks a widget to be done anew, or reads what is to be done anew on it
+    who([DIRTY - va, 0x1B01920 - va])
+    mark = {}
+    for i in calls[DIRTY - va] + calls[0x1B01920 - va]:
+        mark[start(i)] = mark.get(start(i), 0) + 1
+    for x in re.finditer(rb'[\x4c\x48]\x01\x00\x00', c):
         i = x.start()
-        if b'\x70\x01\x00\x00' in c[max(0, i - 0x200):i + 0x200]:
+        s = c[max(0, i - 0x300):i + 0x300]
+        if b'\x6c\x01\x00\x00' in s and b'\x70\x01\x00\x00' in s:
+            mark.setdefault(start(i), 0)
+    fit, paint = [], []
+    for f, n in mark.items():
+        e = end(f, 0x1400)
+        s = c[f:e]
+        if s[:4] != b'\x55\x48\x89\xe5':
+            continue
+        count, lst = b'\x6c\x01\x00\x00' in s, b'\x70\x01\x00\x00' in s
+        vec = bool(re.search(rb'[\x48-\x4f]\x8d[\x80-\xbf]\x68\x01\x00\x00|\x81[\xc0-\xc7]\x68\x01\x00\x00', s))
+        up = bool(re.search(rb'[\x48-\x4f]\x89[\x40-\x7f]\x70', s))
+        if (count and lst) or vec:
+            fit.append((-(3 * up + 2 * vec + 2 * bool(n) + (count and lst) + (b'\x68\x01\x00\x00' in s)), e - f, f, f"{'P' if up else ''}{'V' if vec else ''}{'L' if count and lst else ''}{n or ''}"))
+    for x in re.finditer(rb'\x6c\x01\x00\x00', c):  # slot 33 of a child: 8b 80 08 01 00 00, or called at once
+        i = x.start()
+        s = c[max(0, i - 0x200):i + 0x200]
+        if b'\x70\x01\x00\x00' in s and re.search(rb'[\x8b\xff][\x80-\xbf]\x08\x01\x00\x00', s):
             f = start(i)
-            if f not in kids and c[f:f + 4] == b'\x55\x48\x89\xe5':
-                e = end(f, 0x1000)
-                s = c[f:e]
-                if b'\x70\x01\x00\x00' in s:
-                    kids[f] = e
-    who([DIRTY - va, MORE - va])
-    dirt = {}
-    for i in calls[DIRTY - va] + calls[MORE - va]:
-        dirt.setdefault(start(i), []).append(i)
-    grow = {f for f in kids if b'\x68\x01\x00\x00' in c[f:kids[f]]}
-    writes = {f for f in kids if re.search(rb'\xff[\x40-\x47\x80-\x8f]\x6c\x01\x00\x00|\x89.\x6c\x01\x00\x00', c[f:kids[f]], re.S)}
-    draws = {f for f in kids if re.search(rb'\xff[\x50-\x57\x90-\x97]\x08\x01\x00\x00', c[f:kids[f]])}
-    show = lambda l: ' '.join(f'{h(f)}+{kids[f] - f:x}' for f in l[:14]) + f' ({len(l)})'
-    size = lambda f: kids[f] - f
-    put = sorted((f for f in kids if f in dirt and f in grow and f in writes), key=size)
-    print('puts a', show(put))
-    b2 = sorted((f for f in kids if f in dirt and f in writes and f not in put), key=size)
-    print('puts b', show(b2))
-    b3 = sorted((f for f in kids if f in grow and f in writes and f not in put and f not in b2), key=size)
-    print('puts c', show(b3))
-    draw = sorted(draws, key=size)
-    print('paints children', show(draw))
-    who(put[:4])
-    for f in put[:4]:
-        print(f'callers of {h(f)}:', some(calls[f], 8))
-    want = [(f, 0x900) for f in put[:2]] + [(MORE - va, 0x200), (0x1a07f10 - va, 0x200)] + [(f, 0x600) for f in draw[:1]] + [(f, 0x500) for f in put[2:4] + b2[:2] + draw[1:2] + b3[:3]]
+            if f not in paint and c[f:f + 4] == b'\x55\x48\x89\xe5':
+                paint.append(f)
+    fit.sort()
+    who([f for _, _, f, _ in fit[:12]])
+    print('insert?', ' '.join(f'{h(f)}+{n:x}:{t}*{len(calls.get(f, []))}' for _, n, f, t in fit[:26]), f'({len(fit)})')
+    paint.sort(key=lambda f: end(f, 0x1400) - f)
+    print('paints children', ' '.join(f'{h(f)}+{end(f, 0x1400) - f:x}' for f in paint[:12]), f'({len(paint)})')
+    want = [(f, 0x700) for _, _, f, _ in fit[:3]] + [(f, 0x600) for f in paint[:2]] + [(f, 0x500) for _, _, f, _ in fit[3:8]] + [(f, 0x400) for f in paint[2:4]] + [(f, 0x300) for _, _, f, _ in fit[8:14]]
     got, last = [], ''
     for a, n in want:
         b = end(a, n)
