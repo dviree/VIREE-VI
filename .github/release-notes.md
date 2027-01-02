@@ -1,8 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- The driving type is now spelled **Partner Drive (Sped-up)**.
-- The repository has its **licences**: GPL-3.0 for our own code, and where everything else comes from.
+- Page **Car**: the settings are **explained more clearly**. They work as before.
 
 ## Download
 Use **one** of them, not both:

@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.144
+
+- **Page Car: every setting under Steering and grip, Engine and brakes and Comfort says more plainly what it does** (the user). "Indicators in Racing" is called Indicators: it never was for races. No setting works differently.
+
 ## v2.0.143
 
 - **Partner Drive (Speed-up) is spelled Partner Drive (Sped-up)** (the user). The ELF and the patches do nothing else new.
