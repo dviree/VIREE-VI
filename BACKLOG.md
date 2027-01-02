@@ -1,6 +1,7 @@
 # BACKLOG
 
 ## >RESUME HERE
+-8. **Speedometer, another look** (the user, 2027-01-02): it WORKS on the console ("0 km/h", bottom left on the map; seen in the user's photo), but that is not how they want it. They sent two: UriFuentes/gta6-speedometer (MIT: a ring at the map's bottom right, the game's own widgets, `src/game/ring_hud.cpp`, 24 functions to find in our build) and mirrox1337/pulse-dash (MIT: a wide panel at the bottom centre, drawn with ViceHook's calls, which the PS5 does not have). Recommended the ring; waiting for their choice.
 -7. **v2.0.143 and FruitBasket port14 are out** (2027-01-01): Partner Drive (Sped-up), PHonK station.
 -6. **v2.0.140**: speedometer on by default (it had never been on in the user's logs) and always km/h; Flee the Cops with Race AI only (`gr_lost` swaps its two styles). Waiting for a log: "speedometer: the game shows it", the arrow, "race AI: away from the police it …: Race AI again".
 -6. **FruitBasket: the game's Fitness app opens FruitBasket** (the user, 2026-12-30). Its own Cross (int 3 = 1) is probably still on when the selector is on Fitness: a lost or late focus event (host.c grid_focus). Asked for lines of phoned.log and whether waiting 2 s helps.
