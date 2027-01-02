@@ -2,6 +2,10 @@
 
 What each release said when it came out.
 
+## v2.0.145
+
+- **Skip intro logos works beside the newest FGNG again** (the user's log and FGNG's status.txt). That FGNG only takes patches that name the game update they are made for, and ours named none, so it took none of them and they went in 45 s after the start, when the intro was over. Now each patch in the file for FGNG names its update, and both updates are in it, so a wrong answer of the console about the installed game does no harm either. The same goes for the other patches that want to be in from the start.
+
 ## v2.0.144
 
 - **Page Car: every setting under Steering and grip, Engine and brakes and Comfort says more plainly what it does** (the user). "Indicators in Racing" is called Indicators: it never was for races. No setting works differently.

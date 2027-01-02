@@ -216,22 +216,22 @@ static void fg_xml_line(FILE *f, uint32_t rva, const uint8_t *b, uint32_t len) {
     fprintf(f, "\"/>\n");
 }
 
-/* Written while no game runs, at start and after a config change. Returns the patches handed over, -1 = not written. */
+/* Written while no game runs, at start and after a config change. Returns the patches handed over, -1 = not written.
+ * The patches of both of the game's updates go into the file, each named for the update it is made for: FGNG takes those of the build that it finds in the
+ * game itself (its loader/patch.c, entry_rules). FGNG 1.0.2 takes nothing that names none: "it names no game version (AppVer): not used on 01.003.001", none
+ * of our 13 was in at the start and the intro was not skipped (the user's status.txt, 2027-01-02). And what the console says of a game that does not run
+ * yet can be another one's: the older update was read at 12:13, the newer one was started at 12:38. The names are those that FGNG has for its two tables,
+ * whatever the last digit of the game's own is. */
+static const char *const XP_FG_VER[2] = { "01.002.001", "01.003.001" };
 static int fg_hand(void) {
     uint8_t on[XP_GROUP_COUNT];
     char ver[16];
-    int n = 0, b3;
+    int n[2] = { 0, 0 };
     unlink(XP_FG_XML_OLD);
     if (!g_fg_on) { unlink(XP_FG_XML); return 0; }
     if (fg_hide() < 0) logmsg("WARN", "FGNG: " XP_FG_SET " not there or not written: its QR code and tabs stay");
-    xp_game_version(0, ver); /* the game does not run yet: the build from its param.json, "01.002.002" */
-    if (strncmp(ver + 3, "002", 3) && strncmp(ver + 3, "003", 3)) {
-        unlink(XP_FG_XML);
-        logmsg("WARN", "FGNG: game version not known: our patches go in 45 s after the start");
-        return -1;
-    }
-    b3 = ver[5] == '3';
-    if (b3 && fg_mode_back() < 0) logmsg("WARN", "FGNG: " XP_FG_SET " not written: choose 30 to 60 in its Frame Rates");
+    xp_game_version(0, ver); /* only for what FGNG is set to */
+    if (!strncmp(ver + 3, "003", 3) && fg_mode_back() < 0) logmsg("WARN", "FGNG: " XP_FG_SET " not written: choose 30 to 60 in its Frame Rates");
     effective_on(on, 0, NULL);
     mkdir(XP_FG_XML_DIR, 0777);
     FILE *f = fopen(XP_FG_XML ".tmp", "w");
@@ -240,14 +240,14 @@ static int fg_hand(void) {
                "Change them in its config.txt or web UI, not here. -->\n<Patch>\n"
                /* an FGNG with tables for more than one game version reads only files that name the game */
                "  <TitleID>\n    <ID>" XP_TITLE "</ID>\n  </TitleID>\n");
-    for (uint32_t g = 0; g < XP_GROUP_COUNT; g++) {
+    for (int b3 = 1; b3 >= 0; b3--) for (uint32_t g = 0; g < XP_GROUP_COUNT; g++) {
         const struct xp3_group *g3 = b3 ? xp3_find(XP_GROUPS[g].key) : NULL;
         if (!on[g] || (b3 && (!g3 || xp3_late(g3->key)))) continue; /* the late ones: this ELF writes them after 45 s */
-        fprintf(f, "  <Metadata Title=\"VIREE VI\" Name=\"VIREE VI: %s\" Author=\"VIREE VI\" AppElf=\"eboot.bin\">\n    <PatchList>\n", XP_GROUPS[g].name);
+        fprintf(f, "  <Metadata Title=\"VIREE VI\" Name=\"VIREE VI: %s\" Author=\"VIREE VI\" AppVer=\"%s\" AppElf=\"eboot.bin\">\n    <PatchList>\n", XP_GROUPS[g].name, XP_FG_VER[b3]);
         if (b3) for (uint32_t i = 0; i < g3->count; i++) fg_xml_line(f, g3->lines[i].rva, g3->lines[i].patch, g3->lines[i].len);
         else for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) fg_xml_line(f, XP_GROUPS[g].lines[i].rva, XP_GROUPS[g].lines[i].data, XP_GROUPS[g].lines[i].len);
         fprintf(f, "    </PatchList>\n  </Metadata>\n");
-        n++;
+        n[b3]++;
     }
     fprintf(f, "</Patch>\n");
     int bad = ferror(f);
@@ -257,10 +257,10 @@ static int fg_hand(void) {
         return -1;
     }
     int s = fg_settings_xml();
-    if (s == 1) logmsg("OK", "FGNG: %d patches handed over: it puts them in at the game's start, before the game runs", n);
+    if (s == 1) logmsg("OK", "FGNG: %d patches handed over (%d on the older game update): it puts them in at the game's start, before the game runs", n[1], n[0]);
     else if (s == 0) logmsg("WARN", "FGNG: xml_patches=0 left as it is (your own XML files are in " XP_FG_XML_DIR "): ours go in 45 s after the start. Set XML Patches on in FGNG for the start");
     else logmsg("WARN", "FGNG: " XP_FG_SET " not there or not written: our patches go in 45 s after the start");
-    return n;
+    return n[strncmp(ver + 3, "002", 3) != 0];
 }
 
 /* FGNG's own log (its black box, /data/ps5-fg-ng/blackbox.txt) into ours, line by line as "FGNG" lines: one log tells

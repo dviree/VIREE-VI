@@ -8,8 +8,8 @@ After UriFuentes/gta6-speedometer (MIT), which does it on PC. A widget is laid o
 anew, +154 visible, +155 shown, +168/16c/170 its children), and that is what is looked for."""
 import base64, lzma, mmap, re, struct, sys
 SETVIS, SETTEXT, DIRTY = 0x23A44D0, 0x23A1F00, 0x1B02210
-NEW, NEWSHAPE, WIDGET, DRAW = 0xA78340, 0x1AFEBE0, 0x1B00510, (0x119FB50, 0x23AA050)
-MOST = 9800                                      # letters of the last line
+CLASS, MORE, NUMBERS = 0xA326670, 0x34D720, (0x9BDA634, 0x8675CDC, 0x8675CD8)
+MOST = 8800                                      # letters of the last line
 
 
 def parts(m):
@@ -73,9 +73,6 @@ def main():
     h = lambda i: f'{i + va:x}'
     some = lambda l, n=8: ' '.join(h(i) for i in l[:n]) + (f' (+{len(l) - n})' if len(l) > n else '')
 
-    def out(f, e):                               # the calls of a function
-        return [(i, i + 5 + i32(i + 1)) for i in range(f, e - 4) if c[i] in (0xe8, 0xe9) and 0 <= i + 5 + i32(i + 1) < sz and (i + 5 + i32(i + 1)) % 16 == 0]
-
     def table(t, n):                             # a class table, from the relocations
         r = []
         for k in range(n):
@@ -83,46 +80,44 @@ def main():
             r.append(struct.unpack_from('<Q', m, i + 16)[0] if i >= 0 else 0)
         return ' '.join(f'{x:x}' for x in r)
 
-    # 1. everything small that asks for the memory of a widget and makes it, as NEWSHAPE does
-    news = []
-    for x in re.finditer(rb'\x6a\x08\x5e\xbf..\x00\x00\xe8|\xbf..\x00\x00\x6a\x08\x5e\xe8', c, re.S):
-        i = x.end() - 1
-        n = struct.unpack_from('<I', x.group(), x.group().index(b'\xbf') + 1)[0]
-        f = start(i)
-        if i + 5 + i32(i + 1) == NEW - va and 0x160 <= n <= 0x340 and i - f < 0x20:
-            news.append((f, n))
-    who([f for f, _ in news] + [SETVIS - va, NEWSHAPE - va])
-    print('makers', len(news), 'callers of the plain one:', some(calls[NEWSHAPE - va], 12))
-    # 2. what is called with -1 (the end of the list) soon after one of them
-    tell, seen = {}, {}
-    for f, n in news:
-        for i in calls[f]:
-            for x in re.finditer(rb'\xba\xff\xff\xff\xff|\x83\xca\xff|\x6a\xff\x5a', c[i:i + 0x140]):
-                for j in range(i + x.end(), i + x.end() + 16):
-                    if c[j] in (0xe8, 0xe9) and 0 <= (t := j + 5 + i32(j + 1)) < sz and t % 16 == 0:
-                        tell[t] = tell.get(t, 0) + 1
-                        seen.setdefault(t, set()).add(start(i))
-                        break
-    put = sorted(tell, key=lambda t: -tell[t])[:6]
-    print('puts', ' '.join(f'{h(t)}+{end(t, 0xa00) - t:x}*{tell[t]}' for t in put))
-    hides = {start(i) for i in calls[SETVIS - va]}
-    uses = sorted({f for t in put[:2] for f in seen[t]}, key=lambda f: (f not in hides, end(f, 0x3000) - f))
-    print('uses', ' '.join(f'{h(f)}+{end(f, 0x3000) - f:x}' for f in uses[:8]))
-    # 3. "lay it out anew"
-    lay = sorted({start(x.start()) for x in re.finditer(rb'\xbe\x00\x0a\x00\x00', c)}, key=lambda f: end(f, 0x3000) - f)
-    print('lay out', ' '.join(f'{h(f)}+{end(f, 0x3000) - f:x}' for f in lay[:8]))
-    # 4. how the game draws a round and a square: their calls, and the class tables they fill in
-    for d in DRAW:
-        d -= va
-        e = end(d, 0xc00)
-        print(f'draw {h(d)}+{e - d:x} calls', ' '.join(dict.fromkeys(h(t) for _, t in out(d, e))))
-        for x in re.finditer(rb'[\x48\x4c]\x8d[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', c[d:e]):
-            t = d + x.start() + 7 + i32(d + x.start() + 3)
-            if t > sz and m.find(struct.pack('<QQ', t + va, 8)) >= 0:
-                print(f'  table {h(t)}:', table(t + va, 6))
-    first = [t for _, t in out(DRAW[0] - va, end(DRAW[0] - va, 0xc00))]
-    want = [(t, 0x700) for t in put[:1]] + [(DRAW[0] - va, 0xa00), (WIDGET - va, 0x500)] + [(f, 0x300) for f in uses[:1]]
-    want += [(f, 0x100) for f in lay[:2]] + [(t, 0x500) for t in dict.fromkeys(first) if t not in (0x8ec89f0 - va, 0x4eadc0 - va)][:6] + [(t, 0x500) for t in put[1:2]]
+    ps = parts(m)
+    for a in NUMBERS:
+        for v, o, z, _ in ps:
+            if v <= a < v + z:
+                print(f'number {a:x}: {struct.unpack_from("<f", m, o + a - v)[0]:g}')
+    print('table', table(CLASS, 72))
+    # every function that reads how many children there are (+16c) and where they are (+170)
+    kids = {}
+    for x in re.finditer(rb'\x6c\x01\x00\x00', c):
+        i = x.start()
+        if b'\x70\x01\x00\x00' in c[max(0, i - 0x200):i + 0x200]:
+            f = start(i)
+            if f not in kids and c[f:f + 4] == b'\x55\x48\x89\xe5':
+                e = end(f, 0x1000)
+                s = c[f:e]
+                if b'\x70\x01\x00\x00' in s:
+                    kids[f] = e
+    who([DIRTY - va, MORE - va])
+    dirt = {}
+    for i in calls[DIRTY - va] + calls[MORE - va]:
+        dirt.setdefault(start(i), []).append(i)
+    grow = {f for f in kids if b'\x68\x01\x00\x00' in c[f:kids[f]]}
+    writes = {f for f in kids if re.search(rb'\xff[\x40-\x47\x80-\x8f]\x6c\x01\x00\x00|\x89.\x6c\x01\x00\x00', c[f:kids[f]], re.S)}
+    draws = {f for f in kids if re.search(rb'\xff[\x50-\x57\x90-\x97]\x08\x01\x00\x00', c[f:kids[f]])}
+    show = lambda l: ' '.join(f'{h(f)}+{kids[f] - f:x}' for f in l[:14]) + f' ({len(l)})'
+    size = lambda f: kids[f] - f
+    put = sorted((f for f in kids if f in dirt and f in grow and f in writes), key=size)
+    print('puts a', show(put))
+    b2 = sorted((f for f in kids if f in dirt and f in writes and f not in put), key=size)
+    print('puts b', show(b2))
+    b3 = sorted((f for f in kids if f in grow and f in writes and f not in put and f not in b2), key=size)
+    print('puts c', show(b3))
+    draw = sorted(draws, key=size)
+    print('paints children', show(draw))
+    who(put[:4])
+    for f in put[:4]:
+        print(f'callers of {h(f)}:', some(calls[f], 8))
+    want = [(f, 0x900) for f in put[:2]] + [(MORE - va, 0x200), (0x1a07f10 - va, 0x200)] + [(f, 0x600) for f in draw[:1]] + [(f, 0x500) for f in put[2:4] + b2[:2] + draw[1:2] + b3[:3]]
     got, last = [], ''
     for a, n in want:
         b = end(a, n)

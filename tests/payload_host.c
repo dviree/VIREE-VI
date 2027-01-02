@@ -828,9 +828,10 @@ int main(void){
       system("rm -rf " XP_FG_DIR " " XP_FG_XML_DIR " " XP_PARAM_ROOT "/user/appmeta; mkdir -p " XP_FG_DIR "/state " XP_FG_XML_DIR " " XP_PARAM_ROOT "/user/appmeta/" XP_TITLE);
       struct stat xs; config_defaults(); g_fg_hide=0; PUT(XP_FG_XML_OLD,"<Patch/>\n");
       xp_test_fgng_running=0; fg_look(); PUT(XP_FG_XML,"x"); CHECK(fg_hand()==0 && stat(XP_FG_XML,&xs) && stat(XP_FG_XML_OLD,&xs), "hand-over: without FGNG no file (old ones removed)");
-      xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()==-1 && stat(XP_FG_XML,&xs), "hand-over: game version not known -> nothing handed over");
+      xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()>5 && !stat(XP_FG_XML,&xs) && strstr(RDF(XP_FG_XML),"AppVer=\"01.003.001\"") && strstr(RDF(XP_FG_XML),"AppVer=\"01.002.001\""), "hand-over: game version not known: both updates' patches are there all the same");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.002.002\"}"); PUT(XP_FG_SET,"mode=2\nxml_patches=0\nfov=1\n");
-      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==12 && strstr(x,"<ID>PPSA38500</ID>") && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 12 default patches, no AppVer");
+      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==12 && strstr(x,"<ID>PPSA38500</ID>") && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"Mandy"), "hand-over: the 12 default patches");
+      { int all=0, named=0; for(char *m=x;(m=strstr(m,"<Metadata "));m++) { char *e=strchr(m,'>'), *v=strstr(m,"AppVer=\"01.00"); all++; named += v && v<e; } CHECK(all>20 && named==all, "hand-over: every patch names its game update (FGNG 1.0.2 takes no other)"); }
       CHECK(!strcmp(RDF(XP_FG_SET),"mode=2\nxml_patches=1\nfov=1\n"), "hand-over: FGNG's xml_patches 0 -> 1, the rest of its settings kept");
       system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
       PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");
@@ -841,9 +842,9 @@ int main(void){
       { /* fgng_hidden */ remove(XP_FG_HID); PUT(XP_FG_SET,"web_qr=1\n"); CHECK(!fg_hide() && !strcmp(RDF(XP_FG_SET),"web_qr=1\n"), "fg hidden: off: its settings are its own"); g_fg_hide=1; PUT(XP_FG_SET,"#web_qr=1\n web_qr = 1\nmode=0\nweb_qr_panel=1"); CHECK(fg_hide()==1 && !strcmp(RDF(XP_FG_SET),"#web_qr=1\nweb_qr=0\nmode=0\nweb_qr_panel=1\ngame_menu=0\n"), "fg hidden: no QR code, no tabs, the rest kept"); CHECK(fg_hide()==0, "fg hidden: once");
         PUT(XP_FG_SET,"web_qr=0\ngame_menu=1\nxml_patches=1\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"web_qr=0\ngame_menu=0\nxml_patches=1\n"), "fg hidden: seen to before every game"); g_fg_hide=0; CHECK(fg_hide()==1 && !strcmp(RDF(XP_FG_SET),"web_qr=1\ngame_menu=1\nxml_patches=1\n") && !fg_hide(), "fg hidden: off again: back, once"); g_fg_hide=1; remove(XP_FG_SET); CHECK(fg_hide()==-1, "fg hidden: no settings yet"); g_fg_hide=0; config_save(); g_fg_hide=1; config_load(); CHECK(!g_fg_hide, "fg hidden: kept in config.txt"); g_fg_hide=0; }
       PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
-      PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
+      PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML); { char *old=strstr(x,"AppVer=\"01.002.001\""); CHECK(old && strstr(old,"0x069743b2"), "hand-over: the older update's part has its own addresses"); while(old>x && *old!='<') old--; *old=0; } CHECK(!strstr(x,"01.002.001") && strstr(x,"Skip intro logos"), "hand-over: the newer update's part stands alone");
       CHECK(strstr(x,"Smooth") && !strstr(x,"0x068892d0") && !strstr(x,"0x04e84d03") && !strstr(x,"0x06fc8b1a") && strstr(x,"0x087f26a4"), "hand-over: the late patches are not given to FGNG, the region patch is");
-      CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses");
+      CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses, none of the older one's");
       system("rm -rf " XP_PARAM_ROOT "/user/appmeta"); xp_test_fgng_running=0; fg_look(); fg_hand(); config_defaults(); config_save(); }
     { FILE *l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"a\nb\nlast line before the crash\n"); fclose(l);
       char tl[XP_LOG_TAIL_LINES][256], sm[300]; int nt=0; int r=xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm);
