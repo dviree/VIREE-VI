@@ -8,7 +8,10 @@ After UriFuentes/gta6-speedometer (MIT), which does it on PC. A widget is laid o
 anew, +154 visible, +155 shown, +168/16c/170 its children), and that is what is looked for."""
 import base64, lzma, mmap, re, struct, sys
 SETVIS, SETTEXT, DIRTY = 0x23A44D0, 0x23A1F00, 0x1B02210
-MOST = 9300                                      # letters of the last line
+SETPATH = 0x2399AF0
+SHAPES = [0x1afa7e0, 0x510df10, 0x510ddf0, 0x33ee630, 0x1afec10, 0x51112a0]
+TABLES = [0xa325fb0, 0xa3261f0, 0xa326430, 0xa326670, 0xa3268d0, 0xa326b30, 0xa326d70]
+MOST = 8600                                      # letters of the last line
 
 
 def parts(m):
@@ -57,7 +60,7 @@ def main():
             b += 1
         return min(sz, a + most)
 
-    calls, leas = {}, {}                         # target -> the places; only for what is asked for
+    calls = {}                         # target -> the places; only for what is asked for
 
     def who(want):
         want = {w for w in want if w not in calls}
@@ -69,109 +72,88 @@ def main():
                 if i + 5 <= sz and (t := i + 5 + i32(i + 1)) in want:
                     calls[t].append(i)
 
-    def points(want):                            # lea of an address (RVA - va)
-        want = {w for w in want if w not in leas}
-        if want:
-            for w in want:
-                leas[w] = []
-            for x in re.finditer(rb'[\x48\x4c]\x8d[\x05\x0d\x15\x1d\x25\x2d\x35\x3d]', c):
-                i = x.start()
-                if i + 7 <= sz and (t := i + 7 + i32(i + 3)) in want:
-                    leas[t].append(i)
     h = lambda i: f'{i + va:x}'
     some = lambda l, n=8: ' '.join(h(i) for i in l[:n]) + (f' (+{len(l) - n})' if len(l) > n else '')
 
-    # 1. functions that paint: "is it shown" and "is the shape to be made anew" close together
-    paint = {}
-    for x in re.finditer(rb'\x55\x01\x00\x00\x01', c):
+    KIN = b'\x55\x48\x89\xe5'
+
+    def sized(i):                                # the memory asked for shortly before this call
+        r = [struct.unpack_from('<I', c, x.start() + max(0, i - 0x60) + 1)[0] for x in re.finditer(rb'[\xbe\xbf\xba]..\x00\x00', c[max(0, i - 0x60):i], re.S)]
+        r = [n for n in r if 0x150 <= n <= 0x300 and n % 8 == 0]
+        return r[-1] if r else 0
+
+    # 1. the makers of the classes that find_ring.py's first round saw, and the makers of a text (its point size begins as -1)
+    shape = [x - va for x in SHAPES]
+    text = sorted({start(x.start()) for x in re.finditer(rb'\x66[\x41\x42\x43]?\xc7.\xe0\x01\x00\x00\xff\xff', c, re.S)})[:12]
+    print('text makers', some(text, 12))
+    # 2. who puts a widget into a list: capacity, count and list together, and the parent is written
+    puts = {}
+    for x in re.finditer(rb'\x68\x01\x00\x00', c):
         i = x.start()
-        s = c[max(0, i - 0x60):i + 0x60]
-        if (b'\x4d\x01\x00\x00\x02' in s or b'\x4c\x01\x00\x00' in s and (b'\x00\x02\x00\x00' in s or b'\xf6\xc4\x02' in s)):
-            paint.setdefault(start(i), i)
-    print('painters', some(list(paint), 24))
-
-    # 2. the class tables they stand in (filled in at load: the relocations say with what)
-    table, at = {}, {}
-    for p in paint:
-        b, i = struct.pack('<Q', p + va), 0
-        while (i := m.find(b, i)) >= 0:
-            if i >= 16 and m[i - 8:i] == b'\x08\0\0\0\0\0\0\0':
-                at.setdefault(p, []).append(struct.unpack_from('<Q', m, i - 16)[0])
-            i += 8
-    for p, l in at.items():
-        for a in l:
-            for k in range(28, 38):
-                table[a - k * 8 - va] = (p, k)
-    points(table)
-    made = {}                                    # a maker of a class: function -> (table, painter, slot, its place)
-    for t, (p, k) in sorted(table.items()):
-        for i in leas[t]:
-            made.setdefault(start(i), (t, p, k, i))
-    for f, (t, p, k, i) in list(made.items())[:30]:
-        print(f'class {h(t)} painter {h(p)} slot {k} made in {h(f)}')
-
-    # 3. who asks for memory of a widget's size, and makes it
-    news = {}
-    for n in range(0x160, 0x218, 8):
-        for x in re.finditer(re.escape(b'\xbf' + struct.pack('<I', n) + b'\xbe\x08\0\0\0'), c):
-            i = x.start() + 10
-            if c[i:i + 1] == b'\xe8' or b'\xe8' in c[i:i + 12]:
-                news.setdefault(n, []).append(x.start())
-    near = {}
-    for n, l in news.items():
-        for i in l:
+        s = c[max(0, i - 0x180):i + 0x180]
+        if b'\x6c\x01\x00\x00' in s and b'\x70\x01\x00\x00' in s and re.search(rb'[\x48-\x4f]\x89[\x40-\x7f]\x70', s):
             f = start(i)
-            hit = [t for t in made if any(c[j:j + 1] == b'\xe8' and j + 5 + i32(j + 1) == t for j in range(i, min(sz - 5, i + 0x60)))]
-            own = f in made
-            if hit or own or n in (0x178, 0x1e8):
-                near.setdefault(n, []).append((f, i, hit[0] if hit else f if own else None))
-    for n, l in near.items():
-        print(f'size {n:x}:', ' '.join(f'{h(f)}' + (f'>{h(t)}' if t is not None else '') for f, i, t in l[:14]), f'({len(l)})')
-    small = [(n, f, t) for n in near for f, i, t in near[n] if end(f, 0x400) - f < 0x120]
-    shape = [x for x in small if x[0] == 0x178 and x[2] is not None] or [x for x in small if x[2] is not None and x[0] < 0x1a0]
-    text = [x for x in small if x[0] == 0x1e8]
-    print('new shape?', some([x[1] for x in shape]), '| new text?', some([x[1] for x in text]))
-
-    # 4. where the game makes them, hides them and puts them into a panel
-    makers = [x[1] for x in shape[:4] + text[:4]]
-    who(makers + [SETVIS - va, SETTEXT - va])
-    vis = {start(i) for i in calls[SETVIS - va]}
-    into, count = {}, {}
-    for f in makers:
+            if f not in puts:
+                puts[f] = end(f, 0xa00) - f
+    puts = {f: n for f, n in puts.items() if c[f:f + 4] == KIN}
+    who(shape + text + list(puts) + [SETVIS - va])
+    put = sorted(puts, key=lambda f: -len(calls[f]))[:8]
+    print('puts', ' '.join(f'{h(f)}+{puts[f]:x}*{len(calls[f])}' for f in put))
+    # 3. makers -> who asks for the memory (size), or a maker of a kind made of it
+    news, derived = {}, {}
+    for kind, l in (('shape', shape), ('text', text)):
+        for f in l:
+            out = []
+            for i in calls[f]:
+                n, g = sized(i), start(i)
+                out.append((g, n))
+                if n:
+                    news.setdefault(kind, []).append((end(g, 0x1000) - g, n, g, f))
+                else:
+                    derived.setdefault(kind, set()).add(g)
+            if out:
+                print(kind, h(f), '<-', ' '.join(f'{h(g)}:{n:x}' for g, n in out[:7]), f'({len(out)})')
+    who([g for l in derived.values() for g in sorted(l)[:40]])
+    for kind, l in derived.items():
+        for f in sorted(l)[:40]:
+            for i in calls[f]:
+                if n := sized(i):
+                    g = start(i)
+                    news.setdefault(kind, []).append((end(g, 0x1000) - g, n, g, f))
+    for kind, l in news.items():
+        l[:] = sorted(set(l))
+        print('new', kind, ' '.join(f'{h(g)}+{z:x}:{n:x}>{h(f)}' for z, n, g, f in l[:9]), f'({len(l)})')
+    # 4. places that make one, and put it into a panel
+    first = {k: [x for x in l if x[0] < 0x100][:6] for k, l in news.items()}
+    made = [x[2] for l in first.values() for x in l]
+    who(made)
+    hides = {start(i) for i in calls[SETVIS - va]}
+    at = {start(i): f for f in put for i in calls[f]}
+    both = {}
+    for f in made:
         for i in calls[f]:
-            into.setdefault(start(i), set()).add(f)
-    for f in into:
-        e = end(f, 0x3000)
-        for x in re.finditer(rb'(?:\xba\xff\xff\xff\xff|\x83\xca\xff)', c[f:e]):
-            for j in range(f + x.end(), f + x.end() + 16):
-                if c[j] == 0xe8:
-                    t = j + 5 + i32(j + 1)
-                    if 0 <= t < sz:
-                        count[t] = count.get(t, 0) + 1
-                    break
-    for f, l in sorted(into.items(), key=lambda x: end(x[0], 0x3000) - x[0])[:12]:
-        print(f'makes in {h(f)} +{end(f, 0x3000) - f:x} of', some(list(l)), 'hides' if f in vis else '')
-    top = sorted(count, key=lambda t: -count[t])[:6]
-    print('called with -1:', ' '.join(f'{h(t)}*{count[t]}' for t in top))
-
-    # 5. "lay it out anew": a00 told to the parent
-    lay = []
-    for x in re.finditer(rb'\xbe\x00\x0a\x00\x00', c):
-        i = x.start()
-        if re.search(rb'[\x48-\x4f]\x8b[\x40-\x7f]\x70', c[max(0, i - 0x30):i + 0x10]):
-            lay.append(start(i))
-    lay = sorted(set(lay), key=lambda f: end(f, 0x400) - f)
-    print('lay out', some(lay, 10))
-    free = sorted(((x.end() - x.start(), x.start()) for x in re.finditer(rb'\xcc{256,}|\x00{256,}', c)), reverse=True)[:10]
-    print('free', ' '.join(f'{h(a)}+{n:x}' for n, a in free))
-
-    # 6. the code itself, the most needed first, as much as fits
-    want = []
-    for n, f, t in shape[:2]:
-        want += [(f, 0x120), (t, 0x200), (made[t][1], 0x700)]
-    both = sorted((f for f in into if f in vis), key=lambda f: end(f, 0x3000) - f)
-    want += [(f, 0x120) for n, f, t in text[:2]] + [(f, 0x500) for f in both[:1]] + [(t, 0x500) for t in top[:2]] + [(f, 0x100) for f in lay[:2]]
-    want += [(f, 0x500) for f in both[1:2]] + [(p, 0x500) for p in paint if at.get(p)][:3]
+            g = start(i)
+            if g in at or g in hides:
+                both.setdefault(g, set()).add(f)
+    both = sorted(both.items(), key=lambda x: (-(x[0] in at) - (x[0] in hides), end(x[0], 0x3000) - x[0]))
+    for g, l in both[:8]:
+        print(f'uses {h(g)}+{end(g, 0x3000) - g:x} of', some(list(l)), 'hides' if g in hides else '', f'puts {h(at[g])}' if g in at else '')
+    # 5. how the kinds of shape draw: entry 69 of their tables, from the relocations
+    draws = {}
+    for t in TABLES:
+        q = struct.pack('<QQ', t + 69 * 8, 8)
+        i = m.find(q)
+        if i >= 0:
+            d = struct.unpack_from('<Q', m, i + 16)[0] - va
+            if 0 <= d < sz:
+                draws[d] = t
+    draws = sorted(draws, key=lambda d: end(d, 0x3000) - d)
+    print('draws', ' '.join(f'{h(d)}+{end(d, 0x3000) - d:x}' for d in draws))
+    want = [(SETPATH - va, 0x300)]
+    for k in ('shape', 'text'):
+        for z, n, g, f in first.get(k, [])[:1]:
+            want += [(g, 0x100), (f, 0x300)]
+    want += [(f, 0x600) for f in put[:2]] + [(g, 0x500) for g, _ in both[:1]] + [(d, 0x500) for d in draws if end(d, 0x3000) - d > 0x60][:2] + [(f, 0x400) for f in put[2:4]]
     got, last = [], ''
     for a, n in want:
         b = end(a, n)
