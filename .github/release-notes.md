@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** on PS5 and PS5 Pro (`PPSA38500`).
 
 ## New
-- Page **Car**: the settings are **explained more clearly**. They work as before.
+- **Skip intro logos** works again beside the **newest FGNG**: our patches are in from the very start of the game.
 
 ## Download
 Use **one** of them, not both:
